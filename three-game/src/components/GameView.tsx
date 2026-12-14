@@ -41,6 +41,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
   const gameRef = useRef<Game | null>(null);
   const inputRef = useRef<Input | null>(null);
   const needsDeployFrame = useRef(false);
+  const wakeRef = useRef<(() => void) | null>(null);
   const screenRef = useRef<Screen>(props.screen);
   const propsRef = useRef(props);
 
@@ -55,6 +56,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       inp.reset();
       inp.enabled = props.screen === 'playing';
     }
+    wakeRef.current?.();
   }, [props.screen]);
 
   useEffect(() => {
@@ -90,6 +92,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       renderer.resize(w, h, game);
       world.resize(w, h);
       input.setSize(w, h);
+      wakeRef.current?.();
     };
     const canvasResize = new ResizeObserver(resize);
     canvasResize.observe(canvas);
@@ -113,20 +116,21 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     (window as unknown as { __duckPerf?: typeof perf }).__duckPerf = perf;
     let previous:Screen|undefined, due=0;
     const loop = (now: number) => {
-      raf = requestAnimationFrame(loop);
+      raf=0;
       const scr=screenRef.current;
       if(document.hidden){last=now;dirty=true;return;}
       const changed=previous!==scr;
       previous=scr;
       // Static menu backdrop and pause frame. React and previews animate independently.
-      if(!changed && !dirty && !firstFrame && (scr==='menu'||scr==='paused')){last=now;return;}
-      if(scr==='playing'||scr==='gameover'){
-        const interval=1000/(scr==='playing'?frameLimit:30);
+      if(!changed && !dirty && !firstFrame && (scr==='menu'||scr==='paused'||scr==='gameover')){last=now;return;}
+      if(scr==='playing'){
+        wake();
+        const interval=1000/frameLimit;
         if(!changed && !dirty && now+.75<due)return;
         due=(changed||dirty||now-due>interval?now:due)+interval;
       }
       dirty=false;
-      let dt = (now - last) / 1000;
+      let dt = changed ? 1 / 60 : (now - last) / 1000;
       last = now;
       if (dt > 0.25) dt = 0.25;
       if (dt <= 0) dt = 0.001;
@@ -150,7 +154,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       if(scr==='playing'&&!changed)world.samplePacing(dt,frameLimit);
       const step = Math.min(dt, 1 / 30);
       const t0 = performance.now();
-      if (scr === 'playing' || scr === 'gameover') game.update(step);
+      if (scr === 'playing') game.update(step);
       else if (scr === 'menu') game.updateDemo(step);
       const t1 = performance.now();
 
@@ -195,12 +199,24 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       perf.render = perf.render * 0.95 + (t2 - t1) * 0.05;
       perf.q = renderer.quality;
     };
-    raf = requestAnimationFrame(loop);
+    function wake() {
+      if (!raf && !document.hidden) raf = requestAnimationFrame(loop);
+    }
+    wakeRef.current = wake;
+    wake();
 
     const onVis = () => {
       dirty=true;
-      if (document.hidden && screenRef.current === 'playing') propsRef.current.onPause();
+      last=performance.now();
+      due=0;
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf=0;
+        if (screenRef.current === 'playing') propsRef.current.onPause();
+      } else wake();
     };
+    const onRestore = () => { dirty=true; wake(); };
+    worldRef.current?.addEventListener('webglcontextrestored', onRestore);
     document.addEventListener('visibilitychange', onVis);
     const onBlur = () => {
       if (screenRef.current === 'playing') propsRef.current.onPause();
@@ -211,6 +227,8 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
     return () => {
       cancelAnimationFrame(raf);
+      wakeRef.current=null;
+      worldRef.current?.removeEventListener('webglcontextrestored', onRestore);
       canvasResize.disconnect();
       densityQuery?.removeEventListener('change', watchDensity);
       window.removeEventListener('resize', resize);
@@ -230,6 +248,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       if (!game) throw new Error('Raid engine is unavailable');
       game.startRaid(kit, training, mapId, characterId, gear, upgrades, talents, unlocked, deployment, setup);
       needsDeployFrame.current = true;
+      wakeRef.current?.();
     },
     startRange: (characterId, weapon) => {
       inputRef.current?.reset();

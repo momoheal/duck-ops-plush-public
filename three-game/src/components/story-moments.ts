@@ -39,29 +39,57 @@ export const MOMENTS = {
       ['最后一封只有一行：「汤还热着。」\n小黄把它放进了邮袋。', 'The last one read, “The soup’s still warm.”\nSunny tucked it into the mailbag.'],
     ],
   },
+  forge: {
+    bit: 16, title: ['熄灯之后', 'After the Last Bell'],
+    lines: [
+      ['炉心监工倒下后，赤炉工厂第一次准点拉响了下班铃。', 'For the first time anyone could remember, the foundry bell rang on time.'],
+      ['我们在检修台上找到一张纸：今天先回家。剩下的明天再补。', 'On the workbench lay a note: Go home tonight. Mend the rest tomorrow.'],
+      ['回营地的路上，大家才发现，掌心的棉布已经不烫了。', 'On the way to camp, we noticed the heat had finally left our felt paws.'],
+    ],
+  },
+  winter: {
+    bit: 32, title: ['两盏灯，一条路', 'Two Lights, One Way Home'],
+    lines: [
+      ['霜锋哨站里，霜锋元帅和铁卫都已倒下，塔顶却还亮着两盏灯。', 'Both commanders had fallen at Frostedge, but two lamps still burned at the tower.'],
+      ['把它们留着吧。也许下一只鸭只看得见其中一盏。', 'Leave them both. The next duck through the snow might only see one.'],
+      ['撤出哨站时，雪正往靴子里灌。可这次，回去的路很好找。', 'Snow filled our boots on the way out. For once, the way home was easy to find.'],
+    ],
+  },
+  heroic: {
+    bit: 64, title: ['留一枚给大家', 'A Patch for Everyone'],
+    lines: [
+      ['第一次从英雄难度撤出来，营地只准备了一枚奖章。', 'After our first Heroic extraction, camp had one medal ready.'],
+      ['叽叽问：能把它缝在门帘上吗？这样每只回来的鸭都能碰一下。', '“Can we sew it to the door flap?” Peep asked. “Then every duck who makes it back can touch it.”'],
+      ['后来门帘换过三次。那枚奖章一直没换。', 'They replaced the flap three times. The medal stayed.'],
+    ],
+  },
 } as const satisfies Record<string, Scene>;
 
 export type Moment = keyof typeof MOMENTS;
-type Result = Pick<RaidResult, 'mode' | 'training' | 'mapId' | 'outcome' | 'rescuedCharacter' | 'killsBy'>;
+type Result = Pick<RaidResult, 'mode' | 'training' | 'mapId' | 'outcome' | 'rescuedCharacter' | 'killsBy' | 'difficulty'>;
 
 // At most one scene for a result. A rescue is an extraction receipt, never a
 // squad member, an historical unlock, a pick-up animation, or a failed raid.
 export function pickMoment(r: Result, seen: number): Moment | undefined {
   if (r.mode !== 'raid' || r.outcome !== 'extract') return;
   const missing = (id: Moment) => (seen & MOMENTS[id].bit) === 0;
-  if (r.training) return seen === 0 ? 'dispatch' : undefined;
+  if (r.training) return missing('dispatch') ? 'dispatch' : undefined;
   const rescued = rescuedIds(r.rescuedCharacter);
   if (r.mapId === 'skerries' && rescued.includes('pilot') && missing('return')) return 'return';
   if (r.mapId === 'mausoleum' && r.killsBy.duckKing > 0 && missing('letters')) return 'letters';
   if (rescued.some(id => id !== 'pilot') && missing('cocoa')) return 'cocoa';
-  if (seen === 0) return 'dispatch';
+  if (r.mapId === 'outpost' && r.killsBy.frostMarshal > 0 && r.killsBy.ironGuard > 0 && missing('winter')) return 'winter';
+  if (r.mapId === 'foundry' && r.killsBy.foundryBoss > 0 && missing('forge')) return 'forge';
+  if (r.difficulty === 'hero' && missing('heroic')) return 'heroic';
+  if (missing('dispatch')) return 'dispatch';
 }
 
+const allBits = Object.values(MOMENTS).reduce((mask, moment) => mask | moment.bit, 0);
 let memory = 0;
 export function readMoments(): number {
   try {
     const raw = Number(localStorage.getItem(STORY_KEY));
-    if (Number.isInteger(raw) && raw >= 0 && raw <= 15) return raw | memory;
+    if (Number.isInteger(raw) && raw >= 0 && raw <= allBits) return raw | memory;
   } catch { /* private browsing */ }
   return memory;
 }

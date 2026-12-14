@@ -735,7 +735,9 @@ export class Game {
         this.spawnEnemy(choices[Math.floor(Math.random()*3)],s.x,s.y);
         continue;
       }
-      if (s.type === 'chicken') {
+      if (s.type === 'chicken' && s.fixed) {
+        this.spawnEnemy('chicken', s.x, s.y, 'idle');
+      } else if (s.type === 'chicken') {
         const guest = s.n > 1 && addCritter(this, s.x, s.y, flock++);
         this.spawnPack(s.x, s.y, s.n - Number(guest));
       } else this.spawnEnemy(s.type, s.x, s.y, 'idle');

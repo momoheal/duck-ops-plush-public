@@ -3,12 +3,15 @@ import type { RaidResult } from '../game/game';
 import { useLocale } from '../i18n';
 import { MOMENTS, markMoment, pickMoment, readMoments, type Moment } from './story-moments';
 import dispatch from '../assets/postcards/dispatch.webp';
-import cocoa from '../assets/postcards/cocoa.webp';
+import cocoa from '../assets/postcards/cocoa-handle.webp';
 import home from '../assets/postcards/return.webp';
 import letters from '../assets/postcards/letters.webp';
+import forge from '../assets/postcards/forge-letter.webp';
+import winter from '../assets/postcards/winter-signal.webp';
+import heroic from '../assets/postcards/first-heroic.webp';
 import './story-overlay.css';
 
-const photos: Record<Moment, string> = {dispatch, cocoa, return:home, letters};
+const photos: Record<Moment, string> = {dispatch, cocoa, return:home, letters, forge, winter, heroic};
 
 export default function StoryOverlay({result}: {result: RaidResult}) {
   const [id, setId] = useState(() => pickMoment(result, readMoments()));

@@ -5,10 +5,10 @@ import { awardExtractionXp, staleDeployment, xpDeployment } from './game/charact
 import { purchaseTalent } from './game/talent-purchases';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LoadingTip from './components/LoadingTip';
-import StoryOverlay from './components/StoryOverlay';
+import RaidResultFlow from './components/RaidResultFlow';
 import GameView, { type GameHandle, type Screen } from './components/GameView';
 import { DebugOverlay } from './components/SettingsTools';
-import { GameOverScreen, PauseMenu, StartScreen, type GameOverData } from './components/Menus';
+import { PauseMenu, StartScreen, type GameOverData } from './components/Menus';
 import RangeControls from './components/RangeControls';
 import FpsIndicator from './components/FpsIndicator';
 import { TapTapLogin, useTapTapLogin } from './components/TapTapLogin';
@@ -453,6 +453,11 @@ export default function App() {
         if (e.target instanceof HTMLElement && e.target.closest('dialog[open]')) return;
         if (c === 'Escape' || c === 'KeyP' || c === 'Enter') { e.preventDefault(); resume(); }
       } else if (current === 'gameover') {
+        const opening = document.querySelector<HTMLButtonElement>('[data-show-report]');
+        if (opening) {
+          if (c === 'Enter' || c === 'Space' || c === 'KeyR' || c === 'Escape') { e.preventDefault(); opening.click(); }
+          return;
+        }
         if (performance.now() - overAt.current < 700) return;
         if (c === 'Enter' || c === 'Space' || c === 'KeyR') { e.preventDefault(); retry(); }
         else if (c === 'Escape') toMenu();
@@ -571,10 +576,8 @@ export default function App() {
           onMute={toggleMute}
         />
       )}
-      {/* StoryOverlay slot: independent, non-blocking; settlement stays in onGameOver. */}
-      {screen === 'gameover' && over && !over.debugMode && <StoryOverlay result={over.r} />}
       {screen === 'gameover' && over && (
-        <GameOverScreen data={over} scores={save.scores} onRetry={retry} onMenu={toMenu} canRetryKit={kitObj.id === kit} />
+        <RaidResultFlow data={over} scores={save.scores} onRetry={retry} onMenu={toMenu} canRetryKit={kitObj.id === kit} />
       )}
     </div>
   );

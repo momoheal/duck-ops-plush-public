@@ -1,0 +1,57 @@
+.plush-ui .raid-result-opening {
+  --back:#183d36;--accent:#f2c967;--ink:#fff0c9;--ticket:#23433b;
+  position:fixed;inset:0;z-index:40;isolation:isolate;overflow:hidden;
+  container-type:size;background:var(--back);color:var(--ink);
+}
+.raid-result-opening[data-outcome=defeat] {--back:#40242c;--accent:#f4bb97;--ink:#fff0e6;--ticket:#4d2b32}
+.raid-opening-art {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  object-position:32% center;z-index:-2;
+}
+.raid-result-opening::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(90deg,transparent 45%,color-mix(in srgb,var(--back) 22%,transparent) 62%,color-mix(in srgb,var(--back) 69%,transparent));
+}
+.raid-opening-ticket {
+  position:absolute;right:max(5.5cqw,env(safe-area-inset-right));top:50%;translate:0 -50%;
+  width:min(43.5cqw,620px);display:grid;justify-items:center;row-gap:1.8cqh;
+  padding:5.8cqh 2cqw 4.6cqh;text-align:center;
+  border-radius:clamp(18px,4.8cqh,36px);border:2px solid var(--accent);
+  background:linear-gradient(156deg,#ffffff17,transparent 61%),var(--ticket);
+  box-shadow:0 1.4cqh 0 #1717134d,0 2.5cqh 6cqh #110d0c52,inset 0 0 0 1cqh #0e16162b;
+}
+.raid-opening-ticket::before {
+  content:"";position:absolute;inset:1.45cqh;border:1px dashed #fff0c99e;
+  border-radius:inherit;pointer-events:none;
+}
+.raid-opening-seal {
+  position:absolute;top:0;left:50%;translate:-50% -55%;
+  width:clamp(25px,5.9cqh,43px);aspect-ratio:1;display:grid;place-items:center;
+  border-radius:50%;border:2px solid var(--accent);background:var(--ticket);color:var(--accent);
+  font-size:clamp(15px,3.5cqh,25px);box-shadow:inset 0 0 0 3px #19131033;
+}
+.raid-opening-ticket h1 {
+  font:900 clamp(24px,min(7.7cqh,6.4cqw),74px)/1.1 "Arial Black",Arial,sans-serif;
+  letter-spacing:.035em;margin:0;color:var(--accent);text-shadow:0 .4cqh 0 #180e0f88;
+}
+.raid-opening-ticket p {
+  margin:0;font:normal clamp(15px,min(3.55cqh,2.5cqw),27px)/1.25 "DuckOps Display","DuckOps Text SC",system-ui,sans-serif;
+}
+.raid-opening-ticket button {
+  font:700 clamp(13px,2.55cqh,20px)/1.1 "DuckOps Text SC",system-ui,sans-serif;
+  min-height:44px;margin-top:.75cqh;padding:.72em 1.1em;border-radius:1.1em;border:1px solid #5835294d;cursor:pointer;
+  background:#ffebcb;color:#523126;box-shadow:0 3px 0 #19101677;touch-action:manipulation;
+}
+.raid-opening-ticket button:focus-visible {outline:2px solid #fff6da;outline-offset:3px}
+.raid-opening-ticket button span {margin-inline-start:.3em}
+@media(orientation:portrait) {
+  .raid-opening-art {height:64%;object-position:23% center}
+  .raid-result-opening::before {background:linear-gradient(180deg,transparent 43%,var(--back) 64%)}
+  .raid-opening-ticket {top:57%;inset-inline:6cqw;translate:0 0;width:auto;padding:4.6cqh 4cqw 3.6cqh;row-gap:1.7cqh}
+  .raid-opening-ticket h1 {font-size:clamp(31px,12cqw,69px)}
+  .raid-opening-ticket p {font-size:clamp(15px,5.1cqw,26px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .raid-opening-art {animation:raid-cg-drift 2.7s ease-out both}
+  @keyframes raid-cg-drift {from {transform:scale(1.025)} to {transform:scale(1)}}
+}

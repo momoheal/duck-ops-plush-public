@@ -4,8 +4,10 @@ type SnowDetailPart = (shape: 'smooth' | 'round' | 'block' | 'drum' | 'heroFur' 
 
 /** Sewn trim and accessories in the same body-local frame as the existing outfit. */
 export function stampSnowBossDetail(
-  part: SnowDetailPart, type: EnemyType, phase2: boolean, animT: number, walk: number,
+  part: SnowDetailPart, type: EnemyType, phase2: boolean, animT: number, walk: number, gesture = 0,
 ): void {
+  // Offset each loose cluster together so piping never detaches from its cloth.
+  const flutter = Math.sin(walk) * .13 + Math.sin(animT * 3.2) * .08 + Math.min(1,Math.max(0,gesture)) * .16;
   if (type === 'frostMarshal') {
     part('heroFur', .03, 0, 1.926, 1.25, .22, 1.35, '#d5e9e5');
     part('smooth', .805, 0, 2.117, .15, .12, .94, '#9ed7e4');
@@ -21,6 +23,13 @@ export function stampSnowBossDetail(
     }
     part('smooth', .865, 0, 1.157, .14, .26, .35, '#c5e5ea');
     part('smooth', .935, 0, 1.159, .083, .14, .21, '#5f8b9c');
+    for (const s of [-1,1]) {
+      part('heroFur', -.17,s*.60,1.51,.83,.37,.58,'#e0edf1',s*.3);
+      part('smooth', .05,s*.67,1.45,.58,.15,.42,'#99c1d0',s*.27);
+      part('heroFur', -.85,s*.62,1.01,.83,.90,.43,'#648fac',s*(.24+flutter));
+      part('smooth', -.88,s*.68,.63,.79,.19,.37,'#c7e4e9',s*(.24+flutter));
+      part('heroFur', -.02,s*.84,.88,.47,.39,.38,'#d0e3e2',s*.08);
+    }
   } else if (type === 'ironGuard') {
     part('smooth', .81, 0, 2.211, .39, .20, 1.04, '#ac6154');
     part('smooth', 1.021, 0, 1.997, .093, .091, .87, '#ae7351');
@@ -37,10 +46,26 @@ export function stampSnowBossDetail(
     for (const y of [-1.115, -.125])
       part('smooth', 1.279, y, .1+h*.51, .108, h-.38, .11, phase2 ? '#857174' : '#a88d67');
     part('smooth', 1.30, -.62, .289, .09, .14, 1.03, '#a88d67');
+    for (const s of [-1,1]) {
+      part('plushPanel', -.11,s*.86,1.21,.88,.46,.68,'#773e49',s*.21);
+      part('smooth', -.06,s*1.08,1.32,.61,.23,.33,'#b26b60',s*.26);
+      part('heroFur', -.21,s*.88,.77,.67,.42,.31,'#60374c',s*(.17+flutter*.64));
+      part('smooth', -.18,s*1.015,.705,.50,.13,.17,'#b17163',s*(.17+flutter*.64));
+      for(const dz of [.23,.61]) part('smooth',1.307,-.62+s*.39,.14+h*dz,.064,.09,.32,'#ceb593',s*.42);
+    }
   } else if (type === 'flameAce') {
     part('smooth', -.695, -.11, 1.735, .17, .29, .38, '#ad442d');
     part('smooth', -1.017, -.19, 1.462, .13, .13, .45, '#f7b16a', .12 + .08*Math.sin(walk));
     part('smooth', -.75, .13, 1.949, .11, .12, .41, '#e98542');
+    part('heroFur', -.23,0,1.53,1.31,.31,1.16,'#b44335');
+    part('smooth', .25,.34,1.47,.39,.27,.35,'#ffd17a',.33);
+    part('heroFur', -.83,-.21,1.67,.76,.20,.38,'#c55238',.16+flutter);
+    part('smooth', -1.12,-.27,1.59,.43,.15,.32,'#ec8851',.16+flutter);
+    for (const s of [-1,1]) {
+      part('smooth', .876,s*.35,2.196,.24,.34,.45,'#dfab6c');
+      part('heroFur', -.08,s*.74,1.04,.69,.43,.43,'#c46a4d',s*.17);
+      part('smooth', .12,s*.88,.98,.44,.17,.28,'#edb76c',s*.18);
+    }
     for (const side of [-1, 1]) {
       part('smooth', .14, side*.656, 1.835, .30, .33, .12, '#b98758');
       part('smooth', .919, side*.36, 2.19, .108, .214, .246, '#905e34');
@@ -70,5 +95,14 @@ export function stampSnowBossDetail(
     part('smooth', -.97, 0, 2.016, .71, .07, .23, '#9ac5c6', sweep);
     part('smooth', -.97, 0, 2.063, .27, .064, .137, '#6cabb8', sweep);
     part('smooth', -.50, 0, 1.002, .21, .18, .64, '#759c9c');
+    for (const s of [-1,1]) {
+      part('heroFur', .20,s*.57,1.43,.85,.44,.47,'#d9ddd3',s*.32);
+      part('smooth', .32,s*.68,1.37,.57,.23,.36,'#6daebc',s*.32);
+      part('plushPanel', -.28,s*.74,1.01,.77,.51,.35,'#3e6f82',s*.15);
+      part('smooth', -.30,s*.907,.86,.53,.15,.14,'#9fcbc6',s*.17);
+    }
+    part('heroFur', .43,.14,1.029,1.0,.23,.34,'#40768e',.49);
+    part('smooth', .57,.29,1.063,.43,.24,.24,'#b7d2ce',.49);
+    part('smooth', -.47,.37,.8,.49,.17,.29,'#77afaf',.54+flutter*.65);
   }
 }

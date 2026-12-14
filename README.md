@@ -1,8 +1,8 @@
 # 鸭鸭鸭行动 · 毛绒版
 
-毛绒版独立维护仓库。当前以 Round 7 为基础，包含小队、剧情、难度选择、角色经验和首领表现更新。合入时保留了王宫首领防卡、载具连锁爆炸、触屏切枪、枪械专精存档和改装伤害限制。
+毛绒版独立维护仓库。当前以 Round 10 为基础，包含胜负结算开场、剧情明信片、角色和首领动作、静态画面渲染调度，以及两张支线地图的巡逻点更新。合入时保留了王宫首领防卡、载具连锁爆炸、触屏切枪、枪械专精存档和改装伤害限制。
 
-在 `three-game` 下执行 `npm run typecheck` 和 `npm run build`，生成单文件 `dist/index.html`。合并版包含上述兼容改动，文件哈希会和原始 Round 7 交付包不同。GitHub Pages 独立使用 `gh-pages` 分支，推送 `main` 不会更新线上游戏。
+在 `three-game` 下执行 `npm run typecheck` 和 `npm run build`，生成单文件 `dist/index.html`。合并版包含上述兼容改动，文件哈希会和原始 Round 10 交付包不同。GitHub Pages 独立使用 `gh-pages` 分支，推送 `main` 不会更新线上游戏。
 
 ## 本地开发
 

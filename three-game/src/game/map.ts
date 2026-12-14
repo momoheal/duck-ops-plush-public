@@ -40,7 +40,7 @@ export interface Tree { x: number; y: number; r: number; v: number; solid: boole
 export interface ContainerSpot { type: string; x: number; y: number; fixedItem?: string }
 export interface ExtractDef { id: string; name: string; x: number; y: number; r: number }
 export interface SpawnDef { x: number; y: number; chick: [number, number] }
-export interface EnemySpot { type: EnemyType; x: number; y: number; n: number }
+export interface EnemySpot { type: EnemyType; x: number; y: number; n: number; fixed?: boolean }
 interface GauntletUnit { type: EnemyType; x: number; y: number }
 interface GauntletStage {
   name: string;
@@ -2414,6 +2414,11 @@ function buildDesert(): GameMap {
 /** 绒云乐园（游乐场）：巨型毛绒玩具与糖果摊把乐园铺满，毛绒熊王镇守旋转木马。 */
 /** Nine patches of coastal pasture, linked by twelve wooden spans. The
  * water is cut back under each span so minimap and navigation agree. */
+// Isolated light patrols; explicit coordinates keep the runway, exits and doors clear.
+function openMapPatrols(points: ReadonlyArray<readonly [EnemyType, number, number]>): EnemySpot[] {
+  return points.map(([type, x, y]) => ({ type, x, y, n: 1, fixed: true }));
+}
+
 function buildSkerries():GameMap{
   const w=3200,h=2400,coast=makeSeascape(w,h);
   const rooms=buildRooms([
@@ -2484,6 +2489,21 @@ function buildSkerries():GameMap{
         map.trees.push({x:u,y:v,r:13+rnd()*5,v:rnd()*7,kind:'broadleaf',solid:false});
     }
   }
+  map.enemySpots.push(...openMapPatrols([
+    ['lookout', 1432, 2062], ['chicken', 2608, 760], ['chicken', 382, 634],
+    ['bandit', 2692, 1936], ['chicken', 2020, 1222], ['chicken', 1516, 340],
+    ['chicken', 592, 1726], ['chicken', 1348, 844], ['lookout', 928, 1180],
+    ['chicken', 1012, 1852], ['chicken', 676, 886], ['bandit', 2356, 1768],
+    ['chicken', 1180, 130], ['chicken', 382, 2020], ['chicken', 2944, 886],
+    ['chicken', 1138, 1474], ['lookout', 634, 382], ['chicken', 1768, 2020],
+    ['chicken', 256, 1516], ['bandit', 2482, 1306], ['chicken', 1768, 1432],
+    ['chicken', 1810, 592], ['chicken', 1096, 2146], ['chicken', 2608, 1558],
+    ['lookout', 2272, 592], ['chicken', 1264, 424], ['chicken', 1810, 340],
+    ['bandit', 298, 844], ['chicken', 1978, 1894], ['chicken', 1138, 886],
+    ['chicken', 802, 1768], ['chicken', 760, 550], ['lookout', 2566, 1768],
+    ['chicken', 2440, 886], ['chicken', 1264, 1306], ['bandit', 2487, 2022],
+    ['chicken', 2022, 627], ['chicken', 1557, 844],
+  ]));
   return map;
 }
 
@@ -2539,7 +2559,24 @@ function buildSpool(): GameMap {
     reinforce:[{x:2150,y:550},{x:690,y:220}],
     zones:[{name:'麦穗道',x:900,y:0,w:600,h},{name:'红谷仓',x:0,y:0,w:900,h},{name:'蜜蜂花丘',x:1500,y:0,w:900,h}],
   });
-  return edgeMeadow(map,overlapsRoad,propBox,mulberry32(8362));
+  const meadow = edgeMeadow(map,overlapsRoad,propBox,mulberry32(8362));
+  meadow.enemySpots.push(...openMapPatrols([
+    ['lookout', 2314, 88], ['chicken', 88, 1684], ['chicken', 88, 382],
+    ['bandit', 2314, 1432], ['chicken', 2188, 760], ['chicken', 760, 1684],
+    ['chicken', 1768, 1684], ['chicken', 424, 1306], ['lookout', 1516, 88],
+    ['chicken', 886, 88], ['chicken', 466, 676], ['bandit', 1726, 676],
+    ['chicken', 466, 172], ['chicken', 2020, 1138], ['chicken', 1936, 172],
+    ['chicken', 1348, 844], ['lookout', 886, 1306], ['chicken', 88, 1264],
+    ['chicken', 2272, 424], ['bandit', 424, 1642], ['chicken', 1516, 424],
+    ['chicken', 592, 1012], ['chicken', 2314, 1054], ['chicken', 1180, 172],
+    ['lookout', 1516, 1516], ['chicken', 2020, 1516], ['chicken', 928, 592],
+    ['bandit', 1852, 928], ['chicken', 928, 340], ['chicken', 718, 718],
+    ['chicken', 1138, 718], ['chicken', 1810, 1264], ['lookout', 214, 1474],
+    ['chicken', 298, 508], ['chicken', 1600, 886], ['bandit', 1978, 676],
+    ['chicken', 1012, 1096], ['chicken', 1474, 634], ['chicken', 676, 1264],
+    ['chicken', 1138, 928], ['lookout', 1348, 298],
+  ]));
+  return meadow;
 }
 
 function buildPlayland(): GameMap {

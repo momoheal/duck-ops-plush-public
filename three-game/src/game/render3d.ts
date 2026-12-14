@@ -1,6 +1,8 @@
+import { HeroActorMotion, type HeroPose } from './hero-actor-motion';
 import { stampFieldBossDetail } from './boss-detail-field';
 import { stampRoyalBossDetail } from './boss-detail-royal';
 import { stampSnowBossDetail } from './boss-detail-snow';
+import { BossChoreography, type BossPose } from './boss-choreography';
 import { FlameMesh } from './plush-flame-mesh';
 import { plushFieldFx } from './plush-field-fx';
 import { plushCritter } from './plush-critter-models';
@@ -413,6 +415,8 @@ const DEFAULT_THEME = { warn: '#ff9c61', accent: '#ffd36a', dark: '#5a3a24', tin
 
 /** 角色动作输入：全部来自游戏已有状态，渲染端只读。 */
 interface BirdMotion {
+  bossPose?: BossPose;
+  heroPose?: HeroPose;
   critter?: Enemy['critter'];
   /** 用来记住该角色上一帧朝向的对象（玩家或敌人本身）。 */
   key: object;
@@ -4667,6 +4671,9 @@ export class WorldRenderer3D {
   }
 
   /** 从 e.special 的前后变化推断“招式刚刚落地”，在渲染端留下贴花和冲击，不改游戏状态。 */
+  private readonly bossChoreo = new BossChoreography();
+  private readonly heroMotion = new HeroActorMotion();
+
   private trackBossCast(e: Enemy) {
     const prev = this.castMemory.get(e);
     const cur = e.special;
@@ -4983,7 +4990,7 @@ export class WorldRenderer3D {
     glow: (dx: number, dy: number, z: number, w: number, h: number, d: number, col: string, alpha?: number) => void,
     hero: CharacterId, body: string, gear: string, holding: boolean, walk: number, moving: number,
     wingRaise: number, gunRaise: number,
-    aimPart = part, aimGlow = glow,
+    aimPart = part, aimGlow = glow, gripPart = aimPart, pose?: HeroPose,
   ) {
     const aviator=hero==='pilot';
     body=aviator?'#ffe0a1':hero==='duck'?body:this.tintToward(body,'#fff0cc',hero==='gull' ? .06 : .14);
@@ -5074,11 +5081,22 @@ export class WorldRenderer3D {
         part('heroFur', -.12, side * (bw * .39 + reach), 1.02 + lift, 1.16, .36, .45, shade, side * Math.PI / 2, wingRaise);
       }
     } else if (holding) {
-      aimPart('heroFur', .44, .64, .98 + gunRaise * .26, .94, .36, .42, shade, .55, gunRaise * .48);
-      aimPart('heroFur', .52, -.24, 1.02 + gunRaise * .22, .88, .32, .38, shade, -.8, gunRaise * .38);
-      aimPart('heroFur', .86 - gunRaise * .24, .48, .98 + gunRaise * .54, .26, .24, .26, shade);
+      const rw=pose?.right, lw=pose?.left, back=pose?.handBack??0, dip=pose?.handDip??0;
+      gripPart('heroFur', .44+(rw?.forward??0)*.43-back*.58, .64-(rw?.inwards??0)*.45,
+        .98+gunRaise*.26+(rw?.lift??0)*.53-dip*.54,.94,.36,.42,shade,.55+(rw?.yaw??0),gunRaise*.48+(rw?.pitch??0)*.6);
+      gripPart('heroFur', .52+(lw?.forward??0)*.51-back*.58, -.24+(lw?.inwards??0)*.44,
+        1.02+gunRaise*.22+(lw?.lift??0)*.54-dip*.52,.88,.32,.38,shade,-.8+(lw?.yaw??0),gunRaise*.38+(lw?.pitch??0)*.6);
+      gripPart('heroFur', .86-gunRaise*.24-back, .48, .98+gunRaise*.54-dip, .26,.24,.26,shade);
     } else {
-      for (const side of [-1, 1]) part('heroFur', -.18, side * bw * .47, .86, .98, .62, .34, shade, side * .1);
+      for(const side of [-1,1]) {
+        const w=side<0?pose?.left:pose?.right;
+        part('heroFur',-.18+(w?.forward??0),side*(bw*.47-(w?.inwards??0)),.86+(w?.lift??0),
+          .98,.62,.34,shade,side*.1+(w?.yaw??0),w?.pitch??0);
+      }
+    }
+    if(pose?.gesture==='heal' && pose.handDip>.09) {
+      gripPart('smooth',.60,.15,.91,.38,.23,.31,'#f1e0c6',-.25,.09);
+      gripPart('smooth',.72,.15,1.012,.16,.037,.23,'#c98b7c',-.25,.09);
     }
     if (gull) for (const side of [-1,1]) {
       const holdingWing = holding && wingRaise <= 0;
@@ -5266,6 +5284,8 @@ export class WorldRenderer3D {
     const tf=m?.transform??0;
     if(tf>0) r*=1+.16*Math.sin(Math.PI*(1-tf));
     const p2=boss&&(m?.phase??0)>0;
+    const bossPose=boss && !(m?.fall) ? m?.bossPose : undefined;
+    const heroPose=hero&&!boss?m?.heroPose:undefined;
     const speed=m?Math.hypot(m.vx,m.vy):0;
     const moving=Math.min(1,speed/160);
     const rollP=m&&m.rollP>=0?Math.min(1,m.rollP):-1;
@@ -5327,6 +5347,21 @@ export class WorldRenderer3D {
     };
     const v=this.bodyV;
     const place=(dx:number,dy:number,z:number) => {
+      if(bossPose){
+        // Body-local soft rig: sole stays planted while every piece of the
+        // costume above it follows the same deformation field.
+        const lift=THREE.MathUtils.smoothstep(z,.20,1.44);
+        const yawTop=bossPose.twist*lift;
+        const c=Math.cos(yawTop),s=Math.sin(yawTop);
+        const xx=dx*c-dy*s, yy=dx*s+dy*c;
+        dx=xx+bossPose.tip*lift;
+        dy=yy*(1+bossPose.spread*lift);
+        z+=lift*(bossPose.z+bossPose.bend*z)-xx*bossPose.tip*.14*lift;
+      } else if(heroPose) {
+        const body=Math.max(0,z-.32);
+        dx+=heroPose.lean*body;
+        z-=heroPose.squash*body;
+      }
       v.set(r*(dx*ca-dy*sa)*sh,Math.max(.2,(z+bob/r)*r)*sv-pivotZ,r*(dx*sa+dy*ca)*sh);
       if(turned)v.applyQuaternion(q);
       return v;
@@ -5347,7 +5382,7 @@ export class WorldRenderer3D {
       plushCritter(part,bossType,walk,moving,m?.critter);
       return;
     }
-    const foot=Math.sin(walk)*.16;
+    const foot=Math.sin(walk)*.16*(bossPose?.stride??1);
     const liftL=m?Math.max(0,Math.sin(walk))*.26*moving:0, liftR=m?Math.max(0,-Math.sin(walk))*.26*moving:0;
     const pharaoh = bossType === 'pharaohFalcon';
     const raptor = motion?.raptor || pharaoh;
@@ -5370,7 +5405,13 @@ export class WorldRenderer3D {
         part(shape,dx*c-dy*s,dx*s+dy*c,z,w,h,d,color,extra+delta,lift);
       const aimGlow: typeof glow = (dx,dy,z,w,h,d,color,alpha) =>
         glow(dx*c-dy*s,dx*s+dy*c,z,w,h,d,color,alpha);
-      this.heroDuck(part, glow, hero!, body, gear, armed && !rolling, walk, moving, wingRaise, salute ? stage : 0, aimPart, aimGlow);
+      const headYaw=delta+(heroPose?.headYaw??0), hc=Math.cos(headYaw), hs=Math.sin(headYaw), dip=heroPose?.headDip??0;
+      const headPart: typeof part=(shape,dx,dy,z,w,h,d,col,extra=0,lift=0)=>
+        part(shape,dx*hc-dy*hs,dx*hs+dy*hc,z-dip,w,h,d,col,extra+headYaw,lift);
+      const headGlow: typeof glow=(dx,dy,z,w,h,d,col,alpha)=>
+        glow(dx*hc-dy*hs,dx*hs+dy*hc,z-dip,w,h,d,col,alpha);
+      this.heroDuck(part, glow, hero!, body, gear, armed && !rolling, walk, moving, wingRaise, salute ? stage : 0,
+        heroPose?headPart:aimPart,heroPose?headGlow:aimGlow,aimPart,heroPose);
     } else {
       part(boss?'heroFur':'round',-.04,0,.76 + Math.max(0, (outfit?.height ?? 1.42) - 1.55) / 2,
         outfit?.length ?? 1.98,outfit?.height ?? 1.42,outfit?.width ?? 1.53,outfit?.coat ?? body);
@@ -5715,9 +5756,9 @@ export class WorldRenderer3D {
       }
       if(bossType) {
         this.bossSignature(part,glow,bossType,p2);
-        stampFieldBossDetail(part,bossType,p2,this.animT,walk);
-        stampRoyalBossDetail(part,bossType,p2,this.animT,walk);
-        stampSnowBossDetail(part,bossType,p2,this.animT,walk);
+        stampFieldBossDetail(part,bossType,p2,this.animT,walk,bossPose?.gesture);
+        stampRoyalBossDetail(part,bossType,p2,this.animT,walk,bossPose?.gesture);
+        stampSnowBossDetail(part,bossType,p2,this.animT,walk,bossPose?.gesture);
         if(p2) {
           // 二阶段：眼睛发光（鹅老大在墨镜后透光）。
           const theme=BOSS_THEME[bossType]??DEFAULT_THEME;
@@ -5834,8 +5875,11 @@ export class WorldRenderer3D {
       if (weaponId) {
         // 手持枪口相对角色：略偏前、偏右侧，抬到翅膀高度；开火时比身体多退半拍。
         // M1：主角枪模放大 1.3 倍，抬到两翼抱枪的位置。
-        const gdx=(heroModel?.74:.62)-kickN*.28, gdy=carriedShield ? .83 : heroModel?.46:.5, gz=heroModel?.98:.92;
-        const gx=x+jx+r*(gdx*gca-gdy*gsa), gy=y+jy+r*(gdx*gsa+gdy*gca);
+        const gripBody=.66;
+        const gdx=(heroModel?.74:.62)-kickN*.28-(heroPose?.handBack??0), gdy=carriedShield ? .83 : heroModel?.46:.5;
+        const gz=(heroModel?.98:.92)-(heroPose?.handDip??0)-(heroPose?.squash??0)*gripBody;
+        const bx=r*gripBody*(heroPose?.lean??0);
+        const gx=x+jx+bx*ca+r*(gdx*gca-gdy*gsa), gy=y+jy+bx*sa+r*(gdx*gsa+gdy*gca);
         const height=Math.max(.2,(gz+bob/r)*r)*.92*sv;
         const size=r*(heroModel?.65:.5); // 模型“米”→世界单位：枪模全长约 3 米，映射为约 1.5 倍角色半径（主角 ×1.3）
         this.stampGun(weaponId,gx,gy,height,displayYaw,size,mods);
@@ -6575,6 +6619,11 @@ export class WorldRenderer3D {
       this.bird(p.x,p.y,p.r,angle,colors[0],colors[1],armed,celebration ? 0 : p.walk,false,false,false,false,undefined,p.character.id,held?.def.id,held?.mods,{
         key:p, vx:celebration ? 0 : p.vx, vy:celebration ? 0 : p.vy, kick:celebration ? 0 : p.kick, hit:celebration ? 0 : p.flash/.08,
         rollP:!celebration && p.rollT>0?1-p.rollT/.3:-1, rollDx:p.rollDx, rollDy:p.rollDy, celebration,
+        heroPose:this.heroMotion.sample(p,{id:p.character.id,dt:this.frameDt,time:this.animT,walk:p.walk,
+          speed:Math.hypot(p.vx,p.vy),slot:p.cur,
+          protected:!!celebration||!!g.activeVehicle||p.rollT>0||p.flash>0||p.kick>.14,
+          search:g.search?.t,healing:p.healT>0?1-p.healT/Math.max(.001,p.healDur):undefined,
+          reloading:held&&held.reloadT>0?1-held.reloadT/Math.max(.001,held.reloadDuration??held.def.reload):undefined}),
       });
       // 毛绒风格不描边
       if (!g.activeVehicle) this.stamp('ring',p.x,p.y,1,p.r*2.45*1.15,5,p.r*2.45*1.15,'#fce999');
@@ -6634,6 +6683,7 @@ export class WorldRenderer3D {
       const hold=this.hitHold.get(e), held=hold&&performance.now()<hold.until;
       this.bird(held?hold.x:e.x,held?hold.y:e.y,e.r,e.aim,colors[0],colors[1],!!e.weapon,held?hold.walk:e.walk,!!e.def.boss,e.type==='chicken',false,false,e.type,undefined,e.weapon?.id,undefined,{
         key:e,pirate:e.pirate,critter:e.critter, shieldUp:e.armor>0, vx:e.vx, vy:e.vy, kick:e.kick, hit:e.flash/.09, rollP:-1, rollDx:0, rollDy:0,
+        bossPose:e.def.boss?this.bossChoreo.sample(e,this.animT,this.frameDt,phase?.windup):undefined,
         crouch:e.special==='chargeWind'&&phase?Math.max(0,Math.min(1,1-e.specialT/(phase.windup||1))):0,
         phase:e.phase, transform:e.def.boss?this.trackPhase(e):0, raptor:(g.mapId==='desert' && e.type!=='shield' && e.type!=='aegisDuck') || e.type==='svdSharpshooter',
       });
