@@ -434,7 +434,8 @@ function loop() {
     const carried = Object.values(p.throwables);
     input.hasGrenade = carried.some((n) => n > 0);
     input.hasThrowableNext = carried.filter((n) => n > 0).length > 1;
-    input.hasSecondWeapon = p.weapons.every(Boolean);
+    input.canTouchSwap = game.canTouchSwap;
+    input.hasSidearm = game.sidearmSlot >= 0;
     input.dropLowestEnabled = p.backpack.length > 0;
     input.bagOpen = screen === 'playing' && game.bagOpen && !p.dead && !game.ended;
     input.vehicleControls = game.activeVehicle

@@ -3865,8 +3865,8 @@ export class WorldRenderer3D {
         alongStitch(x + side * span, y, eaves + 9.5);
         this.stamp('gable', x, y + side * (roofDepth / 2 - 3), eaves + rise / 2, roofWidth - 9, rise, 2, art.wall, 0, opacity);
         if (g.mapId === 'mausoleum') this.stamp('crown', x, y + side * roofDepth / 2, ridgeHeight + 6, 18, 22, 17, art.trim, 0, opacity);
-        // 山墙斜边也压一圈缝线，和檐口的缝在转角处汇合。
-        slopeStitch(cx, y + side * (roofDepth / 2 + 2), cz + 7.4, roll);
+        // 山墙斜边的针脚缝在坡面内，留出屋顶高度投影和针脚自身厚度的余量。
+        slopeStitch(cx, y + side * (roofDepth / 2 - 8), cz + 7.4, roll);
       }
       // 屋脊：更粗的浅橙绒条，两侧各一排针脚。
       this.stamp('plushBlock', x, y, ridgeHeight + 4.6, 18, 15, roofDepth + 11, art.ridge, 0, opacity);

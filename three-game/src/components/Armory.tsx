@@ -214,7 +214,7 @@ export default function Armory({ save, onAction, onClose, mode }: {
                   aria-label={english ? '3D preview' : '3D 预览'} onClick={() => setInspectArmor3D(!inspectArmor3D)}>3D</button>}
               </div>
               <div className="shop-intel">
-                <h3>{shopItem.name}</h3>
+                <h3 title={shopItem.name}>{shopItem.name}</h3>
                 <p style={{ color: RARITY_COLORS[shopItem.rarity] }}>{RARITY_NAMES[shopItem.rarity]} · 在库 {ownedCount(shopItem.id)}</p>
                 {shopWeapon ? <WeaponStats base={shopWeapon} tuned={shopWeapon} /> : <p>护甲 {shopItem.armor}</p>}
                 <div className="shop-purchase">
@@ -231,10 +231,20 @@ export default function Armory({ save, onAction, onClose, mode }: {
               <ul className="shop-product-list">
                 {shopRows.slice(shopPage * shopPageSize, (shopPage + 1) * shopPageSize).map((def) => (
                   <li key={def.id}>
-                    <button type="button" className="lobby-button shop-product"
-                      aria-pressed={def.id === shopItem?.id} onClick={() => setShopSelection(def.id)}>
-                      <GearIcon id={def.id} className="size-8 shrink-0" />
-                      <span><strong>{def.name}{NEW_GUN_IDS.has(def.id) && <em className="shop-new-tag">新</em>}</strong><small>{RARITY_NAMES[def.rarity]} · ¥{fmtMoney(def.value)} · 在库 {ownedCount(def.id)}</small></span>
+                    <button type="button" className="lobby-button shop-product shop-catalog-card"
+                      title={def.name} aria-pressed={def.id === shopItem?.id} onClick={() => setShopSelection(def.id)}>
+                      <GearIcon id={def.id} className="shop-catalog-icon size-8 shrink-0" />
+                      <span className="shop-catalog-copy">
+                        <span className="shop-catalog-title">
+                          <strong>{def.name}</strong>
+                          {NEW_GUN_IDS.has(def.id) && <em className="shop-new-tag">新</em>}
+                        </span>
+                        <small className="shop-catalog-meta">
+                          <span className="shop-catalog-rarity">{RARITY_NAMES[def.rarity]}</span>
+                          <span className="shop-catalog-price font-num">¥{fmtMoney(def.value)}</span>
+                          <span className="shop-catalog-stock">在库 {ownedCount(def.id)}</span>
+                        </small>
+                      </span>
                     </button>
                   </li>
                 ))}

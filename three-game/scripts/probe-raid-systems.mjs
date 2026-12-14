@@ -14,7 +14,7 @@ import { purchaseTalent } from './src/game/talent-purchases';
 import { bossLootPlan, raidStage } from './src/game/raid-loot';
 import { RAID_MAPS, F_SIGHT } from './src/game/map';
 import { armorModsOf, changeStock, gearMods, gearDef, modSlots, modWeapon, tunesForWeapon, tuningPrice, WAREHOUSE_KIT } from './src/game/warehouse';
-import { weaponIconSvg } from './src/game/gear-icons';
+import { weaponIconUrl } from './src/game/gear-icons';
 import { traceSightShadows } from './src/game/fog3d';
 
 let seed=7159;
@@ -123,8 +123,8 @@ check('tuningDamageBounds',()=>{
   const icons=new Set();
   let combinations=0;
   for (const base of Object.values(WEAPONS)) {
-    const icon=weaponIconSvg(base.id);
-    assert.ok(icon.includes('<path') && !icon.includes('undefined'),base.id);
+    const icon=weaponIconUrl(base.id);
+    assert.ok(icon.startsWith('data:image/webp;base64,'),base.id);
     icons.add(icon);
     const available=tunesForWeapon(base.id);
     for (let mask=0;mask<2**available.length;mask++) {
@@ -324,6 +324,7 @@ check('fogGeometry',()=>{
 export { results,problems };
 ` },
   platform: 'node', format: 'esm', bundle: true, write: false, logLevel: 'error',
+  loader: { '.webp': 'dataurl' },
 });
 const result = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'));
 console.log(JSON.stringify(result, null, 2));

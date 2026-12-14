@@ -4,7 +4,7 @@ import {
   talentById, talentUnlocked, upgradePrice, upgradeValue, weaponCategory,
   type TalentGlyph, type UpgradeKey, type WeaponDef,
 } from '../game/data';
-import { weaponIconDataUrl } from '../game/gear-icons';
+import { weaponIconUrl } from '../game/gear-icons';
 import type { SaveData } from '../game/storage';
 import type { TalentPurchase } from '../game/talent-purchases';
 import LobbyDialog from './LobbyDialog';
@@ -43,7 +43,7 @@ function WeaponMastery({ save, onAction }: { save: SaveData; onAction: (action: 
         </select>
       </header>
       <div className="mastery-weapon">
-        <img src={weaponIconDataUrl(id)} alt="" draggable={false} />
+        <img src={weaponIconUrl(id)} alt="" draggable={false} />
         <div>
           <strong>{gun.name}</strong>
           <small>该枪加成 · 全角色</small>

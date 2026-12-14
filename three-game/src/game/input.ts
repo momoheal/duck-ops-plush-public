@@ -1,4 +1,4 @@
-export type Action = 'reload' | 'interact' | 'grenade' | 'throwableNext' | 'heal' | 'swap' | 'bagSwap' | 'roll' | 'slot1' | 'slot2' | 'bag' | 'dropLowest' | 'laser';
+export type Action = 'reload' | 'interact' | 'grenade' | 'throwableNext' | 'heal' | 'swap' | 'bagSwap' | 'touchSwap' | 'sidearm' | 'roll' | 'slot1' | 'slot2' | 'bag' | 'dropLowest' | 'laser';
 
 export interface Btn { id: string; x: number; y: number; r: number; label: string }
 
@@ -35,6 +35,7 @@ export interface TouchLayout {
   btns: Btn[];
   interact: Btn;
   pause: Btn;
+  weaponPanel: ReturnType<typeof touchWeaponPanel>;
   moveHint: { x: number; y: number };
   aimHint: { x: number; y: number };
   mm: number; // minimap width
@@ -45,11 +46,20 @@ export function hudScale(W: number, H: number, touch: boolean) {
   return Math.max(0.8, Math.min(1.25, Math.min(W, H) / 820));
 }
 
+function touchWeaponPanel(W: number, H: number, u: number, reload: Btn) {
+  const w = Math.min(200 * u, W * .41);
+  const centered = (W - w) / 2 - (W < 500 ? 24 * u : 0);
+  const reloadLeft = reload.x - reload.r * 1.16;
+  const x = Math.max(0, Math.min(centered, reloadLeft - w - 3 * u));
+  return { x, y: H - 14 - 42 * u, w, h: 40 * u };
+}
+
 export function touchLayout(W: number, H: number): TouchLayout {
   const u = hudScale(W, H, true);
   const inset = 8;
   const button = (id: string, label: string, x: number, y: number, r: number): Btn =>
     ({ id, label, x: W - inset - x * u, y: H - inset - y * u, r: r * u });
+  const reload = button('reload', '换弹', 150, 30, 21);
   const mm = Math.round(132 * u);
   // LOLM-style cluster: action buttons form a spaced arc around the aim stick.
   // The bag sits high on the right edge, far from the firing thumb, to avoid
@@ -57,15 +67,15 @@ export function touchLayout(W: number, H: number): TouchLayout {
   return {
     u,
     stickR: 48 * u,
+    weaponPanel: touchWeaponPanel(W, H, u, reload),
     btns: [
       button('laser', '红外', 32, 223, 19),
       button('roll', '翻滚', 26, 50, 25),      // bottom-left of aim stick, within thumb reach
-      button('reload', '换弹', 150, 30, 21),   // bottom-right corner
+      reload,
       button('heal', '治疗', 96, 196, 21),     // directly above aim stick
       button('grenade', '投掷', 170, 148, 20), // right column, mid — clear of aim stick
       button('throwableNext', '切雷', 170, 108, 17), // above throw button — cycle among carried types
-      button('swap', '切枪', 170, 220, 20),    // right column, high
-      button('bagSwap', '切枪', 170, 268, 21),
+      button('sidearm', '手枪', 170, 268, 21),
       button('bag', '背包', 96, 268, 21),      // top, far from firing thumb
     ],
     interact: button('interact', '搜索', 214, 78, 25),
@@ -99,7 +109,8 @@ export class Input {
   hasHealing = false;
   hasGrenade = false;
   hasThrowableNext = false;
-  hasSecondWeapon = false;
+  canTouchSwap = false;
+  hasSidearm = false;
   hasLaser = false;
   enabled = false;
   bagOpen = false;
@@ -190,7 +201,8 @@ export class Input {
     if (id === 'heal') return this.hasHealing;
     if (id === 'grenade') return this.hasGrenade;
     if (id === 'throwableNext') return this.hasThrowableNext;
-    if (id === 'swap') return this.hasSecondWeapon;
+    if (id === 'touchSwap') return this.canTouchSwap;
+    if (id === 'sidearm') return this.hasSidearm;
     if (id === 'dropLowest') return this.dropLowestEnabled;
     return true;
   }
@@ -200,6 +212,9 @@ export class Input {
     if (Math.hypot(x - L.pause.x, y - L.pause.y) < L.pause.r * 1.5) return 'pause';
     if (this.interactVisible && Math.hypot(x - L.interact.x, y - L.interact.y) < L.interact.r * 1.25) return 'interact';
     for (const b of L.btns) if (this.buttonAvailable(b.id) && Math.hypot(x - b.x, y - b.y) < b.r * 1.16) return b.id;
+    const panel = L.weaponPanel;
+    if (this.buttonAvailable('touchSwap') && x >= panel.x && x <= panel.x + panel.w &&
+        y >= panel.y && y <= panel.y + panel.h) return 'touchSwap';
     return null;
   }
 

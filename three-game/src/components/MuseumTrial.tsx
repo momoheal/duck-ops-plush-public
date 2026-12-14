@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Sfx } from '../game/audio';
 import type { WeaponDef } from '../game/data';
-import { weaponIconDataUrl } from '../game/gear-icons';
+import { weaponIconUrl } from '../game/gear-icons';
 import { modWeapon, TUNE_LABELS, type TuneType } from '../game/warehouse';
 import GunPreview3D, { type TrialMotion } from './GunPreview3D';
 
@@ -187,7 +187,7 @@ export default function MuseumTrial({ base, mods, sfx }: { base: WeaponDef; mods
       </div>
       <div className="museum-trial-stage">
         <div className="museum-trial-gun-stage">
-          <img src={weaponIconDataUrl(gun.id)} alt="" />
+          <img src={weaponIconUrl(gun.id)} alt="" />
           <GunPreview3D weaponId={gun.id} mods={mods} className="museum-gun" trialMotion={motion} />
         </div>
         <div className="museum-trial-target" aria-hidden="true" />

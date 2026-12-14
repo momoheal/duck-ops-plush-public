@@ -6,6 +6,11 @@ const STORAGE_KEY = 'duckops3d-locale';
 const DEFAULT_LOCALE: Locale = import.meta.env.MODE === 'english' ? 'en' : 'zh';
 
 const ENTRIES: [string, string][] = [
+  ['快捷方案','Presets'], ['选枪','Guns'], ['当前为快捷方案','Preset active'], ['暂无库存 · 打开军械库 ›','Open armory ›'],
+  ['行动战报','Raid report'], ['带出价值','Loot value'], ['击杀数','Kills'], ['查看完整战报 ›','Full report ›'],
+  ['跳过动画 ›','Skip ›'], ['重新播放','Replay'], ['本地计分记录','Local scores'], ['全部物资','All loot'],
+  ['战报分类','Report tabs'], ['评分','Score'], ['历史','History'], ['全部计入','Full credit'], ['结算后','Final'],
+  ['本局无击杀','No kills'], ['暂无记录','No records'], ['共击杀','Total kills'], ['已带回','Recovered'],
   ['救我出去！','Get me out!'], ['快帮我解开！','Can you untie me?'], ['正在营救…','Freeing teammate…'], ['[E] 营救','[E] Rescue'], ['霰弹左轮','Buckshot revolver'], ['小队 · ','Squad · '],
   ['金字塔宝库','Pyramid vault'], ['宝库入口','Vault entrance'], ['发电厂','Power station'],
   ['东港远洋泊位','East cargo berth'], ['发电厂检修区','Power station service yard'],
@@ -409,7 +414,7 @@ const ENTRIES: [string, string][] = [
   ['突击步枪与冲锋枪伤害 +12%', '+12% assault rifle and SMG damage'], ['换弹时间 −8% · 换弹完成后首发伤害 +20%', 'Reload time −8% · First shot after reloading deals +20% damage'],
   ['霰弹近距伤害 +12% · 发射器爆炸半径 +10%', '+12% close-range shotgun damage · +10% launcher blast radius'],
   ['受到爆炸伤害 −12% · 有护甲时受到的伤害 −8%', 'Incoming blast damage −12% · Incoming damage −8% while armored'], ['手枪与狙击枪伤害 +12%', '+12% pistol and sniper damage'],
-  ['轮换背包武器', 'Cycle backpack weapons'], ['点另一把武器的名称切换已装备武器。', 'Tap the other weapon’s name to swap to it.'], ['点「切枪」轮换背包武器。', 'Tap “Switch Weapon” to cycle stowed weapons.'], ['暴击率', 'Crit chance'], ['暴击', 'CRIT'],
+  ['轮换背包武器', 'Cycle backpack weapons'], ['点底部弹药栏切枪，点右侧「手枪」切到已装备的手枪。', 'Tap the ammo display to switch weapons or the sidearm button to draw your equipped pistol.'], ['暴击率', 'Crit chance'], ['暴击', 'CRIT'],
   ['移动速度 +4% · 枪声惊动敌人的范围 −25%', 'Movement speed +4% · Gunfire alert radius −25%'],
   ['M1911 铁脊手枪', 'M1911 Ironback'], ['响尾蛇左轮', 'Sidewinder Revolver'], ['S12K 战术霰弹', 'S12K Tactical'],
   ['Mini14 白桦精确步枪', 'Mini14 Birch'], ['SR25 灰隼精确步枪', 'SR25 Grey Falcon'],

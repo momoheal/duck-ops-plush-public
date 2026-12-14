@@ -461,31 +461,33 @@ export function createTerrain(game: Game) {
     if (prop.railLoop) drawParkRail(c, prop);
   }
   // Runway & helipad markings.
-  if (game.mapId === 'airbase' || game.mapId === 'vehicleRange' || game.mapId === 'outpost') {
-    for (const p of map.pads) {
-      if (p.type === 'runway') {
-        if (game.mapId === 'outpost') {
-          c.fillStyle = '#536066'; c.fillRect(p.x, p.y, p.w, p.h);
-          c.fillStyle = '#f3f1e7';
-          for (let y = p.y + 90; y < p.y + p.h - 90; y += 90) c.fillRect(p.x + p.w / 2 - 3, y, 6, 46);
-          for (const edge of [p.x + 7, p.x + p.w - 10]) c.fillRect(edge, p.y + 8, 3, p.h - 16);
-          for (const y of [p.y + 23, p.y + p.h - 54]) {
-            for (let x = p.x + 24; x < p.x + p.w - 23; x += 18) c.fillRect(x, y, 8, 32);
-          }
-          continue;
+  for (const p of map.pads) {
+    if (p.type === 'runway' && (game.mapId === 'airbase' || game.mapId === 'vehicleRange' || game.mapId === 'outpost')) {
+      if (game.mapId === 'outpost') {
+        c.fillStyle = '#536066'; c.fillRect(p.x, p.y, p.w, p.h);
+        c.fillStyle = '#f3f1e7';
+        for (let y = p.y + 90; y < p.y + p.h - 90; y += 90) c.fillRect(p.x + p.w / 2 - 3, y, 6, 46);
+        for (const edge of [p.x + 7, p.x + p.w - 10]) c.fillRect(edge, p.y + 8, 3, p.h - 16);
+        for (const y of [p.y + 23, p.y + p.h - 54]) {
+          for (let x = p.x + 24; x < p.x + p.w - 23; x += 18) c.fillRect(x, y, 8, 32);
         }
-        c.fillStyle = '#43464a'; c.fillRect(p.x, p.y, p.w, p.h);
-        c.fillStyle = 'rgba(240,240,235,.85)';
-        for (let x = p.x + 26; x < p.x + p.w - 26; x += 90) c.fillRect(x, p.y + p.h / 2 - 3, 46, 6);
-        c.fillRect(p.x + 8, p.y + 6, p.w - 16, 3); c.fillRect(p.x + 8, p.y + p.h - 9, p.w - 16, 3);
-      } else if (p.type === 'helipad') {
-        c.fillStyle = '#4a4d51'; c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 4, 0, Math.PI * 2); c.fill();
-        c.strokeStyle = 'rgba(240,240,235,.85)'; c.lineWidth = 4;
-        c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 14, 0, Math.PI * 2); c.stroke();
-        c.fillStyle = 'rgba(240,240,235,.9)'; c.font = `bold ${Math.round(p.h * 0.52)}px sans-serif`;
-        c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText('H', p.x + p.w / 2, p.y + p.h / 2 + 2);
+        continue;
       }
+      c.fillStyle = '#43464a'; c.fillRect(p.x, p.y, p.w, p.h);
+      c.fillStyle = 'rgba(240,240,235,.85)';
+      for (let x = p.x + 26; x < p.x + p.w - 26; x += 90) c.fillRect(x, p.y + p.h / 2 - 3, 46, 6);
+      c.fillRect(p.x + 8, p.y + 6, p.w - 16, 3); c.fillRect(p.x + 8, p.y + p.h - 9, p.w - 16, 3);
+    } else if (p.type === 'helipad') {
+      c.fillStyle = '#4a4d51'; c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 4, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(240,240,235,.85)'; c.lineWidth = 4;
+      c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 14, 0, Math.PI * 2); c.stroke();
+      // Paint the H as a ground marking at the pad center, including on the island.
+      const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+      const halfWidth = p.w * .16, halfHeight = p.h * .23, stroke = p.h * .07;
+      c.fillStyle = 'rgba(240,240,235,.9)';
+      c.fillRect(cx - halfWidth, cy - halfHeight, stroke, halfHeight * 2);
+      c.fillRect(cx + halfWidth - stroke, cy - halfHeight, stroke, halfHeight * 2);
+      c.fillRect(cx - halfWidth, cy - stroke / 2, halfWidth * 2, stroke);
     }
   }
   for (const f of map.floors) if (f.roofed) {

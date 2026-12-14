@@ -164,7 +164,8 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       input.hasThrowableNext = throwableKinds > 1;
       const equipped = player.weapons[player.cur];
       input.hasLaser = !game.activeVehicle && !!equipped && LASER_WEAPONS.has(equipped.def.id);
-      input.hasSecondWeapon = player.weapons.every(Boolean);
+      input.canTouchSwap = game.canTouchSwap;
+      input.hasSidearm = game.sidearmSlot >= 0;
       input.dropLowestEnabled = player.backpack.length > 0;
       input.bagOpen = scr === 'playing' && game.bagOpen && !game.player.dead && !game.ended;
       world.render(game);

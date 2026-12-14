@@ -101,11 +101,12 @@ function frameGun(camera: THREE.PerspectiveCamera, model: FramedGun, rotatedCent
   camera.updateMatrixWorld();
 }
 
-export default function GunPreview3D({ weaponId, mods, className, wideFraming = false, trialMotion, visible = true, weaponFocus = false }: {
+export default function GunPreview3D({ weaponId, mods, className, wideFraming = false, trialMotion, visible = true, weaponFocus = false, rackView = false }: {
   weaponId: string; mods?: readonly TuneType[]; className?: string; wideFraming?: boolean;
   trialMotion?: RefObject<TrialMotion>;
   visible?: boolean;
   weaponFocus?: boolean;
+  rackView?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const state = useRef<PreviewState | null>(null);
@@ -158,13 +159,13 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     renderer.domElement.addEventListener('pointercancel', onUp);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(rackView ? 17 : 38, 1, 0.1, 200);
     camera.position.set(4.6, 2.4, 6.4);
 
     const key = new THREE.DirectionalLight(0xfff1dd, 3.2);
     key.position.set(4, 5, 11);
     scene.add(key);
-    scene.add(new THREE.HemisphereLight(0xe3e9e5, 0xa48b71, weaponFocus ? 1.1 : .28));
+    scene.add(new THREE.HemisphereLight(0xe3e9e5, 0xa48b71, rackView ? 2.1 : weaponFocus ? 1.1 : .28));
 
     // 毛绒主题：展台与地面换成暖色毡布/木色，不再是近黑金属。
     const floor = new THREE.Mesh(
@@ -241,7 +242,8 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
           if (!dragging) group.userData.autoPhase = (Number(group.userData.autoPhase || 0) + dt * 0.42);
           // Keep an unobstructed side silhouette during idle presentation; users
           // can still drag freely when they want a full orbit of the model.
-          group.rotation.y = Math.sin(Number(group.userData.autoPhase || 0)) * 0.28 + dragAngle;
+          // The felt equipment mat opens broadside, with room for a full drag rotation.
+          group.rotation.y = (rackView ? .55 : 0) + Math.sin(Number(group.userData.autoPhase || 0)) * 0.28 + dragAngle;
           group.rotation.z = dragTilt;
           if (model.spin) model.spin.rotation.x += dt * 7;
         }
@@ -276,7 +278,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       el.removeChild(renderer.domElement);
       if (state.current === st) state.current = null;
     };
-  }, [trialMotion, wideFraming, weaponFocus]);
+  }, [trialMotion, wideFraming, weaponFocus, rackView]);
 
   useEffect(() => {
     shown.current = false;
@@ -326,7 +328,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     const pr = THREE.MathUtils.clamp(len * .044, .44, 1.22);
     st.pedestal.scale.set(pr, 1, pr);
     st.floor.scale.set(pr,pr,1);
-  }, [weaponId, mods, trialMotion, wideFraming, weaponFocus]);
+  }, [weaponId, mods, trialMotion, wideFraming, weaponFocus, rackView]);
 
   return <div ref={host} className={className} aria-hidden="true" />;
 }

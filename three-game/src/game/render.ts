@@ -11,7 +11,7 @@ import { belongsToPyramidChamber, insidePyramid, pyramidChamberAt, propBox, F_SI
 import { bagUi, hudScale, type Action, type Input } from './input';
 import { FEATHER_COLORS, P_CASING, P_DEBRIS, P_DUST, P_FEATHER, P_FIRE, P_MUZZLE, P_RING, P_SMOKE, P_SPARK, P_STAR, TAU, type CombatBanner, type Container, type Enemy, type Game } from './game';
 import { LOOT_BOX_FINISH, STORAGE_RACK_FINISH, STORAGE_RACK_STOCK, drawParkRail, drawScenery, drawStorageFloorMarks } from './scenery';
-import { weaponIconDataUrl } from './gear-icons';
+import { weaponIconUrl } from './gear-icons';
 import { isCivilianVehicle, vehicleRamDamage, VEHICLES, type TankCondition, type TankPart, type Vehicle } from './vehicles';
 import { PROJECTILES, PROJECTILE_CORE, PROJECTILE_EDGE, PROJECTILE_INNER, projectileFrame, type ProjectileVisual } from './projectiles';
 import { dialogueText, translate } from '../i18n';
@@ -712,12 +712,11 @@ export class Renderer {
         let img = this.gearIconCache.get(id);
         if (!img) {
           img = new Image();
-          img.src = weaponIconDataUrl(id.slice(2));
+          img.src = weaponIconUrl(id.slice(2));
           this.gearIconCache.set(id, img);
         }
         if (img.complete && img.naturalWidth > 0) {
-          const iconHeight = size * 88 / 144;
-          this.ctx.drawImage(img, x - size / 2, y - iconHeight / 2, size, iconHeight);
+          this.ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
           return;
         }
         this.ctx.drawImage(this.emoji('GUN'), x - size / 2, y - size / 2, size, size);
@@ -2755,7 +2754,7 @@ export class Renderer {
       ctx.fillStyle = '#ffdb68';
       ell(ctx, mx + p.x * sc, my + p.y * sc, 4, 4);
       const message = g.msgs.at(-1);
-      if (!v) this.drawWeapon(touch ? W / 2 - (W < 500 ? 24 * u : 0) : W - 20, H - 14, u, touch);
+      if (!v) this.drawWeapon(W - 20, H - 14, u, touch);
       if (g.ended && g.banner) {
         const center = H * .76;
         this.panel(W / 2 - 120 * u, center - 25 * u, 240 * u, 53 * u);
@@ -2884,7 +2883,6 @@ export class Renderer {
       const cycle = enc?.phaseCycles?.[b.phase] ?? enc?.skillCycle, skill = b.castSkill ?? cycle?.[b.castCount % cycle.length] ?? enc?.skill;
       const skillTag = skill ? skillLabels[skill] : '';
       const shownSkill = skill ? enc?.skillLabels?.[skill] ?? skillTag : '';
-      paintBossPortrait(ctx, b.type, bx - 27 * u, by - 4 * u, 23 * u);
       const rage = b.type==='teddyBear' && b.phase===1;
       const bossTint = rage ? '#ff8480' : enc?.ringColor ?? '#ffb37a';
       const phaseLabel = enc ? rage ? ' · 红眼狂暴' : ` · 阶段 ${b.phase + 1}` : '';
@@ -3007,7 +3005,7 @@ export class Renderer {
       this.txt(def.movement === 'air' ? `${def.weapon} · 高度 ${Math.round(mounted.altitude)}` : def.weapon,
         x + 10 * u, y + 32 * u, 11 * u, '#f3ead8', 'left', 700);
     } else {
-      this.drawWeapon(touch ? W / 2 - (W < 500 ? 24 * u : 0) : W - 20, H - (touch ? 14 : 20), u, touch);
+      this.drawWeapon(W - 20, H - 20, u, touch);
     }
 
     // --- loot panel
@@ -3423,17 +3421,21 @@ export class Renderer {
       if (w.reloadT <= 0) this.txt('C 背包武器', x - pw + 14, y - 10 * u, 10 * u, '#c2d5c4', 'left', 700);
       return;
     }
-    const tw = Math.min(200 * u, this.W * .41), tx = x - tw / 2;
-    this.panel(tx, y - 42 * u, tw, 40 * u, 8 * u);
-    this.drawIcon(`gear:w_${w.def.id}`, tx + 24 * u, y - 21 * u, 38 * u);
+    const { x: tx, y: top, w: tw, h: th } = g.input.layout.weaponPanel;
+    const swap = !g.bagOpen && !g.ended && g.canTouchSwap;
+    this.panel(tx, top, tw, th, 8 * u);
+    this.drawIcon(`gear:w_${w.def.id}`, tx + 24 * u, top + 21 * u, 38 * u);
     this.ctx.font = `800 ${12 * u}px sans-serif`;
-    const title = this.ctx.measureText(w.def.name).width <= tw - 48 * u ? w.def.name : w.def.short;
-    this.txt(title, tx + 45 * u, y - 30 * u, 12 * u, RARITY_COLORS[w.def.rarity], 'left', 800);
-    this.txt(`${w.ammo}/${w.def.mag}`, tx + 45 * u, y - 15 * u, 14 * u, w.ammo === 0 ? '#ff5a4a' : '#f2efe6', 'left', 700, FONT_NUM);
-    if (tw >= 135 * u) heatBadge(tx + tw - 52 * u, y - 17 * u);
+    const titleWidth = Math.max(1, tw - (swap ? 95 : 48) * u);
+    const title = this.ctx.measureText(w.def.name).width <= titleWidth ? w.def.name : w.def.short;
+    this.txt(title, tx + 45 * u, top + 12 * u, 12 * u, RARITY_COLORS[w.def.rarity], 'left', 800, FONT_CN, titleWidth);
+    if (swap) this.txt('切枪', tx + tw - 6 * u, top + 12 * u, 10 * u,
+      g.input.held.has('touchSwap') ? '#ffd23f' : '#f3ead8', 'right', 800, FONT_CN, 41 * u);
+    this.txt(`${w.ammo}/${w.def.mag}`, tx + 45 * u, top + 27 * u, 14 * u, w.ammo === 0 ? '#ff5a4a' : '#f2efe6', 'left', 700, FONT_NUM);
+    if (tw >= 135 * u) heatBadge(tx + tw - 52 * u, top + 25 * u);
     if (w.reloadT > 0) {
       this.ctx.fillStyle = '#ffd23f';
-      this.ctx.fillRect(x - tw / 2 + 10, y - 6 * u, (tw - 20) * (1 - w.reloadT / (w.reloadDuration ?? w.def.reload)), 3 * u);
+      this.ctx.fillRect(tx + 10, top + 36 * u, (tw - 20) * (1 - w.reloadT / (w.reloadDuration ?? w.def.reload)), 3 * u);
     }
   }
 
@@ -3610,7 +3612,6 @@ export class Renderer {
         if (b.id === 'grenade') { label = '投弹'; badge = ''; dis = g.activeVehicle.altitude <= 28; }
       }
       if (b.id === 'laser') label = g.playerLaser ? '红外开' : '红外关';
-      if (b.id === 'swap') { const o = p.weapons[p.cur === 0 ? 1 : 0]; label = o ? o.def.short : '—'; dis = !o; }
       ctx.globalAlpha = dis ? 0.4 : 1;
       ctx.fillStyle = held ? 'rgba(255,210,63,0.4)' : 'rgba(16,18,24,0.55)';
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
@@ -3625,11 +3626,7 @@ export class Renderer {
       if (b.id === 'heal') this.drawIcon(p.bandages ? 'bandages' : 'medkits', b.x, b.y, b.r * 1.6);
       else if (b.id === 'grenade' && label !== '投弹') this.drawIcon(p.selectedThrowable, b.x, b.y, b.r * 1.6);
       else {
-        const words = b.id === 'bagSwap' ? translate(label).split(' ') : [label];
-        const size = (words.length > 1 ? 9.5 : b.id === 'swap' ? 10 : 12) * u;
-        for (const [line, word] of words.entries())
-          this.txt(word, b.x, b.y + 1 + (line - (words.length - 1) / 2) * size, size,
-            '#f2efe6', 'center', 800, FONT_CN, b.r * 1.8);
+        this.txt(label, b.x, b.y + 1, 12 * u, '#f2efe6', 'center', 800, FONT_CN, b.r * 1.8);
       }
       if (badge) {
         ctx.fillStyle = '#ffd23f';

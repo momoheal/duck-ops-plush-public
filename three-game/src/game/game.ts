@@ -1069,12 +1069,20 @@ export class Game {
     p.y = v.y;
   }
 
+  get sidearmSlot() {
+    const { weapons, cur } = this.player;
+    if (weapons[cur]?.def.sound === 'pistol') return cur;
+    return weapons.findIndex(weapon => weapon?.def.sound === 'pistol');
+  }
+
+  get canTouchSwap() {
+    const { weapons, backpack, cur } = this.player;
+    return !!weapons[cur] && (weapons.every(Boolean) || backpack.some(({ def }) => def.kind === 'weapon' && !!def.weapon));
+  }
+
   get drivingSidearm(): WeaponInst | undefined {
     if (!this.activeVehicle || !isCivilianVehicle(this.activeVehicle.kind)) return;
-    const { weapons, cur } = this.player;
-    const equipped = weapons[cur];
-    if (equipped && weaponCategory(equipped.def.id) === '手枪') return equipped;
-    return weapons.find((weapon): weapon is WeaponInst => !!weapon && weaponCategory(weapon.def.id) === '手枪');
+    return this.player.weapons[this.sidearmSlot] ?? undefined;
   }
 
   private ramEnemies(v: Vehicle, oldX: number, oldY: number, dt: number, mask: number) {
@@ -1548,10 +1556,17 @@ export class Game {
     if (inp.consume('swap')) this.swapWeapon(p.cur === 0 ? 1 : 0);
     if (inp.consume('slot1')) this.swapWeapon(0);
     if (inp.consume('slot2')) this.swapWeapon(1);
-    if (inp.consume('bagSwap') && !this.bagOpen) {
-      const index = p.backpack.findIndex(({ def }) => def.kind === 'weapon' && !!def.weapon);
-      if (index < 0) this.msg('背包里没有武器', '#ffd98a');
-      else this.equipFromBag(index, p.cur);
+    const sidearm = inp.consume('sidearm');
+    const touchSwap = inp.consume('touchSwap');
+    const bagSwap = inp.consume('bagSwap');
+    if (!this.bagOpen) {
+      if (sidearm) this.swapWeapon(this.sidearmSlot);
+      else if (touchSwap) this.switchTouchWeapon();
+      else if (bagSwap) {
+        const index = p.backpack.findIndex(({ def }) => def.kind === 'weapon' && !!def.weapon);
+        if (index < 0) this.msg('背包里没有武器', '#ffd98a');
+        else this.equipFromBag(index, p.cur);
+      }
     }
     const w = p.weapons[p.cur] ?? p.weapons[1];
     if (w) this.updateWeaponTimer(w, dt);
@@ -1763,6 +1778,20 @@ export class Game {
     p.armorAbsorb=tune.absorb;
     p.armorAegis=tune.aegis;
     p.armorRegen=tune.regen;
+  }
+
+  private switchTouchWeapon() {
+    const p = this.player;
+    const other = p.cur === 0 ? 1 : 0;
+    const usingSidearm = p.weapons[p.cur]?.def.sound === 'pistol';
+    const otherWeapon = p.weapons[other];
+    if (usingSidearm && otherWeapon && otherWeapon.def.sound !== 'pistol') {
+      this.swapWeapon(other);
+      return;
+    }
+    const index = p.backpack.findIndex(({ def }) => def.kind === 'weapon' && !!def.weapon);
+    if (index >= 0) this.equipFromBag(index, usingSidearm ? other : p.cur);
+    else this.swapWeapon(other);
   }
 
   private swapWeapon(slot: number) {
