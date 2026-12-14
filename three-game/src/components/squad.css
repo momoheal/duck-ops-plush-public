@@ -1,0 +1,93 @@
+.plush-ui .lobby-step-actions:has(> .squad-trigger) {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  justify-items: center; align-items: center; gap: 8px;
+}
+.plush-ui .lobby-step-actions:has(> .squad-trigger) > .lobby-primary {
+  width: auto; min-width: 0; grid-column: 3; grid-row: 1;
+}
+.plush-ui .squad-trigger {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 42px; padding: 4px 13px; font-size: 15px; font-weight: 800;
+  background: #ffefd1; border: 2px solid #fff9e5; border-radius: 25px; color: #634022;
+  box-shadow: 0 3px 0 #9f744b, 0 5px 10px #5f341e49, inset 0 -3px 2px #cb995763;
+}
+.plush-ui .squad-trigger strong {margin-inline: 3px; white-space: nowrap}
+.plush-ui .squad-trigger[data-allowed="false"] {background: #e3d4ba; border-color:#f6ebd7}
+.plush-ui .squad-trigger :is(img,span) {
+  display: grid; place-items: center; width: 30px; aspect-ratio: 1;
+  border-radius: 50%; object-fit: cover; font-size: 19px; line-height: 1;
+  background: #f9ddb2; border: 1px dashed #b28962;
+}
+.plush-ui .squad-trigger img {background: #c2eedb; border: 2px solid #447e6c}
+.plush-ui :is(.squad-trigger,.squad-cards button):focus-visible {outline: 3px solid #217d88; outline-offset: 2px}
+.plush-ui .lobby-dialog:has(.squad-roster) {width: min(750px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))}
+.plush-ui .squad-roster {padding: 12px 18px 0; color: #623e28; line-height: 1.25}
+.plush-ui .squad-zones, .plush-ui .squad-note {margin: 0; font-weight: 700; font-size: clamp(12px,1.9vh,15px)}
+.plush-ui .squad-zones b {color: #a5432b}
+.plush-ui .squad-count {color: #29695a; font-size: 17px; padding-right: 10px}
+.plush-ui .squad-cards {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px;
+  margin-block: 12px;
+}
+.plush-ui .squad-cards button {
+  display: grid; grid-template-columns: minmax(0,1fr) auto;
+  align-items: center; padding: 5px; gap: 0 3px;
+  border-radius: 16px; border: 2px solid #d6aa75; background: #fff6db;
+  box-shadow: 0 2px 0 #b5804e, inset 0 -5px 9px #cd9e6230;
+}
+.plush-ui .squad-cards img {grid-column: 1/-1; justify-self:center; height: clamp(54px,13dvh,100px); object-fit: contain; border-radius: 22%}
+.plush-ui .squad-cards strong {font-size: 14px; text-align: left; margin-left: 4px; overflow-wrap: anywhere}
+.plush-ui .squad-cards small {
+  padding: 3px 6px; border-radius: 10px;
+  color: #fffbee; background: #8d593f; font-size: 12px; font-weight: 800;
+}
+.plush-ui .squad-cards span {grid-column: 1/-1; font-size: 11px; font-weight: 650; margin-top: 3px}
+.plush-ui .squad-cards [data-leader="true"] {background: #ffdda1}
+.plush-ui .squad-cards [aria-pressed="true"] {background: #c2eadb; border-color:#488475; box-shadow: 0 2px 0 #347264}
+.plush-ui .squad-cards [aria-pressed="true"] small {background: #205f54}
+.plush-ui .squad-cards :disabled:not([data-leader="true"]) {filter: saturate(.44); color: #614b43}
+.plush-ui .squad-cards :disabled:not([data-leader="true"]) img {opacity:.57}
+.plush-ui .squad-cards button:enabled:hover {border-color: #39816c}
+.plush-ui .squad-buttons {
+  position: sticky; bottom: 0; display: flex; gap: 12px; justify-content: flex-end;
+  margin: 10px -10px 0; padding: 9px 8px 14px; background: var(--pl-panel);
+  border-top: 2px dashed var(--pl-thread);
+}
+.plush-ui .lobby-step-actions .squad-buttons .lobby-button {
+  min-height: 40px; padding: 4px 18px; min-width: 0; width: auto; white-space: nowrap; flex: none;
+}
+@media (max-height:530px) and (min-width:641px) {
+  .plush-ui .squad-roster {padding: 6px 12px 0}
+  .plush-ui .squad-cards {gap: 6px; margin-block: 6px}
+  .plush-ui .squad-cards button {grid-template-columns: 38px minmax(0,1fr) auto; padding: 2px 3px; border-radius: 10px}
+  .plush-ui .squad-cards img {grid-column:1; grid-row: 1/3; width:38px; height:46px}
+  .plush-ui .squad-cards strong {font-size: 12px; margin:0}
+  .plush-ui .squad-cards small {font-size: 10px; padding: 2px 4px}
+  .plush-ui .squad-cards span {grid-column: 2/4; font-size:10px}
+  .plush-ui .squad-buttons {margin-top: 4px; padding-block: 5px 9px}
+}
+@media (max-width:640px) {
+  .plush-ui .squad-cards {grid-template-columns: repeat(2,minmax(0,1fr)); gap:8px}
+  .plush-ui .squad-cards img {height:54px}
+  .plush-ui .squad-roster {padding: 7px 10px 0}
+  .plush-ui .lobby-step-actions .squad-buttons .lobby-button {font-size: 14px; padding-inline: 10px}
+  .plush-ui .squad-cards {gap: 5px; margin-block: 6px}
+  .plush-ui .squad-cards img {height: 44px}
+  .plush-ui .squad-cards small {font-size:10px}
+  .plush-ui .squad-cards strong {font-size: 12px}
+  .plush-ui .squad-note, .plush-ui .squad-zones {font-size:12px}
+  .plush-ui .squad-buttons {justify-content: center; margin-top: 5px}
+  .plush-ui .lobby-dialog:has(.squad-roster) .lobby-dialog-heading h2 {font-size: 18px;letter-spacing:0}
+  .plush-ui .lobby-dialog:has(.squad-roster) .lobby-dialog-header {padding:3px 6px}
+  .plush-ui .lobby-dialog:has(.squad-roster) .lobby-dialog-heading button {padding-inline: 9px; font-size: 13px}
+  .plush-ui .squad-count {font-size: 13px;padding:0}
+
+  .plush-ui .squad-trigger {gap: 3px; font-size:13px; padding-inline: 5px}
+  .plush-ui .squad-trigger :is(img,span) {width: 23px}
+  .plush-ui .lobby-step-actions:has(> .squad-trigger) > .lobby-button {font-size:13px; padding-inline: 9px}
+}
+@media (max-width:398px) {
+  .plush-ui .squad-trigger :is(span,small) {display: none}
+  .plush-ui .lobby-step-actions:has(> .squad-trigger) {gap: 3px}
+  .plush-ui .lobby-step-actions:has(> .squad-trigger) > .lobby-button {padding-inline: 5px; max-width: 116px; white-space: normal}
+}

@@ -1,0 +1,77 @@
+/* Preferences stay in the existing settings dialog; no separate navigation layer. */
+.plush-ui .lobby-settings .settings-language {
+  display: inline-flex; gap: 2px; min-height: 0; height: auto;
+  padding: 2px; background: #75422419; border-radius: 12px;
+}
+.plush-ui .lobby-settings .settings-language button {
+  min-height: 36px; padding: 2px 13px; border-radius: 10px; background: none;
+  color: #543521; font-weight: 800; font-size: 15px; line-height: 1.15;
+}
+.plush-ui .lobby-settings .settings-language [aria-pressed=true] {
+  color: #fff5da; background: #255d53; box-shadow: inset 0 2px 3px #173e3852;
+}
+.plush-ui .lobby-settings .settings-language button:focus-visible { outline: 2px solid #ca7327; }
+.plush-ui .lobby-settings .settings-links { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.plush-ui .lobby-settings .settings-links :is(.lobby-setting,.settings-build){grid-column:1 / -1;}
+.plush-ui .lobby-settings .settings-links .lobby-button {
+  min-width: 0; width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
+}
+.plush-ui .lobby-settings .settings-build {text-align:center;}
+.plush-ui .lobby-settings .settings-controls details { color:#553526; }
+.plush-ui .lobby-settings .settings-controls summary {cursor:pointer;}
+.plush-ui .lobby-settings .settings-controls details p {margin:.5em 0;}
+.plush-ui .pl-form.debug-panel { max-width: 42rem; margin: auto; padding: 14px; }
+.plush-ui .debug-panel .pl-field{ min-width:0; width:100%; }
+.plush-ui .debug-panel :is(.pl-note,.pl-sub) { overflow-wrap:anywhere; }
+.debug-options {min-width:0; padding:8px; border:1px dashed #80532782; border-radius:14px;}
+.debug-options legend{font-weight:800; padding:0 5px; color:#66432a;}
+.debug-options > div {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;}
+.debug-options label {
+  min-height:38px; display:flex; align-items:center; justify-content:center; gap:5px;
+  border-radius:10px; padding:4px; font-size:14px; font-weight:700; line-height:1.15;
+  color:#593d25; background:#fff3d6; cursor:pointer;
+}
+.debug-options label:has(:checked) { background:#cbe5d2; color:#164f45; }
+.debug-options input {accent-color:#255d53; width:17px; height:17px; flex-shrink:0;}
+.diagnostic-overlay {position:fixed; inset:0; z-index:120; pointer-events:none; overflow:hidden;}
+.diagnostic-times {
+  position:absolute; bottom:max(4px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  font:600 12px/1.4 ui-monospace,monospace; font-variant-numeric:tabular-nums; color:#ffefbb;
+  white-space:nowrap; padding:2px 8px; background:#153533df; border-radius:7px;
+}
+.diagnostic-safe {
+  position:absolute; border:1px dashed #b5ffdc; box-shadow:0 0 0 1px #1b4b42a6;
+  inset:max(4%,env(safe-area-inset-top)) max(4%,env(safe-area-inset-right))
+        max(4%,env(safe-area-inset-bottom)) max(4%,env(safe-area-inset-left));
+}
+.diagnostic-tap {
+  position:absolute; transform:translate(-50%,-50%); width:34px; height:34px;
+  background:#ffe88236; border:3px solid #ffe882; border-radius:100%; box-shadow:0 0 0 2px #5a371a91;
+}
+@media(orientation:landscape) and (max-height:540px) {
+  .plush-ui .lobby-settings .settings-language button { min-height:28px; font-size:14px; padding:2px 10px; }
+  .plush-ui .lobby-settings .settings-links .lobby-button {min-height:36px; height:auto;}
+  .plush-ui .lobby-settings .settings-links select { min-height:30px; }
+  .plush-ui .pl-form.debug-panel {padding:6px 10px; gap:6px;}
+  .plush-ui .debug-panel .lobby-button,.plush-ui .debug-panel .pl-field {min-height:34px; padding-block:3px;}
+  .debug-options { padding:3px 6px; }
+  .debug-options label { min-height:32px; }
+}
+@media(max-width:500px) {
+  .debug-options > div {grid-template-columns:minmax(0,1fr);}
+  .plush-ui .lobby-settings .settings-language button {padding-inline:7px;}
+  .plush-ui .debug-panel .lobby-button {padding-inline:7px;font-size:14px;}
+}
+
+.plush-ui .debug-panel .debug-wallet { padding:7px 12px; background:#f3dfb9; color:#543521; border-radius:12px; }
+.plush-ui .debug-panel .debug-wallet summary { cursor:pointer; min-height:26px; font-size:15px; line-height:26px; }
+.plush-ui .debug-panel .debug-wallet form { margin-block:6px; }
+.plush-ui .debug-panel .debug-wallet[open] summary { margin-bottom:6px; }
+@media(orientation:landscape) and (max-height:540px) {
+  html:lang(en) .plush-ui .lobby[data-stage="home"] .lobby-home-actions {
+    width:clamp(154px,21vw,192px);
+  }
+  html:lang(en) .plush-ui .lobby[data-stage="home"] .lobby-home-actions .lobby-button {
+    line-height:1.12; padding-inline:7px; white-space:normal;
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Sfx } from '../game/audio';
 import type { WeaponDef } from '../game/data';
-import { weaponIconUrl } from '../game/gear-icons';
+import { weaponIconDataUrl } from '../game/gear-icons';
 import { modWeapon, TUNE_LABELS, type TuneType } from '../game/warehouse';
 import GunPreview3D, { type TrialMotion } from './GunPreview3D';
 
@@ -17,7 +17,7 @@ export function trialProfile(base: WeaponDef, mods: TuneType[]) {
     gun,
     gap: 1000 / (gun.rate * (heavy ? .86 : 1)),
     reloadMs: Math.round(gun.reload * 1000),
-    spread: Math.sqrt(gun.spread),
+    spread: Math.sqrt(gun.spread) * (mods.includes('match') ? .69 : 1),
     kick: clamp(.5 + gun.kick * .082, .55, 1.6) * (heavy ? 1.55 : overload ? 1.36 : 1),
     flash: (base.blast ? 1.4 : base.pellets > 1 ? 1.24 : 1) * (heavy ? 1.45 : overload ? 1.3 : 1),
     feed: mods.includes('belt') ? '弹链供弹' : mods.includes('drum') ? '弹鼓供弹' : '标准供弹',
@@ -187,7 +187,7 @@ export default function MuseumTrial({ base, mods, sfx }: { base: WeaponDef; mods
       </div>
       <div className="museum-trial-stage">
         <div className="museum-trial-gun-stage">
-          <img src={weaponIconUrl(gun.id)} alt="" />
+          <img src={weaponIconDataUrl(gun.id)} alt="" />
           <GunPreview3D weaponId={gun.id} mods={mods} className="museum-gun" trialMotion={motion} />
         </div>
         <div className="museum-trial-target" aria-hidden="true" />

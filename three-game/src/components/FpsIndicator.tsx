@@ -1,3 +1,4 @@
+import { frames as rendered } from '../game/frameBudget';
 import { useEffect, useState } from 'react';
 
 export default function FpsIndicator() {
@@ -5,14 +6,14 @@ export default function FpsIndicator() {
 
   useEffect(() => {
     let frameId: number;
-    let frames = 0;
+    let startCount=rendered.drawn;
     let start = performance.now();
     const tick = (now: number) => {
-      frames++;
+      const frames=rendered.drawn-startCount;
       const elapsed = now - start;
       if (elapsed >= 1000) {
         setFps(Math.round(frames * 1000 / elapsed));
-        frames = 0;
+        startCount=rendered.drawn;
         start = now;
       }
       frameId = requestAnimationFrame(tick);

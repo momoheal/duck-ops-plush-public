@@ -1,13 +1,24 @@
+import { difficultyEnemy, difficultyLoot, raidDifficulty, type RaidDifficulty } from './raid-difficulty';
+import { appendReward, type HudReward, type HudImpact, type ImpactKind } from './plush-combat-hud';
+import { addCritter, isCritter, tickCritter, type CritterBeat } from './plush-critters';
+import { progressFromXp, type XpDeployment } from './character-xp';
+import { bossRangeReduction, ENEMY_SIGHT_LIMIT, outsideFrame, RANGE_GUARD_START } from './boss-range-guard';
+import { beginBossLink, tickBossLink, type BossLink } from './boss-links';
 import { RaidDialogue, isDialogueBoss, type BuddyScene } from './dialogue';
 import { bossLootPlan, raidStage, stageLootCount, stageLootWeights } from './raid-loot';
+import { FieldSquad, squadEligible, squadRoster, type SquadReceipt } from './squad';
 import { RESCUE_KITS, RESCUE_RANGE, RESCUE_SECONDS, type RescueBuddy, type RescueId, type RescueSpot } from './rescue';
 import { WEAPON_CACHE_LOOT } from './warehouse';
+import { NPC_LOADOUTS } from './data';
+import { TOYS, isToy, ToyRhythm, type ToyId } from './plush-toys';
 import {
   ARMORS, LASER_WEAPONS, CHILL_WEAPONS, CONTAINER_DEFS, ENEMIES, EXPLOSIVE_WEAPONS, EXTRACT_TIME, ITEM_BANDAGE, ITEM_FIRE, ITEM_FLASH, ITEM_GRENADE, ITEM_MEDKIT, ITEM_SMOKE, VENDING_LOOT,
   BOSS_CRIT_CAP, BOSS_STATUS_MULT, BURN_COLOR, LOOT_DAMAGE_CAP, RAD_COLOR, RAD_SHOT_MULT, WEAPON_HIT_EFFECTS,
-  NO_UPGRADES, breakRushBonus, fieldAidHealth, insuranceRate, EMPTY_LOADOUT, LOADOUTS, findLoadout, LOOT, LOOT_BY_RARITY, RAID_TIME, RARITY_COLORS, RARITY_NAMES, SEARCH_TIME, SHOTGUN_CLOSE_BONUS, SHOTGUN_CLOSE_RANGE, SHOTGUN_FAR_FALLOFF, SHOTGUN_FAR_RANGE, THROWABLE_IDS, THROWABLE_ITEMS, THROWABLES, WEAPONS, armorById, characterArmor, characterMoveSpeed, characterTraitValue, characterWeaponBonus, fmtMoney, getCharacter, talentEffects, lootShotDamage, weaponCategory, weaponCritical, weaponItem, weaponMastery, weaponPassive, weaponProjectile, type WeaponMasteries,
-  BOSS_SIGNATURE_COLORS, QUAKE_STEPS, SKILL_BASE, type BossSkillKind, type CharacterDef, type CharacterId, type CharacterUpgrades, type EnemyDef, type EnemyType, type ItemDef, type Loadout, type ThrowableId, type WeaponDef, type WeaponHitEffects,
+  NO_UPGRADES, breakRushBonus, fieldAidHealth, insuranceRate, EMPTY_LOADOUT, LOADOUTS, findLoadout, LOOT, LOOT_BY_RARITY, RAID_TIME, RARITY_COLORS, RARITY_NAMES, SEARCH_TIME, SHOTGUN_CLOSE_BONUS, SHOTGUN_CLOSE_RANGE, SHOTGUN_FAR_FALLOFF, SHOTGUN_FAR_RANGE, THROWABLE_IDS, THROWABLE_ITEMS, THROWABLES, WEAPONS, armorById, characterArmor, characterMoveSpeed, characterTraitValue, characterWeaponBonus, fmtMoney, getCharacter, talentEffects, lootShotDamage, weaponCategory, weaponCritical, weaponItem, weaponPassive, weaponProjectile,
+  AIRMAIL, BOSS_SIGNATURE_COLORS, QUAKE_STEPS, SKILL_BASE, type BossSkillKind, type CharacterDef, type CharacterId, type CharacterUpgrades, type EnemyDef, type EnemyType, type ItemDef, type Loadout, type ThrowableId, type WeaponDef, type WeaponHitEffects,
 } from './data';
+import { Drill, START_LINE, PARK_LINE } from './training';
+import { weaponMastery, type WeaponMasteries } from './data';
 import { buildTrainingMap, getRaidMap, F_BULLET, F_MOVE, F_SIGHT, F_VEHICLE_BANK, type Floor, type GameMap, type RaidMapId, type Solid } from './map';
 import { isCivilianVehicle, isMainBattleTank, tankPartAt, vehicleRamDamage, VEHICLES, type RangeDrone, type Vehicle, type VehicleFragment, type VehicleSpot } from './vehicles';
 import { Grid, Nav, segCircle, type Hit } from './physics';
@@ -53,6 +64,13 @@ export interface Player {
 }
 export type EState = 'idle' | 'react' | 'engage' | 'hunt' | 'search';
 export interface Enemy {
+  arena?: Floor;
+  critter?: CritterBeat;
+  link?: BossLink;
+  linkTrail?: {x:number;y:number}[];
+  tideTarget?: {x:number;y:number};
+  pirate?:boolean;
+  castSmall?: {t:number;x:number;y:number};
   id: number; type: EnemyType; def: EnemyDef; x: number; y: number; vx: number; vy: number; kvx: number; kvy: number; r: number;
   hp: number; maxHp: number; armor: number; armorMax: number; aim: number;
   state: EState; homeX: number; homeY: number; tx: number; ty: number;
@@ -64,18 +82,20 @@ export interface Enemy {
   /** Telegraphs staged during the 'newWind' cast (airbase bosses). */
   lines: BossLine[]; marks: BossMark[]; scanA: number; scanR: number;
   dead: boolean; kick: number; hurtT: number; chillT: number; suppressT: number; stunT: number;
-  arena?: Floor;
   laserLock?: { time: number; angle: number };
   burnT: number; radT: number; burnHit?: Bullet; radHit?: Bullet;
+  burnGuardScale?: number; radGuardScale?: number;
+  rangeGuard?: { percent: number; until: number; pulseAt: number };
 }
 export interface Bullet extends ProjectileVisual { ox: number; oy: number; dmg: number; life: number; from: 0 | 1; pierce: number; hitIds?: number[]; src: Enemy | null; crit: boolean; bossVolley?: { hit: boolean }; chill?: boolean; effects?: WeaponHitEffects; bossCritCap?: boolean; explosive?: boolean; blastR?: number; blastDmg?: number; antiArmor?: number; shotgun?: boolean; closeDamage?: number; suppress?: boolean; combo?: string; vz?: number; antiAir?: boolean; vehicle?: Vehicle; talentWeapon?: string; talentHit?: 'stop' | 'cover' }
-interface VehicleBomb { x: number; y: number; z: number; vx: number; vy: number; napalm?: { damage: number; duration: number } }
+interface RangeOrigin { ox: number; oy: number }
+interface VehicleBomb { origin?: RangeOrigin; x: number; y: number; z: number; vx: number; vy: number; napalm?: { damage: number; duration: number } }
 export interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: string; type: number; rot: number; vr: number; drag: number; grow: number }
 export interface FText { x: number; y: number; text: string; color: string; life: number; max: number; size: number; vy: number; owner?: object; sum?: number }
-export interface Grenade { x: number; y: number; z: number; vx: number; vy: number; vz: number; fuse: number; spin: number; kind: ThrowableId; egg?: boolean }
+export interface Grenade { origin?: RangeOrigin; x: number; y: number; z: number; vx: number; vy: number; vz: number; fuse: number; spin: number; kind: ThrowableId; egg?: boolean }
 export interface Smoke { x: number; y: number; r: number; t: number; dur: number; pulse: number }
 type KillSource = Bullet | Grenade;
-export interface FireZone { throwable?: Grenade; x: number; y: number; r: number; t: number; dur: number; tick: number; hostile?: boolean; cotton?: boolean; sunlight?: boolean; tickDamage?: number }
+export interface FireZone { throwable?: Grenade; x: number; y: number; r: number; t: number; dur: number; tick: number; hostile?: boolean; gel?: boolean; cotton?: boolean; sunlight?: boolean; tickDamage?: number }
 export interface BossBurst {
   kind: 'frost' | 'coins';
   x: number; y: number; range: number; age: number; duration: number;
@@ -102,8 +122,11 @@ export interface ExtractZone { id: string; name: string; x: number; y: number; r
 export type Outcome = 'extract' | 'dead' | 'mia';
 export interface ResultItem { name: string; icon: string; rarity: number; value: number }
 export interface RaidResult {
-  rescuedCharacter?: RescueId;
+  deployment?: XpDeployment;
+  rescuedCharacter?: RescueId | RescueId[];
+  squad?: SquadReceipt[];
   mode: 'raid' | 'range';
+  difficulty?: RaidDifficulty;
   training: boolean; mapId: RaidMapId; characterId: CharacterId; outcome: Outcome; items: ResultItem[]; value: number; killScore: number; kills: number; killsBy: Record<string, number>;
   time: number; score: number; kit: string; kitCost: number; best: ResultItem | null;
   cashValue: number; insuranceValue?: number; foundGear: GearItem[]; usedGear: GearItem[];
@@ -143,14 +166,22 @@ function shuffle<T>(a: T[]): T[] {
 export const FEATHER_COLORS: Record<EnemyType, string[]> = {
   svdSharpshooter:['#b3885f','#79654d','#d4b58a'], smokeRunner:['#94aab0','#566e75','#ced8d2'],
   pharaohFalcon: ['#bc8a44','#694e37','#e9cc89'], teddyBear: ['#b9846d','#905d56','#ddb49e'],
+  fuseDuck: ['#eb534c','#75313d','#ffda63','#942f29'],
+  aegisDuck: ['#639cef','#344f88','#ceffff','#42629a'],
+  gelDuck: ['#9ad343','#457751','#e6ff85','#619739'],
   bandit: ['#a3abb0', '#2f7d4f', '#ffffff', '#8d969c'],
   elite: ['#3a3f45', '#23272b', '#5a6068'],
   armored: ['#827887', '#b898a3', '#534653'],
   lookout: ['#d6b681', '#a37249', '#f5db9e'],
   shield: ['#8a99a8', '#5b7590', '#a8c8e8'],
   hen: ['#a2592a', '#c9752f', '#e19a2c', '#d18939'],
+  bellFinch: ['#59b8b4', '#277c85', '#ffc84f'],
+  springHare: ['#edafcf', '#bd739b', '#fff0d7'],
+  crumbMouse: ['#c18655', '#814f3e', '#ffce88'],
   chicken: ['#ffffff', '#f3ead8', '#e23b3b'],
+  harvest:['#c98e43','#ebbb51','#bc4932','#567c78'],
   goose: ['#d9d8cc', '#b5b7a8', '#ff8a1e', '#b5b7a8'],
+  blackSail: ['#242d41','#182b48','#ff9236','#fff1d2'],
   harborBoss: ['#9ec9d4', '#366575', '#ffb563', '#e2f3ee'],
   foundryBoss: ['#cab0a3', '#684836', '#ff9b3d', '#ed7149'],
   broodQueen: ['#f5f3d8', '#b7cf7e', '#ffd86b', '#8ba55a'],
@@ -162,6 +193,7 @@ export const FEATHER_COLORS: Record<EnemyType, string[]> = {
 };
 
 export class Game {
+  private toyRhythm = new ToyRhythm();
   map: GameMap;
   grid: Grid;
   nav: Nav;
@@ -179,6 +211,7 @@ export class Game {
   enemies: Enemy[] = [];
   bullets: Bullet[] = [];
   particles: Particle[] = [];
+  plushBursts: { x: number; y: number; r: number; born: number }[] = [];
   bossBursts: BossBurst[] = [];
   bossFissures: { line: BossLine; life: number }[] = [];
   vehicles: Vehicle[] = [];
@@ -204,6 +237,21 @@ export class Game {
   get combatBanner() { return this.combatBanners[0]; }
   /** 大尺度击杀横幅：只承载高价值事件（多杀/首领/载具），与顶部小条互斥。 */
   killBanner: CombatBanner | null = null;
+  hudImpact?: HudImpact;
+  hudReward?: HudReward;
+
+  private confirmImpact(e: Enemy, kind: ImpactKind) {
+    // A glancing hit in the same volley must not overwrite a confirmed elimination.
+    const last = this.hudImpact;
+    if (last && this.realT - last.at < .105 && kind !== 'kill' &&
+        (last.kind === 'kill' || (last.kind === 'crit' && kind !== 'crit'))) return;
+    this.hudImpact = { kind, x: e.x, y: e.y, visible: e.visA >= .5, at: this.realT };
+  }
+
+  private rewardPulse(rank: HudReward['rank'], title: string, detail: string, points: number) {
+    if (this.mode === 'demo') return;
+    this.hudReward = appendReward(this.hudReward, { at: this.realT, rank, title, detail, points });
+  }
   dmgInds: { ang: number; t: number }[] = [];
   extracts: ExtractZone[] = [];
   exZone: ExtractZone | null = null;
@@ -223,7 +271,6 @@ export class Game {
   gauntletStage = 0;
   private gauntletBossIds = new Set<number>();
   private blockedAirbaseExits: ExtractZone[] = [];
-  private armorSupportCd = 0;
   bossSeen = false;
   private engagedBossIds = new Set<number>();
   dialogue = new RaidDialogue();
@@ -233,18 +280,19 @@ export class Game {
   zoneName = '';
   zoneT = 0;
   tutorialT = 0;
-  tutorialStage = 0;
-  tutorialKills = 0; // bandits eliminated in the current tutorial wave
-  tutorialWaveSpawned = false;
+  tutorialStage = Drill.Move;
+  tutorialKills = 0;
   playerLaser = true;
   private laserHit: Hit = { t: 1, nx: 0, ny: 0, s: null };
-  tutorialDrove = false;
+  private tutorialCarShot = false;
+  private trainingLoan?: WeaponInst;
   tutorialMoves = new Set<'roll' | 'reload' | 'heal' | 'throwableNext'>();
   training = false;
+  difficulty: RaidDifficulty = 'normal';
   bagOpen = false;
   mapId: RaidMapId = 'island';
   get timeLimit() { return this.training ? 300 : this.map.raidTime ?? RAID_TIME; }
-  booms: { x: number; y: number; t: number; r: number; dmg: number; hostile?: boolean; playerCredit?: boolean; bullet?: Bullet }[] = [];
+  booms: { x: number; y: number; t: number; r: number; dmg: number; hostile?: boolean; playerCredit?: boolean; bullet?: Bullet; origin?: RangeOrigin }[] = [];
   mines: BossMine[] = [];
   icewalls: Icewall[] = [];
   flash = { t: 0, color: '255,255,255' };
@@ -296,11 +344,57 @@ export class Game {
     this.barrels = this.map.solids.filter((s) => s.kind === 'barrel');
   }
 
+  squad?: FieldSquad;
   rescueBuddy: RescueBuddy | null = null;
   nearRescue = false;
   rescuing = false;
 
+  // A separate optional support encounter. Never owns the captain's key or the rescue flag.
+  pirateShip: {x:number;y:number;hp:number;maxHp:number;cool:number;seen:boolean;sunk:number;
+    puff?:{x:number;y:number;left:number;duration:number}} | null = null;
+  onPirateShipEvent?: (id:'pirateShip.spotted'|'pirateShip.destroyed')=>void;
+  private updatePirateShip(dt:number) {
+    const s=this.pirateShip,p=this.player;
+    if (!s || this.ended || p.dead || this.mode!=='raid' || this.training) return;
+    if (s.hp<=0) { s.sunk=Math.min(1,s.sunk+dt/1.25); return; }
+    const puff=s.puff;
+    if(puff) {
+      puff.left-=dt;
+      if(puff.left<=0) {
+        s.puff=undefined; s.cool=3.6;
+        for(let i=0;i<12;i++)this.P(P_SPARK,puff.x,puff.y,Math.cos(i*TAU/12)*95,Math.sin(i*TAU/12)*95,.36,5,i%2?'#84eced':'#ffbe80');
+        if(Math.hypot(p.x-puff.x,p.y-puff.y)<=54 && this.grid.los(s.x,s.y,p.x,p.y,F_SIGHT))
+          this.damagePlayer(12,s.x,s.y,true);
+      }
+      return;
+    }
+    const near=Math.hypot(p.x-s.x,p.y-s.y)<=420;
+    if(!near || !this.grid.los(s.x,s.y,p.x,p.y,F_SIGHT))return;
+    if(!s.seen){s.seen=true;this.msg('黑帆号 · 离开橘色落点，可击沉船只','#ffce80');this.onPirateShipEvent?.('pirateShip.spotted');}
+    s.cool-=dt;
+    if(s.cool<=0) s.puff={x:p.x,y:p.y,left:1.45,duration:1.45};
+  }
+  private damagePirateShip(amount:number) {
+    const s=this.pirateShip;
+    if(!s||s.hp<=0||!(amount>0)||this.ended)return;
+    s.hp=Math.max(0,s.hp-amount);
+    this.text(s.x,s.y-42,'-'+Math.ceil(amount),'#ffe5a2',14);
+    if(s.hp>0)return;
+    s.puff=undefined;
+    this.msg('黑帆号已沉没 · 海面恢复平静','#96f8ed');
+    this.onPirateShipEvent?.('pirateShip.destroyed');
+    for(let j=0;j<24;j++)this.P(P_SPARK,s.x,s.y,Math.cos(j*TAU/24)*125,Math.sin(j*TAU/24)*90,.65,8,j%2?'#f4dab1':'#97fff2');
+  }
+
+  private deployment?: XpDeployment;
+  private weaponMasteries: WeaponMasteries = {};
+
   private resetWorld(character = getCharacter()) {
+    this.weaponMasteries = {};
+    this.toyRhythm = new ToyRhythm();
+    this.deployment = undefined;
+    this.pirateShip=this.mode==='raid'&&!this.training&&this.mapId==='skerries'?
+      {x:2180,y:748,hp:320,maxHp:320,cool:1.25,seen:false,sunk:0}:null;
     this.dialogue = new RaidDialogue();
     this.dialogueCombatAt = -Infinity;
     this.dialogueWarning = this.dialogueContext = undefined;
@@ -309,11 +403,10 @@ export class Game {
     this.perks.clear();
     this.perkCooldowns.clear();
     this.extraCaches = new WeakSet();
-    this.extraCacheCount = 0;
-    this.weaponMasteries = {};
     this.breakRushUntil = 0;
     this.rabbitShotUntil = -1;
     this.fieldAidSpent = false;
+    this.squad = undefined;
     this.rescueBuddy = null;
     this.nearRescue = this.rescuing = false;
     this.warehouseGear = undefined;
@@ -326,11 +419,10 @@ export class Game {
     this.gauntletStage = 0;
     this.gauntletBossIds.clear();
     this.blockedAirbaseExits = [];
-    this.armorSupportCd = 2.5;
     const openedGates = this.map.solids.filter(solid => solid.kind === 'raid_gate' && solid.dead);
     for (const gate of openedGates) gate.dead = false;
     if (openedGates.length) this.nav = new Nav(this.map.w, this.map.h, this.grid);
-    this.enemies = []; this.bullets = []; this.particles = []; this.texts = []; this.containers = [];
+    this.enemies = []; this.bullets = []; this.particles = []; this.plushBursts.length = 0; this.texts = []; this.containers = [];
     this.bossBursts.length = 0;
     this.bossFissures.length = 0;
     this.vehicles = [];
@@ -350,8 +442,9 @@ export class Game {
     this.sourceKills.clear();
     this.combatBanners.length = 0;
     this.killBanner = null;
+    this.hudImpact = this.hudReward = undefined;
     this.stats = { kills: 0, killScore: 0, killsBy: {}, shots: 0, hits: 0 };
-    this.tutorialStage = 0; this.tutorialKills = 0; this.tutorialWaveSpawned = false; this.tutorialDrove = false; this.tutorialMoves.clear();
+    this.tutorialStage = Drill.Move; this.tutorialKills = 0; this.tutorialCarShot = false; this.trainingLoan = undefined; this.tutorialMoves.clear();
     this.boss = null; this.bossSeen = false; this.engagedBossIds.clear(); this.ended = false; this.streak = 0; this.lastKillT = -10; this.endT = 0; this.endSent = false; this.outcome = null;
     this.warned60 = false; this.hitstop = 0; this.slowT = 0; this.zoneName = ''; this.zoneT = 0;
     this.cam.trauma = 0; this.cam.punch = 0; this.cam.kx = 0; this.cam.ky = 0; this.cam.endZoom = 1; this.cam.wpnZoom = 1;
@@ -374,7 +467,16 @@ export class Game {
           ? [{ def: fixed, revealed: false, taken: false, at: 0 }, ...this.rollItems(spot.type, character)]
           : this.rollItems(spot.type, character);
       } else items = this.rollItems(spot.type, character);
-      this.containers.push({ id: this.nextId++, type: spot.type, name: d.name, x: spot.x, y: spot.y, w: d.w, h: d.h, items, revealed: 0, body: false, angle: 0, open: 0, shake: 0 });
+      let name=d.name;
+      if(this.map.seascape){
+        const vault=spot.type==='treasure_chest' && spot.y<700;
+        const letter=spot.type==='toolbox' && spot.x===1170 || spot.x===580 || spot.x===880;
+        if(vault || letter){
+          name=vault?'黑帆藏宝箱':'失散的邮袋';
+          items.unshift({def:vault?AIRMAIL.pearl:AIRMAIL.mail,revealed:false,taken:false,at:0});
+        }
+      }
+      this.containers.push({ id: this.nextId++, type: spot.type, name, x: spot.x, y: spot.y, w: d.w, h: d.h, items, revealed: 0, body: false, angle: 0, open: 0, shake: 0 });
     }
   }
 
@@ -393,7 +495,6 @@ export class Game {
   }
 
   private talents = talentEffects('duck', []);
-  private weaponMasteries: WeaponMasteries = {};
 
   private upgrades: Readonly<CharacterUpgrades> = NO_UPGRADES;
   private issuedWeapons = new WeakSet<WeaponInst>();
@@ -401,7 +502,6 @@ export class Game {
   private perks = new Set<string>();
   private perkCooldowns = new Map<string, number>();
   private extraCaches = new WeakSet<Container>();
-  private extraCacheCount = 0;
   private breakRushUntil = 0;
   private rabbitShotUntil = -1;
   private fieldAidSpent = false;
@@ -419,7 +519,7 @@ export class Game {
       this.msg('布影突围', '#e7e9d1');
     }
     if (this.perks.has('rabbit_buckshot')) this.rabbitShotUntil = this.t + 2;
-    if (p.armor <= 0 || !this.perkReady('tank_shove', 4)) return;
+    if (p.armor <= 0 || !this.perks.has('tank_shove')) return;
     for (const e of this.enemies) {
       const dx=e.x-p.x, dy=e.y-p.y, d=Math.hypot(dx,dy);
       if (e.dead || e.def.boss || d>86 || !this.grid.los(p.x,p.y,e.x,e.y,F_MOVE)) continue;
@@ -468,10 +568,10 @@ export class Game {
     return SEARCH_TIME[rarity] * (container.body ? .8 : 1) / speed;
   }
 
-  private makePlayer(x: number, y: number, kit: Loadout, character = getCharacter(), armorTune = armorCombatStats([])): Player {
+  private makePlayer(x: number, y: number, kit: Loadout, character = getCharacter(), armorTune = armorCombatStats([]), levelHp = 0): Player {
     const unarmed = kit.id === EMPTY_LOADOUT.id;
     const armor = unarmed ? 0 : characterArmor(character, kit.armor) + this.talents.armor;
-    const health = 120 + this.talents.hp + characterTraitValue(character, 'hpBonus');
+    const health = 120 + levelHp + this.talents.hp + characterTraitValue(character, 'hpBonus');
     const u = this.upgrades;
     return {
       character, x, y, vx: 0, vy: 0, kvx: 0, kvy: 0, r: 15, aim: 0, hp: health, maxHp: health, armor, armorMax: armor,
@@ -491,6 +591,7 @@ export class Game {
   }
 
   startDemo() {
+    this.difficulty = 'normal';
     this.selectMap(false, 'island');
     this.mode = 'demo';
     this.talents = talentEffects('duck', []);
@@ -505,6 +606,7 @@ export class Game {
   }
 
   startRange(characterId?: CharacterId, gear?: GearItem) {
+    this.difficulty = 'normal';
     this.talents = talentEffects('duck', []);
     this.upgrades = NO_UPGRADES;
     this.selectMap(false, 'vehicleRange', true);
@@ -554,19 +656,19 @@ export class Game {
     this.msg(positions.length ? `已增加 ${positions.length} 名敌人` : '附近没有空位，移动后再试', '#ffd23f');
   }
 
-  startRaid(kitId: string, training = false, mapId: RaidMapId = 'island', characterId?: CharacterId, gear?: RaidGear, upgrades?: CharacterUpgrades, ownedTalents: readonly string[] = [], unlockedCharacters: readonly CharacterId[] = [], masteries: WeaponMasteries = {}) {
+  startRaid(kitId: string, training = false, mapId: RaidMapId = 'island', characterId?: CharacterId, gear?: RaidGear, upgrades?: CharacterUpgrades, ownedTalents: readonly string[] = [], unlockedCharacters: readonly CharacterId[] = [], deployment?: XpDeployment, setup: { masteries?: WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero' } = {}) {
     if (!training && mapId === 'vehicleRange') { this.startRange(characterId, gear?.weapon); return; }
     const character = getCharacter(characterId);
-    this.talents = talentEffects(character.id, training ? [] : ownedTalents);
+    this.talents = talentEffects(character.id, ownedTalents);
     this.upgrades = training ? NO_UPGRADES : { ...NO_UPGRADES, ...upgrades };
+    this.difficulty = raidDifficulty(training, setup.difficulty);
     this.selectMap(training, training ? 'island' : mapId);
     this.mode = 'raid';
     this.resetWorld(character);
+    if (!training) this.weaponMasteries = setup.masteries ?? {};
+    if (!training && deployment?.characterId === character.id) this.deployment = deployment;
     const customGear = !training && kitId === WAREHOUSE_KIT ? gear : undefined;
-    if (!training) {
-      this.perks = new Set(ownedTalents);
-      this.weaponMasteries = masteries;
-    }
+    if (!training) this.perks = new Set(ownedTalents);
     // The browser passes gear even for presets. Other shells can still use the original loot rules.
     this.warehouseGear = !training && gear ? customGear ?? {} : undefined;
     const kit = training ? LOADOUTS[0] : customGear ? warehouseLoadout(customGear)
@@ -575,7 +677,7 @@ export class Game {
     const sp = this.map.spawns[Math.floor(Math.random() * this.map.spawns.length)];
     const tunedArmor = this.warehouseGear?.armor;
     const armorTune = armorCombatStats(tunedArmor ? armorModsOf(tunedArmor) : []);
-    const p = this.makePlayer(sp.x, sp.y, kit, character, armorTune);
+    const p = this.makePlayer(sp.x, sp.y, kit, character, armorTune, progressFromXp(this.deployment?.totalXp).bonusHp);
     this.tuneStartingWeapon(p, this.warehouseGear?.weapon);
     this.player = p;
     const issuedArmor = ARMORS.find(item => item.armor === kit.armor);
@@ -587,11 +689,11 @@ export class Game {
     if (startingVehicle) this.enterVehicle(startingVehicle);
     if (training) {
       this.extracts = this.map.extractions.map((e) => ({ ...e }));
-      // Starter chickens block the path to the armoury; they must be dealt with first.
-      for (const s of this.map.enemySpots) {
-        for (let i = 0; i < s.n; i++) {
-          const c = this.spawnEnemy('chicken', s.x + (i - (s.n - 1) / 2) * 55, s.y);
-          c.huntT = 30; c.state = 'hunt'; c.alertT = 1;
+      // Stationary pair: no rush while the player learns the controls.
+      for (const spot of this.map.enemySpots) {
+        for (let i = 0; i < spot.n; i++) {
+          const target = this.spawnEnemy('chicken', spot.x, spot.y + (i - (spot.n - 1) / 2) * 92);
+          target.aim = Math.PI;
         }
       }
       this.nav.compute(p.x, p.y);
@@ -601,12 +703,18 @@ export class Game {
       this.sfx.play('deploy');
       return;
     }
+    if (squadEligible(mapId)) {
+      const ids = squadRoster(setup.squadIds, character.id, unlockedCharacters);
+      if (ids.length) this.squad = new FieldSquad(this, ids);
+    }
+    this.dialogue.rememberRescue(character.id, unlockedCharacters);
     const rescue = this.map.rescue;
     if (rescue && !unlockedCharacters.includes(rescue.characterId)) {
       const weapon = WEAPONS[RESCUE_KITS[rescue.characterId].weapon];
       const spot = this.clearRescueSpot(rescue);
       this.rescueBuddy = { ...spot,rescued:false,progress:0,angle:.85,aimAngle:.85,walk:0,cooldown:0,ammo:weapon.mag,reload:0,kick:0,stuck:0 };
     }
+    this.dialogue.setCrewRadio(mapId, character.id, unlockedCharacters, this.deployment?.raid ?? 0);
     const ex = this.map.extractions.map((e) => ({ e, d: Math.hypot(e.x - sp.x, e.y - sp.y) }));
     let cands = shuffle(ex.filter((o) => o.d > 1300));
     if (cands.length < 2) cands = ex.sort((a, b) => b.d - a.d);
@@ -616,28 +724,40 @@ export class Game {
       this.blockedAirbaseExits = this.extracts;
       this.extracts = [];
     }
+    let flock = 0;
     for (const s of this.map.enemySpots) {
       if (gauntlet && ENEMIES[s.type].boss) continue;
+      const weight=Math.min(.48,.09+getRaidMap(mapId).requiredExtracts*.035);
       const d = Math.hypot(s.x - sp.x, s.y - sp.y);
-      if (mapId === 'island' && !ENEMIES[s.type].boss && (d < 720 || Math.random() < 0.15)) continue;
-      if (s.type === 'chicken') this.spawnPack(s.x, s.y, s.n);
-      else this.spawnEnemy(s.type, s.x, s.y, 'idle');
+      if (mapId === 'island' && !ENEMIES[s.type].boss && d < 720) continue;
+      if(!gauntlet && !this.training && (s.type==='bandit'||s.type==='lookout') && Math.random()<weight){
+        const choices:EnemyType[]=['fuseDuck','aegisDuck','gelDuck'];
+        this.spawnEnemy(choices[Math.floor(Math.random()*3)],s.x,s.y);
+        continue;
+      }
+      if (s.type === 'chicken') {
+        const guest = s.n > 1 && addCritter(this, s.x, s.y, flock++);
+        this.spawnPack(s.x, s.y, s.n - Number(guest));
+      } else this.spawnEnemy(s.type, s.x, s.y, 'idle');
     }
     if (gauntlet) this.spawnGauntletStage();
-    else this.spawnPack(sp.chick[0], sp.chick[1], mapId === 'island' ? 3 : 2);
-    this.waveT = 50;
+    else if(mapId!=='spool') this.spawnPack(sp.chick[0], sp.chick[1], mapId === 'island' ? 3 : 2);
+    this.waveT = mapId === 'spool' ? Infinity : this.difficulty === 'hero' ? 42 : 50;
     this.nav.compute(p.x, p.y);
     this.navT = 0.3;
     this.cam.x = p.x; this.cam.y = p.y;
     const firstStage = gauntlet?.[0];
     const briefing = startingVehicle ? '驾驶苍龙重型坦克 · 敌方装甲正从远处合围'
+      : mapId==='skerries' ? (this.rescueBuddy?'运输机迫降 · 找邮件或直奔东灯塔救小翼':'北灯岛挑战黑帆船长 · 搜钥匙开宝箱')
       : mapId === 'airbase' ? '摧毁全部高射炮后开放撤离'
       : firstStage ? `前往${firstStage.name} · ${firstStage.direction}` : '行动开始 · 搜刮物资，活着撤离';
-    this.banner = { text: getRaidMap(mapId).name, sub: briefing, color: '#ffd23f', t: 0, dur: 3.4 };
+    const title = (this.difficulty === 'hero' ? '英雄行动 · ' : '') + getRaidMap(mapId).name;
+    this.banner = { text: title, sub: briefing, color: '#ffd23f', t: 0, dur: 3.4 };
     this.tutorialT = 10;
     if (gauntlet) this.msg('宝库、御花园和撤离点将在双首领击败后开放', '#6dff9e');
     else if (this.extracts.length) this.msg(`撤离点：${this.extracts.map((e) => e.name).join(' / ')}`, '#6dff9e');
-    this.dialogue.speak(character.id, 'deploy');
+    if (mapId === 'skerries') this.dialogue.postScene(character.id, this.rescueBuddy ? 'deploy' : 'again');
+    else this.dialogue.speak(character.id, 'deploy');
     this.sfx.play('deploy');
   }
 
@@ -679,7 +799,7 @@ export class Game {
 
   // ---------------------------------------------------------------- spawning & loot tables
   private rollLoot(weights: number[], luck = 0): ItemDef {
-    let r = pickIndex(weights);
+    let r = pickIndex(difficultyLoot(weights, this.difficulty));
     // Luck can promote a treasure only to a tier already offered by its loot table.
     if (luck > 0 && weights[r + 1] > 0 && Math.random() < luck) r++;
     const list = LOOT_BY_RARITY[r];
@@ -742,12 +862,22 @@ export class Game {
       out.push(boss.trophy);
       if (weapon) out.push(weapon);
       for (let i=0;i<rolls;i++) out.push(this.rollLoot(boss.weights, luck));
-      return shuffle(out).map(def=>({def,revealed:false,taken:false,at:0}));
+      if(e.type==='blackSail')out.push(AIRMAIL.chart);
+      const drops=shuffle(out);
+      if(e.type==='blackSail')drops.unshift(AIRMAIL.key);
+      return drops.map(def=>({def,revealed:false,taken:false,at:0}));
     }
     switch (e.type) {
+      case 'crumbMouse':
+        out.push(LOOT.find(item => item.id === 'crumb')!);
+        break;
+      case 'springHare':
+      case 'bellFinch':
       case 'chicken':
         if (Math.random() < 0.45) out.push(this.rollLoot(stageLootWeights([70, 25, 5, 0, 0, 0],stage), luck));
         break;
+      case 'gelDuck':
+      case 'fuseDuck':
       case 'lookout':
       case 'bandit': {
         const n = stageLootCount(randInt(1,3),stage);
@@ -757,6 +887,7 @@ export class Game {
         if (Math.random() < 0.12) out.push(this.rollThrowable());
         break;
       }
+      case 'aegisDuck':
       case 'shield': {
         const n = stageLootCount(randInt(1,2),stage);
         for (let i = 0; i < n; i++) out.push(this.rollLoot(stageLootWeights([18, 34, 28, 14, 5, 1],stage), luck));
@@ -783,10 +914,10 @@ export class Game {
   }
 
   spawnEnemy(type: EnemyType, x: number, y: number, state: EState = 'idle'): Enemy {
-    const def = ENEMIES[type];
+    const def = difficultyEnemy(ENEMIES[type], this.difficulty);
     const pos = this.nav.nearestOpen(x, y);
     const wid = def.weapons.length ? def.weapons[Math.floor(Math.random() * def.weapons.length)] : null;
-    const w = wid ? WEAPONS[wid] : null;
+    const w = wid ? NPC_LOADOUTS[wid] : null;
     const e: Enemy = {
       id: this.nextId++, type, def, x: pos.x, y: pos.y, vx: 0, vy: 0, kvx: 0, kvy: 0, r: def.r,
       hp: def.hp, maxHp: def.hp, armor: def.armor, armorMax: def.armor, aim: Math.random() * TAU,
@@ -817,6 +948,11 @@ export class Game {
   }
 
   private spawnSquad(cx: number, cy: number, n: number, minD: number, maxD: number): boolean {
+    // Keep the beginner valley sparse when evacuation attracts a squad.
+    if (this.mapId === 'spool') {
+      if (this.enemies.length >= 6) return false;
+      n = 1;
+    }
     if (this.enemies.length > 28) return false;
     const p = this.player;
     const cands: { x: number; y: number }[] = [];
@@ -859,10 +995,11 @@ export class Game {
   private damageText(e: Enemy, x: number, y: number, dmg: number, crit: boolean, armorHit: boolean) {
     const cur = this.texts.find((t) => t.owner === e && t.life > 0.15);
     const sum = (cur?.sum ?? 0) + dmg;
+    const label = sum > 0 && sum < .5 && e.rangeGuard ? '<1' : String(Math.round(sum));
     const color = crit ? PROJECTILE_CORE : armorHit ? '#9cc8ff' : '#ffffff';
     if (cur) {
       cur.sum = sum;
-      cur.text = String(Math.round(sum));
+      cur.text = label;
       if (crit || cur.color !== PROJECTILE_CORE) cur.color = color;
       cur.size = Math.max(cur.size, crit ? 22 : 16);
       cur.x = x; cur.y = Math.min(cur.y, y);
@@ -870,7 +1007,7 @@ export class Game {
       return;
     }
     if (this.texts.length > 24) this.texts.shift();
-    this.texts.push({ x, y, text: String(Math.round(dmg)), color, life: 0.7, max: 0.7, size: crit ? 22 : 16, vy: -58, owner: e, sum: dmg });
+    this.texts.push({ x, y, text: label, color, life: 0.7, max: 0.7, size: crit ? 22 : 16, vy: -58, owner: e, sum: dmg });
   }
 
   addTrauma(v: number) { this.cam.trauma = Math.min(0.7, this.cam.trauma + v * 0.6); }
@@ -957,6 +1094,7 @@ export class Game {
       }
       if (this.activeVehicle) this.cancelRescue();
       this.updateRescueBuddy(dt);
+      this.squad?.tick(dt);
       this.updateHostileArmor(dt);
       if (this.training) this.checkTutorialProgress();
       if (this.mode !== 'range') {
@@ -984,6 +1122,7 @@ export class Game {
     if (this.navT <= 0 && !p.dead) { this.navT = 0.3; this.nav.compute(p.x, p.y); }
     this.updateEnemies(dt);
     this.updateBullets(dt);
+    if(this.pirateShip)this.updatePirateShip(dt);
     this.updateGrenades(dt);
     this.updateSmokes(dt);
     this.updateFires(dt);
@@ -1018,6 +1157,8 @@ export class Game {
       } else if (context) this.dialogue.speak(p.character.id, context);
       else if (this.t > 24 && !this.activeVehicle && !this.search && Math.hypot(p.vx, p.vy) < 30)
         this.dialogue.speak(p.character.id, 'idle');
+      if (!buddy?.rescued && !buddy?.progress && !this.search && !this.exZone && !this.banner && !this.killBanner &&
+          p.hp > p.maxHp * .5 && this.timeLimit - this.t > 65) this.dialogue.checkRadio();
     }
     this.dialogueContext = undefined;
     this.dialogue.update(dt, combat, warning);
@@ -1058,9 +1199,25 @@ export class Game {
     return v;
   }
 
+  // 空邮岛上的救援机沿用载具移动；不继承训练场运输机的机载功能。
+  isPostPlane(v: Vehicle | null | undefined) {
+    return this.mapId === 'skerries' && v?.kind === 'transport' && !v.hostile && !v.airstrike;
+  }
+
+  private clearPostalStand(x: number, y: number, radius: number) {
+    // 室内、待救角色及撤离圈都要保持畅通。
+    const rescue = this.map.rescue;
+    if (rescue && Math.hypot(rescue.x - x, rescue.y - y) < radius + 48) return false;
+    if (this.map.extractions.some(e => Math.hypot(e.x - x, e.y - y) < radius + e.r)) return false;
+    return !this.map.floors.some(f => f.roofed && x + radius > f.x && x - radius < f.x + f.w
+      && y + radius > f.y && y - radius < f.y + f.h);
+  }
+
   private enterVehicle(v: Vehicle) {
     const p = this.player;
     this.activeVehicle = v;
+    // A training-only loan stays in the truck if the player traded away their pistol.
+    if (this.training && !this.drivingSidearm) this.trainingLoan = this.makeWeapon('pistol');
     this.nearVehicle = null;
     this.bagOpen = this.input.bagOpen = false;
     this.input.interactVisible = true;
@@ -1082,7 +1239,11 @@ export class Game {
 
   get drivingSidearm(): WeaponInst | undefined {
     if (!this.activeVehicle || !isCivilianVehicle(this.activeVehicle.kind)) return;
-    return this.player.weapons[this.sidearmSlot] ?? undefined;
+    const { weapons, cur } = this.player;
+    const equipped = weapons[cur];
+    if (equipped && weaponCategory(equipped.def.id) === '手枪') return equipped;
+    return weapons.find((weapon): weapon is WeaponInst => !!weapon && weaponCategory(weapon.def.id) === '手枪')
+      ?? (this.training ? this.trainingLoan : undefined);
   }
 
   private ramEnemies(v: Vehicle, oldX: number, oldY: number, dt: number, mask: number) {
@@ -1110,6 +1271,10 @@ export class Game {
   get airbaseGunsRemaining() {
     if (this.mapId !== 'airbase') return 0;
     return this.vehicles.filter(v => v.hostile && v.kind === 'antiair' && v.hp > 0).length;
+  }
+
+  squadSpace(x: number, y: number, radius: number) {
+    return this.vehicleSpace(x, y, radius, null, F_MOVE);
   }
 
   private vehicleSpace(x: number, y: number, radius: number, vehicle: Vehicle | null, mask: number) {
@@ -1156,6 +1321,7 @@ export class Game {
   }
 
   private damageVehicle(v: Vehicle, damage: number, playerCredit: boolean, x: number, y: number, z?: number) {
+    if (this.training && v.kind === 'pickupF150') return; // the course has just one practice vehicle
     if (v.hp <= 0 || damage <= 0 || this.vehicleLocked(v)) return;
     if (v.tank) {
       const absorbed = Math.min(v.tank.armor, damage);
@@ -1178,7 +1344,7 @@ export class Game {
     if (airborne) {
       const flare = this.P(P_FIRE, v.x, v.y, 0, 0, .46, 22, '#ff9c4a');
       if (flare) flare.z = v.altitude + 15;
-    } else this.queueFuelBlast(v.x, v.y, .18, playerCredit);
+    } else this.queueFuelBlast(v.x, v.y, .18, playerCredit, { ox: x, oy: y });
     if (v.hostile && v.kind === 'antiair' && this.mapId === 'airbase') {
       const remaining = this.airbaseGunsRemaining;
       if (remaining) this.msg(`敌方高射炮已击毁 · 剩余高射炮 ${remaining}`, '#ffcb7a');
@@ -1283,7 +1449,7 @@ export class Game {
         if (bomb.x <= 0 || bomb.x >= this.map.w || bomb.y <= 0 || bomb.y >= this.map.h) continue;
         this.explode(bomb.x, bomb.y, 78, bomb.napalm.damage, true);
         this.fires.push({ x: bomb.x, y: bomb.y, t: 0, r: 67, dur: bomb.napalm.duration, tick: 0, hostile: true });
-      } else this.explode(bomb.x, bomb.y, 132, 100);
+      } else this.explode(bomb.x, bomb.y, 132, 100, false, true, undefined, bomb.origin);
     }
     const occupied = this.activeVehicle;
     if (!occupied) {
@@ -1291,8 +1457,10 @@ export class Game {
       this.updatePlayer(dt);
       if (!this.vehicleSpace(p.x, p.y, p.r, null, F_MOVE)) { p.x = oldX; p.y = oldY; }
       const nearest = this.vehicles.reduce<Vehicle | null>((best, vehicle) => {
+        if (this.training && (this.tutorialStage < Drill.Board || this.tutorialStage > Drill.Dismount)) return best;
         if (vehicle.hp <= 0 || vehicle.hostile) return best;
         if (Math.hypot(vehicle.x - p.x, vehicle.y - p.y) > VEHICLES[vehicle.kind].radius + 44) return best;
+        if (this.isPostPlane(vehicle) && this.grid.raycast(p.x, p.y, vehicle.x, vehicle.y, F_MOVE, this.hit)) return best;
         return !best || Math.hypot(vehicle.x - p.x, vehicle.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? vehicle : best;
       }, null);
       this.nearVehicle = nearest;
@@ -1305,6 +1473,7 @@ export class Game {
     }
 
     const v = occupied, def = VEHICLES[v.kind];
+    const postal = this.isPostPlane(v);
     this.nearVehicle = null;
     input.interactVisible = true;
     if (input.consume('interact')) {
@@ -1313,6 +1482,15 @@ export class Game {
         const exit = this.vehicleExit(v);
         if (exit) {
           p.x = exit.x; p.y = exit.y;
+          if (postal && this.rescueBuddy?.rescued) {
+            const ally = this.rescueBuddy;
+            ally.x = p.x; ally.y = p.y;
+            for (let k=0; k<8; k++) {
+              const angle=v.heading+k*TAU/8, x=p.x+Math.cos(angle)*39, y=p.y+Math.sin(angle)*39;
+              if (!this.vehicleSpace(x,y,13,null,F_MOVE) || !this.grid.los(p.x,p.y,x,y,F_MOVE)) continue;
+              ally.x=x; ally.y=y; break;
+            }
+          }
           this.activeVehicle = null;
           v.throttle = 0;
           return;
@@ -1326,7 +1504,8 @@ export class Game {
     const magnitude = Math.hypot(this.mv.x, this.mv.y);
     if (def.movement === 'air' && input.consume('roll')) {
       if (v.flying) {
-        if (this.vehicleSpace(v.x, v.y, def.radius, v, F_MOVE)) {
+        if (this.vehicleSpace(v.x, v.y, def.radius, v, F_MOVE)
+          && (!postal || (this.clearPostalStand(v.x, v.y, def.radius) && this.vehicleExit(v)))) {
           v.flying = false;
           v.throttle = 0;
         } else this.msg('请飞到空地上方再降落', '#ffca7e');
@@ -1336,22 +1515,29 @@ export class Game {
     if (def.movement !== 'fixed') {
       if (magnitude > .1) v.heading = turnToward(v.heading, Math.atan2(move.y, move.x), dt * (v.flying ? 3.1 : 6));
       const landing = !v.flying && v.altitude > 1;
-      const target = landing ? 0 : v.flying && !helicopter ? Math.max(.53, magnitude) : magnitude;
+      const target = landing ? 0 : v.flying && !helicopter && !postal ? Math.max(.53, magnitude) : magnitude;
+      if (postal && magnitude < .1) v.throttle = 0;
       v.throttle += (target - v.throttle) * Math.min(1, dt * 5);
       v.altitude = Math.max(0, Math.min(118, v.altitude + (v.flying ? 155 : -190) * dt));
       const speed = def.movement === 'air' && !v.flying ? 112 : def.speed;
       const x = clamp(v.x + Math.cos(v.heading) * speed * v.throttle * dt, def.radius, this.map.w - def.radius);
       const y = clamp(v.y + Math.sin(v.heading) * speed * v.throttle * dt, def.radius, this.map.h - def.radius);
       const mask = v.kind === 'aav' ? F_VEHICLE_BANK : F_MOVE;
-      if (v.flying && v.altitude > 24 || this.vehicleSpace(x, y, def.radius, v, mask)) {
+      if (v.flying && v.altitude > 24 || (this.vehicleSpace(x, y, def.radius, v, mask)
+        && (!postal || this.clearPostalStand(x, y, def.radius)))) {
         const oldX = v.x, oldY = v.y;
         v.x = x; v.y = y;
-        this.ramEnemies(v, oldX, oldY, dt, mask);
+        if (!postal) this.ramEnemies(v, oldX, oldY, dt, mask);
       } else if (!landing) {
         v.throttle = 0;
       }
     }
     p.x = v.x; p.y = v.y;
+    if (postal) {
+      v.aim = p.aim = v.heading;
+      input.consume('grenade');
+      return;
+    }
     if (this.mapId === 'vehicleRange') this.defendVehicleRange(dt, v);
     if (!input.touchMode && input.mouseX > -100) {
       const point = this.screenToWorld(input.mouseX, input.mouseY);
@@ -1379,7 +1565,7 @@ export class Game {
     }
     if (v.altitude > 28 && (v.kind === 'fighter' && bomb || v.kind === 'transport' && (fire || bomb)) && v.bombCd === 0) {
       v.bombCd = v.kind === 'transport' ? .55 : 1.15;
-      this.rangeBombs.push({ x: v.x, y: v.y, z: v.altitude + 15,
+      this.rangeBombs.push({ origin: { ox: v.x, oy: v.y }, x: v.x, y: v.y, z: v.altitude + 15,
         vx: Math.cos(v.heading) * def.speed * .39, vy: Math.sin(v.heading) * def.speed * .39 });
       this.sfx.play('throw', v.x, v.y);
     }
@@ -1902,7 +2088,7 @@ export class Game {
     if (d > 480) { dx *= 480 / d; dy *= 480 / d; d = 480; }
     const T = 0.5 + d / 1500;
     this.grenades.push({
-      x: p.x + Math.cos(p.aim) * 16, y: p.y + Math.sin(p.aim) * 16, z: 14,
+      origin: { ox: p.x, oy: p.y }, x: p.x + Math.cos(p.aim) * 16, y: p.y + Math.sin(p.aim) * 16, z: 14,
       vx: (dx / T) * 0.9, vy: (dy / T) * 0.9, vz: (900 * T) / 2,
       fuse: def.fuse, spin: 0, kind,
     });
@@ -1947,6 +2133,7 @@ export class Game {
     const cargo = cargoIndex < 0 ? undefined : p.backpack.splice(cargoIndex, 1)[0].def;
     const full = w.ammo === d.mag;
     w.ammo--;
+    if (this.training && vehicle && w === this.drivingSidearm) this.tutorialCarShot = true;
     const rateBonus = this.t < this.breakRushUntil ? breakRushBonus(this.upgrades.breakRush) : 0;
     w.cd = 1 / (d.rate * (1 + rateBonus));
     const category = weaponCategory(d.id);
@@ -1973,12 +2160,10 @@ export class Game {
     }
     const reloadBonus = w.firstShotAfterReload ? characterTraitValue(p.character, 'firstShotDamage') : 0;
     w.firstShotAfterReload = false;
-    const damageScale = bonus.damage * (1 + reloadBonus);
+    const damageScale = bonus.damage * (1 + this.talents.damage) * (1 + reloadBonus);
     const baseDamage = cargo ? lootShotDamage(cargo.value, damageScale * d.dmg / WEAPONS[d.id].dmg) : (d.dmg + (w.warmup ?? 0) / d.pellets) * damageScale;
     const moving = vehicle ? VEHICLES[vehicle.kind].speed * vehicle.throttle > 60 : Math.hypot(p.vx, p.vy) > 60;
-    const accuracy = moving ? this.talents.movingSpread : this.talents.aimSpread;
-    const spreadScale = (1 - accuracy) * (1 - weaponMastery(d.id, this.weaponMasteries).spread);
-    const spread = (d.spread * (moving ? 1.3 : 1) + p.bloom) * spreadScale;
+    const spread = (d.spread * (moving ? 1.3 : 1) + p.bloom) * (1 - weaponMastery(d.id, this.weaponMasteries).spread);
     if (d.pellets === 1) p.bloom = Math.min(p.bloom + d.spread * 0.22, d.spread * 1.6);
     const ca = Math.cos(p.aim), sa = Math.sin(p.aim);
     const F = vehicle ? VEHICLES[vehicle.kind].radius * .72 : p.r * 0.6 + d.len + 4;
@@ -1997,7 +2182,7 @@ export class Game {
         x: p.x, y: p.y, ox: p.x, oy: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         dmg: baseDamage * (crit ? critMul : 1), life: d.range / sp, from: 0, pierce: d.pierce,
         src: null, w: cargo || EXPLOSIVE_WEAPONS.has(d.id) ? 5 : d.pellets > 1 ? 1.7 : passive === 'sniper' ? 3.4 : 2.3, crit, shape, vehicle, z,
-        cargo, color: cargo && RARITY_COLORS[cargo.rarity],
+        cargo, color: isToy(d.id) ? TOYS[d.id].color : cargo && RARITY_COLORS[cargo.rarity],
         chill: CHILL_WEAPONS.has(d.id), effects: WEAPON_HIT_EFFECTS[d.id], explosive: EXPLOSIVE_WEAPONS.has(d.id),
         bossCritCap: passive === 'sniper' || passive === 'marksman',
         blastR: d.blast ? d.blast.radius * bonus.blastRadius : undefined, blastDmg: d.blast ? d.blast.dmg * damageScale * (crit ? critMul : 1) : undefined,
@@ -2007,11 +2192,10 @@ export class Game {
     }
     this.stats.shots++;
     this.dialogueCombatAt = this.realT;
-    const recoil = 1 - this.talents.recoil;
-    p.kick = d.kick * recoil;
-    this.cam.kx -= ca * p.kick * 0.7; this.cam.ky -= sa * p.kick * 0.7;
-    this.addTrauma(d.shake * recoil * 0.2);
-    if (d.kick > 6) { p.kvx -= ca * p.kick * 16; p.kvy -= sa * p.kick * 16; }
+    p.kick = d.kick;
+    this.cam.kx -= ca * d.kick * 0.7; this.cam.ky -= sa * d.kick * 0.7;
+    this.addTrauma(d.shake * 0.2);
+    if (d.kick > 6) { p.kvx -= ca * d.kick * 16; p.kvy -= sa * d.kick * 16; }
     this.lights.push({ x: mx, y: my, r: 80 + d.kick * 7, color: '#ffcf7a', life: 0.06, max: 0.06 });
     const m = this.P(P_MUZZLE, mx, my, 0, 0, 0.05, 9 + d.kick * 1.4, '#fff3c4');
     if (m) { m.rot = p.aim; if (z !== undefined) m.z = z; }
@@ -2022,7 +2206,7 @@ export class Game {
     if (sm) { sm.grow = 18; sm.drag = 3; }
     this.sfx.play(d.sound);
     const noiseReduction = characterTraitValue(p.character, 'gunshotNoiseReduction');
-    this.makeNoise(p.x, p.y, d.noise * (1 - noiseReduction) * (1 - this.talents.noise));
+    this.makeNoise(p.x, p.y, d.noise * (1 - noiseReduction));
   }
 
   private makeNoise(x: number, y: number, radius: number) {
@@ -2055,14 +2239,54 @@ export class Game {
     this.sparks(x, y, 7, PROJECTILE_CORE, angle, TAU, 270);
   }
 
+  /** The burst centre, the currently selected slot and the actor's later movement
+   *  aren't where the hit originated. Resolve once per victim, including on pierce. */
+  private rangeGuardScale(e: Enemy, source?: KillSource, origin?: RangeOrigin) {
+    const shot = source && 'ox' in source ? source : undefined;
+    const start = origin ?? shot ?? (source && 'origin' in source ? source.origin : undefined);
+    const x = start?.ox ?? this.player.x, y = start?.oy ?? this.player.y;
+    const distance = Math.hypot(e.x - x, e.y - y);
+    let hidden = 0;
+    if (distance > RANGE_GUARD_START && distance < ENEMY_SIGHT_LIMIT) {
+      // Sample sight now: e.vis can be stale for the first ~160 ms of an encounter.
+      hidden = this.segmentInSmoke(x,y,e.x,e.y) || !this.grid.los(x,y,e.x,e.y,F_SIGHT)
+        ? 1 : outsideFrame(e, this.screenToWorld(0,0), this.screenToWorld(this.viewW,this.viewH));
+    }
+    const reduction = bossRangeReduction(distance, hidden, this.player.character, shot?.talentWeapon);
+    const percent = Math.round(reduction * 100);
+    if (percent === 0) {
+      e.rangeGuard = undefined;
+    } else {
+      const guard = e.rangeGuard ??= { percent, until: 0, pulseAt: 0 };
+      guard.until = this.t + 1.25;
+      guard.percent = percent;
+      if (this.t >= guard.pulseAt) {
+        guard.pulseAt = this.t + .32;
+        if (e.visA >= .3) {
+          const pulse = this.P(P_RING, e.x, e.y, 0, 0, .32, e.r * 1.4, '#89f8ed');
+          if (pulse) pulse.grow = 82;
+        }
+        this.sfx.play('shield', e.x, e.y, .32);
+      }
+    }
+    return 1 - reduction;
+  }
+
   damageEnemy(e: Enemy, dmg: number, nx: number, ny: number, crit: boolean, hx: number, hy: number,
-    explosive = false, antiArmor = 0, source: 'weapon' | 'ram' = 'weapon', killSource?: KillSource) {
+    explosive = false, antiArmor = 0, source: 'weapon' | 'ram' = 'weapon', killSource?: KillSource, origin?: RangeOrigin) {
     if (e.dead) return;
     this.dialogueCombatAt = this.realT;
     if (source !== 'ram' && e.special === 'stun') dmg *= 1.5;
     if (killSource && 'cargo' in killSource && killSource.cargo) dmg = Math.min(dmg, LOOT_DAMAGE_CAP);
     if (e.def.boss && crit && killSource && 'bossCritCap' in killSource && killSource.bossCritCap) {
       dmg = Math.min(dmg, e.maxHp * BOSS_CRIT_CAP);
+    }
+    const rangeScale = e.def.boss && this.mode === 'raid' && !this.training && source !== 'ram' && dmg > 0
+      ? this.rangeGuardScale(e, killSource, origin) : 1;
+    // Apply after critical/stun/cargo caps, before armour. Never round individual pellets.
+    if (rangeScale < 1) {
+      if (killSource || explosive) dmg = Math.min(dmg, e.maxHp);
+      dmg *= rangeScale;
     }
     let hpd = dmg;
     let armorHit = false;
@@ -2071,12 +2295,22 @@ export class Game {
       // bullet travel direction; a hit from the front opposes the facing vector.
       let eff = 0.6;
       let backHit = false;
-      if (e.def.frontArmor && !explosive) {
+      if (e.def.frontArmor && (!explosive || e.type==='aegisDuck')) {
         const facingX = Math.cos(e.aim), facingY = Math.sin(e.aim);
         const front = -(nx * facingX + ny * facingY); // >0 when shot in the face
         if (front > 0.15) eff = 0.85;      // heavy frontal protection
         else { eff = 0.05; backHit = true; } // soft from the side/back
       }
+      if(e.type==='aegisDuck' && !backHit) {
+        e.armor=Math.max(0,e.armor-dmg);
+        e.flash=.09;
+        if (dmg > 0) this.confirmImpact(e, 'armor');
+        this.sfx.play('shield',e.x,e.y,e.armor ? .35 : 1);
+        this.text(hx,hy-16,e.armor?'格挡':'破盾！','#7dfaff',16,true);
+        if(!e.armor) this.lights.push({x:e.x,y:e.y,r:92,color:'#77dfff',life:.25,max:.25});
+        return;
+      }
+      if(e.type==='aegisDuck') eff=0;
       eff *= 1 - antiArmor;
       const absorb = Math.min(e.armor, dmg * eff);
       e.armor -= absorb;
@@ -2086,7 +2320,7 @@ export class Game {
       else if (armorHit && e.def.frontArmor) this.text(hx, hy - 12, '格挡', '#9cc8ff', 13);
       if (e.armor <= 0 && e.armorMax > 0) {
         this.sfx.play('shield', e.x, e.y);
-        this.text(e.x, e.y - 34, '破甲!', '#7fb2ff', 15);
+        this.text(e.x, e.y - (e.def.boss ? e.r + 62 : 34), '破甲!', '#7fb2ff', 15);
         if (this.upgrades.breakRush>0 && killSource && 'talentWeapon' in killSource && killSource.talentWeapon) {
           this.breakRushUntil=this.t+3;
           this.msg('破甲快手','#9cc8ff');
@@ -2104,6 +2338,7 @@ export class Game {
     if (armorHit) this.sparks(hx, hy, 3, '#9cc8ff', Math.atan2(-ny, -nx), 2, 200);
     this.hitmark.t = 0.14;
     this.hitmark.kill = false;
+    if (dmg > 0) this.confirmImpact(e, crit ? 'crit' : armorHit || rangeScale < 1 ? 'armor' : 'hit');
     this.sfx.play(crit ? 'crit' : armorHit ? 'armor' : 'hit');
     if (e.state === 'idle' || e.state === 'search' || e.state === 'hunt') {
       e.state = 'react';
@@ -2114,18 +2349,21 @@ export class Game {
     }
     if (e.def.boss) this.engageBoss(e);
     if (killSource && 'talentWeapon' in killSource && !explosive) this.perksOnHit(e,killSource);
-    if (e.hp > 0 && killSource && 'effects' in killSource && killSource.effects) this.applyWeaponEffects(e, killSource, hx, hy);
+    if (e.hp > 0 && killSource && 'effects' in killSource && killSource.effects) this.applyWeaponEffects(e, killSource, hx, hy, rangeScale);
     this.finishEnemyDamage(e, nx, ny, killSource);
   }
 
-  private applyWeaponEffects(e: Enemy, bullet: Bullet, x: number, y: number) {
+  private applyWeaponEffects(e: Enemy, bullet: Bullet, x: number, y: number, rangeScale: number) {
     const burn = bullet.effects?.burn, rad = bullet.effects?.rad;
-    if (burn && burn.dps >= (e.burnHit?.effects?.burn?.dps ?? 0)) {
+    // Keep the applying hit's strength on the victim, not on the shared projectile.
+    if (burn && burn.dps * rangeScale >= (e.burnHit?.effects?.burn?.dps ?? 0) * (e.burnGuardScale ?? 1)) {
+      e.burnGuardScale = rangeScale;
       if (e.burnT <= 0) this.text(x, y - 24, '灼烧', BURN_COLOR, 13);
       e.burnT = burn.duration;
       e.burnHit = bullet;
     }
-    if (rad && rad.dps >= (e.radHit?.effects?.rad?.dps ?? 0)) {
+    if (rad && rad.dps * rangeScale >= (e.radHit?.effects?.rad?.dps ?? 0) * (e.radGuardScale ?? 1)) {
+      e.radGuardScale = rangeScale;
       if (e.radT <= 0) this.text(x, y - 38, '辐射', RAD_COLOR, 13);
       e.radT = rad.duration;
       e.radHit = bullet;
@@ -2156,10 +2394,11 @@ export class Game {
     const stage = this.map.gauntlet?.[this.gauntletStage];
     if (!stage) return;
     for (const spot of this.map.enemySpots) {
-      if (!stage.bosses.includes(spot.type)) continue;
-      const boss = this.spawnEnemy(spot.type, spot.x, spot.y);
-      boss.arena = stage.bossArena;
-      this.gauntletBossIds.add(boss.id);
+      if (stage.bosses.includes(spot.type)) {
+        const boss = this.spawnEnemy(spot.type, spot.x, spot.y);
+        boss.arena = stage.bossArena;
+        this.gauntletBossIds.add(boss.id);
+      }
     }
     for (const guard of stage.guards) this.spawnEnemy(guard.type, guard.x, guard.y);
     for (const spot of this.map.vehicleSpots ?? []) {
@@ -2222,6 +2461,7 @@ export class Game {
    * 同一波里价值更高的一条留下（一雷多杀 > 一枪多杀 > 长连杀）。
    */
   private showKillBanner(kind: CombatBanner['kind'], text: string, sub: string, points: number) {
+    if (kind === 'source' || kind === 'vehicle') this.rewardPulse(kind, text, sub, points);
     const cur = this.killBanner;
     if (cur && cur.t < 0.5 && cur.kind === kind && points <= cur.points) return;
     this.killBanner = { kind, text, sub, points, t: 0, dur: kind === 'boss' ? 2.2 : 1.75 };
@@ -2249,6 +2489,7 @@ export class Game {
     const sourceCount = source ? (this.sourceKills.get(source) ?? 0) + 1 : 0;
     if (source && this.mode !== 'demo' && !this.endSent) this.sourceKills.set(source, sourceCount);
     e.dead = true;
+    e.link = undefined; e.linkTrail = undefined;
     if (this.mode === 'raid' && !this.training && !this.ended && isDialogueBoss(e.type))
       this.dialogue.bossEvent(e.type, e.id, 'death');
     this.stats.kills++;
@@ -2256,11 +2497,8 @@ export class Game {
     this.stats.killScore += e.def.score;
     this.stats.killsBy[e.type] = (this.stats.killsBy[e.type] || 0) + 1;
     this.msg(this.mode === 'range' ? `击杀 ${e.def.name}` : `击杀 ${e.def.name}  +${e.def.score}`, '#ffd23f');
-    if (this.training) {
-      if (this.tutorialStage === 0 && e.type === 'chicken') this.tutorialChickenKilled(2);
-      else if (this.tutorialStage === 2 && e.type === 'bandit') this.tutorialBanditKilled(3, 3);
-      else if (this.tutorialStage === 5 && e.type === 'bandit') this.tutorialBanditKilled(3, 6);
-    }
+    if (this.training && ((e.type === 'chicken' && this.tutorialStage <= Drill.Aim) ||
+        (e.type === 'bandit' && (this.tutorialStage === Drill.Clear || this.tutorialStage === Drill.Defend)))) this.tutorialKills++;
     if (this.realT - this.lastKillT < 3) this.streak++; else this.streak = 1;
     this.lastKillT = this.realT;
     let streakBonus = 0;
@@ -2284,6 +2522,10 @@ export class Game {
     this.puff(e.x,e.y,rageEnded?12:5,rageEnded?'#f98e7a':'rgba(240,236,225,0.55)',9,70,.7);
     this.hitmark.t = 0.28;
     this.hitmark.kill = true;
+    this.confirmImpact(e, 'kill');
+    const chain = this.streak > 1;
+    const label = e.def.boss ? '首领击倒' : chain ? `连杀 ×${this.streak}` : '击杀';
+    this.rewardPulse(e.def.boss ? 'boss' : chain ? 'combo' : 'normal', label, e.def.name, e.def.score + streakBonus);
     this.sfx.play('kill');
     this.hitstop = e.def.boss ? 0.22 : 0.045;
     this.addTrauma(e.def.boss ? 0.75 : 0.18);
@@ -2341,7 +2583,8 @@ export class Game {
     this.sfx.play('shield');
   }
 
-  damagePlayer(dmg: number, sx: number, sy: number) {
+  private lastImpactAt = -Infinity;
+  damagePlayer(dmg: number, sx: number, sy: number, bossImpact=false) {
     if (this.activeVehicle) return;
     const p = this.player;
     if (p.dead || this.ended || p.armorInvuln > 0) return;
@@ -2357,7 +2600,8 @@ export class Game {
     }
     p.rootT = 0;
     p.noHitT = 4;
-    if (p.armor > 0) dmg *= (1 - characterTraitValue(p.character, 'armoredDamageResistance')) * (1 - this.talents.armoredResist);
+    if (this.squad) dmg = this.squad.cover(dmg);
+    if (p.armor > 0) dmg *= 1 - characterTraitValue(p.character, 'armoredDamageResistance');
     let hpd = dmg;
     if (p.armor > 0) {
       if (this.perks.has('tank_counter') && Math.hypot(sx-p.x,sy-p.y)<124) {
@@ -2377,15 +2621,19 @@ export class Game {
     }
     p.hurtT = 0.3;
     p.flash = 0.08;
-    this.addTrauma(0.2 + Math.min(0.3, dmg * 0.012));
+    if(bossImpact && this.mode==='raid' && this.realT-this.lastImpactAt>.4){
+      this.lastImpactAt=this.realT;
+      if(typeof navigator!=='undefined' && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(9);
+    }
+    this.addTrauma((bossImpact ? .24 : .2) + Math.min(0.3, dmg * 0.012));
     this.dmgInds.push({ ang: Math.atan2(sy - p.y, sx - p.x), t: 1 });
     if (this.dmgInds.length > 6) this.dmgInds.shift();
-    this.feathers(p.x, p.y, 3, p.character.feathers, p.x - sx, p.y - sy, 0.7);
+    this.feathers(p.x, p.y, 3, p.character.feathers, p.x - sx, p.y - sy, bossImpact ? .94 : .7);
     this.sfx.play('hurt');
     if (this.mode === 'raid' && !this.training && !wasLow && p.hp > 0 && p.hp <= p.maxHp * .32)
       this.dialogue.speak(p.character.id, 'lowHealth');
     if (p.hp <= 0) {
-      if (this.mode === 'raid' && !this.training) this.dialogue.result(p.character.id, false);
+      if (this.mode === 'raid' && !this.training) this.dialogue.result(p.character.id, false, this.postEnding(false));
       p.hp = 0;
       p.dead = true;
       this.bagOpen = false;
@@ -2403,6 +2651,18 @@ export class Game {
     }
   }
 
+  private postEnding(extracted: boolean) {
+    if (this.mapId !== 'skerries') return undefined;
+    const p = this.player;
+    const pilot = this.rescueBuddy?.characterId === 'pilot' ? this.rescueBuddy : null;
+    const has = (id: string) => p.backpack.some(item => item.def.id === id);
+    if (!extracted) return {speaker: p.character.id, key: pilot && !pilot.rescued ? 'story.post.retry' : 'story.post.lost'};
+    if (pilot?.rescued) return {speaker: pilot.characterId, key: has(AIRMAIL.mail.id) ? 'story.post.wingMail' : 'story.post.wing'};
+    if (has(AIRMAIL.mail.id)) return {speaker: p.character.id, key: pilot ? 'story.post.mailOnly' : 'story.post.mailReturn'};
+    if (has(AIRMAIL.pearl.id)) return {speaker: p.character.id, key: 'story.post.vault'};
+    return undefined;
+  }
+
   private finish(outcome: Outcome) {
     if (this.ended) return;
     this.bagOpen = false;
@@ -2412,7 +2672,7 @@ export class Game {
     this.endT = 0;
     this.search = null;
     const p = this.player;
-    if (this.mode === 'raid' && !this.training) this.dialogue.result(p.character.id, outcome === 'extract');
+    if (this.mode === 'raid' && !this.training) this.dialogue.result(p.character.id, outcome === 'extract', this.postEnding(outcome === 'extract'));
     if (outcome === 'extract') {
       // Capture the challenge conditions before the extraction celebration plays out.
       const bossKills = Object.entries(this.stats.killsBy).reduce((total, [type, count]) => total + (ENEMIES[type as EnemyType]?.boss ? count : 0), 0);
@@ -2488,7 +2748,10 @@ export class Game {
     const value=items.reduce((sum,item)=>sum+item.value,0);
     const score=this.mode==='range' ? 0 : extracted ? value+this.stats.killScore : Math.floor(this.stats.killScore*.3);
     return {
+      deployment: this.deployment,
+      squad: this.squad?.receipt(),
       rescuedCharacter: extracted && this.rescueBuddy?.rescued ? this.rescueBuddy.characterId : undefined,
+      difficulty: this.difficulty,
       mode: this.mode === 'range' ? 'range' : 'raid', training: this.training, mapId: this.mapId, characterId: p.character.id, outcome: this.outcome ?? 'dead', items, value, killScore: this.stats.killScore, kills: this.stats.kills,
       killsBy: { ...this.stats.killsBy }, time: this.t, score, kit: this.kit.id, kitCost: this.kit.cost, best: items[0] ?? null,
       cashValue:extracted ? cashValue : 0,
@@ -2554,7 +2817,8 @@ export class Game {
         this.nearRescue=this.rescuing=false;
         const name=getCharacter(ally.characterId).name;
         this.banner={text:'营救成功',sub:`${name}已加入小队 · 一起撤离`,color:'#8ef0af',t:0,dur:2.7};
-        if (!this.training) this.dialogue.rescued(p.character.id, ally.characterId);
+        if (!this.training) this.dialogue.rescued(p.character.id, ally.characterId,
+          this.mapId === 'skerries' ? this.containers.some(c => c.items.some(i => i.revealed && i.def.id === AIRMAIL.mail.id)) : undefined);
         this.sfx.beep(820);
       }
     }
@@ -2564,6 +2828,11 @@ export class Game {
   private updateRescueBuddy(dt: number) {
     const ally=this.rescueBuddy,p=this.player;
     if(!ally?.rescued || p.dead) return;
+    if (this.isPostPlane(this.activeVehicle)) {
+      // 获救后乘客随飞机移动，不会在海面奔跑或在机内作战。
+      ally.x = p.x; ally.y = p.y; ally.stuck = 0;
+      return;
+    }
     const kit=RESCUE_KITS[ally.characterId],w=WEAPONS[kit.weapon];
     const range=kit.buckshot?310:Math.min(w.range,770);
     const distance=Math.hypot(p.x-ally.x,p.y-ally.y);
@@ -2658,7 +2927,10 @@ export class Game {
       if (c.shake > 0) c.shake -= dt;
       if (c.revealed >= c.items.length) continue;
       const d = this.contDist(c, p.x, p.y);
-      if (d < 40 && d < bd) { bd = d; best = c; }
+      // A nearby loot drop mustn't steal the action from the requested crate.
+      const lesson = this.training && ((c.type === 'weaponcase' && this.tutorialStage === Drill.Case) ||
+        (c.type === 'crate' && this.tutorialStage === Drill.Supply));
+      if (d < 40 && (lesson || d < bd)) { bd = lesson ? -1 : d; best = c; }
     }
     this.nearC = best;
     this.input.interactVisible = !!best && (!this.search || this.search.c !== best);
@@ -2687,11 +2959,14 @@ export class Game {
   }
 
   private openSearch(c: Container) {
+    if(!c.revealed && c.items[0]?.def.id===AIRMAIL.pearl.id &&
+        !this.containers.some(body=>body.etype==='blackSail' && body.items.some(i=>i.revealed && i.def.id===AIRMAIL.key.id))){
+      this.msg('黑帆藏宝箱上锁了 · 搜索黑帆船长取得钥匙','#ffd584');return;
+    }
     this.search = { c, t: 0, tick: 0 };
     this.sfx.play('open', c.x, c.y);
-    if (this.extraCacheCount < 4 && !c.body && ['crate', 'toolbox', 'duffel'].includes(c.type) && this.perks.has('hamster_hidden') && !this.extraCaches.has(c)) {
+    if (!c.body && ['crate', 'toolbox', 'duffel'].includes(c.type) && this.perks.has('hamster_hidden') && !this.extraCaches.has(c)) {
       this.extraCaches.add(c);
-      this.extraCacheCount++;
       const pool=LOOT_BY_RARITY[1];
       c.items.push({def:pool[randInt(0,pool.length-1)],revealed:false,taken:false,at:0});
       this.msg('发现暗格','#ffdd97');
@@ -2723,6 +2998,15 @@ export class Game {
 
   private revealItem(c: Container, it: LootItem) {
     const p = this.player, d = it.def, r = d.rarity;
+    if(d.id===AIRMAIL.mail.id || d.id===AIRMAIL.key.id || d.id===AIRMAIL.chart.id){
+      const mail=d.id===AIRMAIL.mail.id;
+      this.banner={text:mail?'小翼的求救信':'黑帆藏宝图',sub:mail?(this.rescueBuddy&&!this.rescueBuddy.rescued?'我被海盗困在东灯塔，红围巾是信号！':'最后一袋邮件，拜托你送回港口！'):'钥匙已登记 · 北灯岛灯塔以东的宝箱',color:'#ffe195',t:0,dur:3.6};
+    }
+    if (this.mapId === 'skerries' && this.mode === 'raid' && !this.training && !this.ended) {
+      if (d.id === AIRMAIL.mail.id) this.dialogue.postScene(p.character.id, this.rescueBuddy && !this.rescueBuddy.rescued ? 'mail' : 'late');
+      if (d.id === AIRMAIL.key.id) this.dialogue.postScene(p.character.id, 'key');
+      if (d.id === AIRMAIL.pearl.id) this.dialogue.postScene(p.character.id, 'pearl');
+    }
     it.revealed = true;
     it.at = this.realT;
     if (r >= 4 || d.value >= 100000) this.dialogueContext = 'loot';
@@ -2760,7 +3044,8 @@ export class Game {
       }
       case 'weapon': {
         const wd = WEAPONS[d.weapon ?? 'pistol'];
-        const slot = p.weapons[0] ? 0 : 1;
+        // Keep the issued sidearm in slot 2 for the pickup exercise.
+        const slot = this.training || p.weapons[0] ? 0 : 1;
         const cur = p.weapons[slot];
         if (!cur || wd.tier > cur.def.tier) {
           p.weapons[slot] = it.storedWeapon ?? this.makeWeapon(wd.id);
@@ -2779,6 +3064,12 @@ export class Game {
         taken = this.toBackpack(it);
     }
     it.taken = taken;
+    if (!taken && this.training && !c.body) {
+      // Keep a full-pack miss searchable; the search loop advances after revealItem.
+      it.revealed = false;
+      c.revealed--;
+      this.search = null;
+    }
     const label = note || `${d.name}  +${fmtMoney(d.value)}`;
     this.text(c.x, c.y - 26 - (c.revealed % 3) * 17, taken ? label : `${d.name} · 背包已满`, taken ? RARITY_COLORS[r] : '#888', r >= 4 ? 20 : 15, true);
     this.sfx.play('r' + r);
@@ -2802,54 +3093,53 @@ export class Game {
       this.flash = { t: 0.5, color: '255,90,90' };
       this.addTrauma(0.45);
     }
-    if (this.training) {
-      // Allow stage 0 -> 2 if the player dashes past the chickens to the gun.
-      if (d.kind === 'weapon' && (this.tutorialStage === 0 || this.tutorialStage === 1)) this.tutorialPickupWeapon();
-      else if (d.id === 'battery' && this.tutorialStage === 3) this.tutorialPickupSupply();
-    }
   }
 
-  // ---- tutorial beat helpers ------------------------------------------------
-  private tutorialPickupWeapon() {
-    this.tutorialStage = 2;
-    this.tutorialKills = 0;
-
-    this.sfx.play('alarm');
-    this.spawnHunter('bandit', 820, 300);
-    this.spawnHunter('bandit', 820, 470);
-    this.spawnHunter('bandit', 935, 380);
-  }
-
-  private tutorialPickupSupply() {
-    this.tutorialStage = 4;
-
-  }
-
-  /** Prevent dead-locks when the player loots crates out of order. */
+  /** One state machine for both input modes. Keep early kills and out-of-order
+   * searches, but never unlock the exit just for opening a panel or boarding. */
   private checkTutorialProgress() {
-    if (this.activeVehicle?.kind === 'pickupF150') this.tutorialDrove = true;
-    const player = this.player;
-    if (player.rollT > 0) this.tutorialMoves.add('roll');
-    if (player.healT > 0) this.tutorialMoves.add('heal');
-    if (player.weapons[player.cur]?.reloadT) this.tutorialMoves.add('reload');
-    if (this.tutorialStage === 3) {
-      const supply = this.containers.find((c) => !c.body && c.items.some((i) => i.def.id === 'battery'));
-      if (supply?.items.some((item) => item.def.id === 'battery' && item.taken)) this.tutorialPickupSupply();
+    const p = this.player;
+    if (p.dead) return;
+    if (p.rollT > 0) this.tutorialMoves.add('roll');
+    if (p.healT > 0) this.tutorialMoves.add('heal');
+    if (p.weapons[p.cur]?.reloadT) this.tutorialMoves.add('reload');
+    const picked = (type: 'weaponcase' | 'crate') =>
+      this.containers.find(c => c.type === type)?.items[0]?.revealed;
+
+    if (this.tutorialStage === Drill.Move && p.x >= START_LINE.x - 30)
+      this.tutorialStage = Drill.Aim;
+    if (this.tutorialStage === Drill.Aim && this.tutorialKills >= 2)
+      this.tutorialStage = Drill.Case;
+    if (this.tutorialStage === Drill.Case && picked('weaponcase')) {
+      if (this.search?.c.type === 'weaponcase') this.search = null;
+      this.tutorialStage = Drill.Clear;
+      this.tutorialKills = 0;
+      this.spawnTrainingWave(1050, 380);
     }
+    if (this.tutorialStage === Drill.Clear && this.tutorialKills >= 3)
+      this.tutorialStage = Drill.Supply;
+    if (this.tutorialStage === Drill.Supply && picked('crate'))
+      this.tutorialStage = Drill.Board;
+
+    if (this.activeVehicle?.kind === 'pickupF150') {
+      if (this.tutorialStage === Drill.Board) this.tutorialStage = Drill.Drive;
+      if (this.tutorialStage === Drill.Drive && p.x >= PARK_LINE.x - 35)
+        this.tutorialStage = Drill.Sidearm;
+      if (this.tutorialStage === Drill.Sidearm && this.tutorialCarShot)
+        this.tutorialStage = Drill.Dismount;
+    }
+    if (this.tutorialStage === Drill.Defend && this.tutorialKills >= 3)
+      this.tutorialStage = Drill.Extract;
   }
 
-  private tutorialChickenKilled(needed: number) {
-    this.tutorialKills++;
-    if (this.tutorialKills < needed) return;
-    this.tutorialStage = 1;
-
-  }
-
-  private tutorialBanditKilled(needed: number, nextStage: number) {
-    this.tutorialKills++;
-    if (this.tutorialKills < needed) return;
-    this.tutorialStage = nextStage;
-
+  private spawnTrainingWave(x: number, y: number) {
+    this.sfx.play('alarm');
+    for (const offset of [-1, 0, 1]) {
+      const enemy = this.spawnHunter('bandit', x + (offset === 0 ? 55 : 0), y + 68 * offset);
+      // Time to read the new prompt; the real raid AI still runs afterwards.
+      enemy.cd = 2 + Math.abs(offset) * .5;
+      enemy.def = { ...enemy.def, dmgMul: enemy.def.dmgMul * .45, accuracy: enemy.def.accuracy * .65 };
+    }
   }
 
   // ---------------------------------------------------------------- extraction & waves
@@ -2857,7 +3147,7 @@ export class Game {
     const p = this.player;
     if (p.dead) return;
     // Training: extraction is gated behind the tutorial beats.
-    if (this.training && this.tutorialStage < 4) return;
+    if (this.training && (this.tutorialStage < Drill.Dismount || this.activeVehicle)) return;
     let inZ: ExtractZone | null = null;
     if (!this.activeVehicle?.flying && (this.activeVehicle?.altitude ?? 0) <= 1) {
       for (const z of this.extracts) if (Math.hypot(p.x - z.x, p.y - z.y) < z.r) inZ = z;
@@ -2866,24 +3156,19 @@ export class Game {
       if (this.exZone !== inZ) {
         this.exZone = inZ;
         this.exProg = 0;
-        this.msg(`开始撤离：${inZ.name} · 坚守 ${EXTRACT_TIME} 秒`, '#6dff9e');
-        if (this.training && this.tutorialStage === 4 && !this.tutorialWaveSpawned) {
-          this.tutorialWaveSpawned = true;
-          this.tutorialStage = 5;
+        if (!this.training || this.tutorialStage === Drill.Extract)
+          this.msg(`开始撤离：${inZ.name} · 坚守 ${EXTRACT_TIME} 秒`, '#6dff9e');
+        if (this.training && this.tutorialStage === Drill.Dismount) {
+          this.tutorialStage = Drill.Defend;
           this.tutorialKills = 0;
-          // Ambush squad spawns close to the extraction and charges immediately.
-          this.spawnHunter('bandit', inZ.x - 150, inZ.y - 90);
-          this.spawnHunter('bandit', inZ.x - 140, inZ.y + 100);
-          this.spawnHunter('bandit', inZ.x - 40, inZ.y + 160);
-
-          this.sfx.play('alarm');
+          this.spawnTrainingWave(inZ.x - 220, inZ.y);
         } else if (!this.training && !this.exWaves.has(inZ.id)) {
           this.exWaves.add(inZ.id);
           if (this.spawnSquad(inZ.x, inZ.y, 2 + (this.t > 150 ? 1 : 0), 520, 850)) this.msg('⚠ 敌人正在逼近撤离点！', '#ff8a5c');
         }
       }
       // Training: hold progress until the ambush squad is cleared.
-      if (this.training && this.tutorialStage < 6) return;
+      if (this.training && this.tutorialStage !== Drill.Extract) return;
       const before = Math.floor(this.exProg);
       this.exProg += dt;
       if (Math.floor(this.exProg) !== before) this.sfx.beep(660 + Math.floor(this.exProg) * 110);
@@ -2904,7 +3189,8 @@ export class Game {
     if (p.dead) return;
     if (!this.map.gauntlet && this.waveT <= 0) {
       const frac = this.t / this.timeLimit;
-      this.waveT = 56 - frac * 24 + Math.random() * 10;
+      const interval = 56 - frac * 24 + Math.random() * 10;
+      this.waveT = this.difficulty === 'hero' ? interval * .85 : interval;
       const n = 2 + (this.t > 120 ? 1 : 0) + (this.t > 240 ? 1 : 0);
       if (this.spawnSquad(p.x, p.y, n, 850, 1700)) {
         this.msg('⚠ 侦测到敌方小队进入战区', '#ff8a5c');
@@ -2939,7 +3225,6 @@ export class Game {
           b.x -= (dx / d) * push; b.y -= (dy / d) * push;
         }
       }
-      // No subsequent pair can move this enemy, so its arena correction stays in force.
       if (a.arena && !a.dead) this.resolveBossArena(a, a.arena);
     }
   }
@@ -3027,8 +3312,8 @@ export class Game {
     const p = this.player, def = e.def;
     if (e.burnT > 0 || e.radT > 0) {
       const scale = def.boss ? BOSS_STATUS_MULT : 1;
-      const burnDamage = Math.min(dt, e.burnT) * (e.burnHit?.effects?.burn?.dps ?? 0) * scale;
-      const radDamage = Math.min(dt, e.radT) * (e.radHit?.effects?.rad?.dps ?? 0) * scale;
+      const burnDamage = Math.min(dt, e.burnT) * (e.burnHit?.effects?.burn?.dps ?? 0) * scale * (e.burnGuardScale ?? 1);
+      const radDamage = Math.min(dt, e.radT) * (e.radHit?.effects?.rad?.dps ?? 0) * scale * (e.radGuardScale ?? 1);
       e.hp -= burnDamage + radDamage;
       this.finishEnemyDamage(e, 0, 0, burnDamage >= radDamage ? e.burnHit : e.radHit);
       if (e.dead) return;
@@ -3037,7 +3322,27 @@ export class Game {
       if (e.burnT === 0) e.burnHit = undefined;
       if (e.radT === 0) e.radHit = undefined;
     }
+    if(e.castSmall){
+      const cast=e.castSmall;
+      cast.t-=dt;
+      if(cast.t<=0){
+        e.castSmall=undefined;
+        if(e.type==='fuseDuck'){
+          this.explode(e.x,e.y,108,65,true);
+          e.hp=0;
+          this.killEnemy(e,0,0);
+          return;
+        }
+        this.fires.push({x:cast.x,y:cast.y,t:0,r:69,dur:3.4,tick:0,hostile:true,cotton:true,gel:true});
+        this.sfx.play('peck',cast.x,cast.y);
+      }
+    }
     e.flash -= dt; e.atkCd -= dt; e.alertT -= dt; e.qT -= dt; e.hurtT -= dt;
+    if (this.training && e.type === 'chicken') {
+      e.vis = this.grid.los(e.x, e.y, p.x, p.y, F_SIGHT);
+      e.visA = e.vis ? 1 : 0;
+      return;
+    }
     e.kick *= Math.exp(-dt * 16);
     const dx = p.x - e.x, dy = p.y - e.y;
     const dist = Math.hypot(dx, dy) || 0.001;
@@ -3047,12 +3352,17 @@ export class Game {
     let faceA: number | null = null;
     e.stunT = Math.max(0, e.stunT - dt);
     if (e.stunT > 0) {
+      e.critter = undefined;
       // Flash bang: vision and weapon handling are suppressed, but physics still runs.
       e.canSee = false;
       e.visA *= 0.88;
       faceA = angTo + Math.sin(this.realT * 17 + e.id) * 0.9;
       if (e.state === 'engage') { e.state = 'hunt'; e.huntT = Math.max(e.huntT, 2.5); }
-      if (e.special && e.special !== 'stun') { e.special = null; e.castSkill = null; }
+      if (e.special && e.special !== 'stun') {
+        e.special = null; e.castSkill = null;
+        e.lines = []; e.marks = []; e.echo = 0;
+      }
+      e.link = undefined; e.linkTrail = undefined;
     } else {
     // Egg-laying hen: lobs grenades on a timer whenever it can see the player.
     if (def.thrower) {
@@ -3072,7 +3382,7 @@ export class Game {
       if (e.losT <= 0) {
         e.losT = 0.09 + Math.random() * 0.07;
         e.los = dist < 1150 && !this.segmentInSmoke(e.x, e.y, p.x, p.y) && this.grid.los(e.x, e.y, p.x, p.y, F_SIGHT);
-        e.vis = e.los && dist < 1100;
+        e.vis = e.los && dist < ENEMY_SIGHT_LIMIT;
         let cs = e.los && !p.dead && dist < def.vision;
         if (cs && e.state === 'idle' && dist > 140 && Math.abs(angDiff(e.aim, angTo)) > 1.9) cs = false;
         e.canSee = cs;
@@ -3081,8 +3391,16 @@ export class Game {
       if (p.dead && e.state !== 'idle') { e.state = 'idle'; e.homeX = e.x; e.homeY = e.y; }
 
       // Only the newly introduced boss waits. Existing casts and their warning clocks continue.
-      if (e.def.boss && !e.special && this.dialogue.introPending(e.id)) return;
-      if (e.special) {
+      if (e.def.boss && !e.special && !e.link && this.dialogue.introPending(e.id)) return;
+      // Let a linked cast use the normal cooldown, not an extra cooldown. No
+      // simultaneous primary attack while the player is solving this beat.
+      if (e.link) {
+        const face = e.link.face ?? angTo;
+        e.honkCd -= dt;
+        e.chargeCd -= dt;
+        if (tickBossLink(this, e, dt)) this.callSealGuards(e);
+        faceA = face;
+      } else if (e.special) {
         this.updateSpecial(e, dt, dist, angTo);
         faceA = e.special === 'charge' || e.special === 'stun' ? null
           : e.special === 'chargeWind' && def.encounter ? Math.atan2(e.cdy, e.cdx) : angTo;
@@ -3115,7 +3433,24 @@ export class Game {
             if (e.canSee) { e.lastX = p.x; e.lastY = p.y; e.lostT = 0; } else e.lostT += dt;
             if (e.lostT > 2.2) { e.state = 'hunt'; e.huntT = e.def.boss ? 5 : 10; e.qT = 1.5; break; }
             faceA = e.canSee ? angTo : Math.atan2(e.lastY - e.y, e.lastX - e.x);
-            if (e.type === 'chicken') {
+            if(e.type==='gelDuck' && !e.castSmall && e.canSee && dist<330 && e.atkCd<=0){
+              e.castSmall={t:.86,x:p.x,y:p.y};
+              e.atkCd=4.6;
+              this.sfx.play('cluck',e.x,e.y);
+            }
+            if(e.type==='fuseDuck'){
+              if(!e.castSmall && e.canSee && dist<84){
+                e.castSmall={t:1.12,x:e.x,y:e.y};
+                this.sfx.play('honk',e.x,e.y);
+              }
+              if(!e.castSmall)this.flow(e,def.speed,dv);
+            } else if (isCritter(e.type)) {
+              if (e.canSee) tickCritter(this, e, dt, dist, dx / dist, dy / dist, dv);
+              else {
+                e.critter = undefined;
+                this.flow(e, def.speed * .65, dv);
+              }
+            } else if (e.type === 'chicken') {
               if (e.canSee || dist < 70) { dv.x = (dx / dist) * def.speed; dv.y = (dy / dist) * def.speed; }
               else this.flow(e, def.speed, dv);
               if (dist < e.r + p.r + 7 && e.atkCd <= 0 && !p.dead) {
@@ -3159,7 +3494,7 @@ export class Game {
     }
     }
 
-    if (faceA !== null) e.aim = turnToward(e.aim, faceA, dt * (e.state === 'engage' ? 6.5 : 5));
+    if (faceA !== null) e.aim = turnToward(e.aim, faceA, dt * (e.type==='aegisDuck' && e.armor>0 ? 1.55 : e.state === 'engage' ? 6.5 : 5));
     else if (Math.abs(dv.x) + Math.abs(dv.y) > 5 && e.special !== 'charge') e.aim = turnToward(e.aim, Math.atan2(dv.y, dv.x), dt * 6);
 
     if (e.special === 'charge') {
@@ -3187,6 +3522,7 @@ export class Game {
     this.resolveIcewalls(e, e.r);
     e.x = clamp(e.x, e.r, this.map.w - e.r); e.y = clamp(e.y, e.r, this.map.h - e.r);
     if (col && e.special === 'charge') {
+      e.linkTrail = undefined;
       e.special = 'stun'; e.specialT = 1.5; e.castSkill = null; e.castCount++; e.chargeCd = e.def.encounter?.phases[e.skillPhase].cooldown ?? 9;
       this.addTrauma(Math.max(0, 0.6 - dist / 1500));
       this.sfx.play('stun', e.x, e.y);
@@ -3199,20 +3535,16 @@ export class Game {
   private prepareBossSkill(e: Enemy, dt: number, dist: number, angTo: number) {
     e.honkCd -= dt;
     e.chargeCd -= dt;
-    if (this.mapId === 'outpost' && e.type === 'ironGuard' && e.canSee && dist < 720) {
-      this.armorSupportCd -= dt;
-      if (this.armorSupportCd <= 0) {
-        this.callOutpostArmor(e);
-        this.armorSupportCd = e.phase ? 11 : 16;
-      }
-    }
-    if (!e.canSee || e.special) return;
+    if (!e.canSee || e.special || e.link) return;
     const profile = e.def.encounter;
     const phase = profile?.phases[e.phase];
     const cycle = profile?.phaseCycles?.[e.phase] ?? profile?.skillCycle, next = cycle?.[e.castCount % cycle.length] ?? profile?.skill ?? 'slam';
-    // Too close to charge? Substitute a stagger slam so a skill-cycling boss never stalls.
-    const skill = next === 'charge' && e.chargeCd <= 0 && dist <= 140 ? 'slam' : next;
+    const skill = next;
     e.castSkill = skill;
+    if(e.type==='blackSail' && e.honkCd<=0){
+      e.tideTarget={x:this.player.x,y:this.player.y};
+      e.cdx=Math.cos(angTo);e.cdy=Math.sin(angTo);
+    }
     if (skill === 'summon') {
       // Summoning needs no line of sight — the brood calls from its nest.
       if (e.honkCd <= 0) {
@@ -3234,24 +3566,23 @@ export class Game {
       e.cdy = Math.sin(angTo);
     } else { e.castSkill = null; return; }
     e.skillPhase = e.phase;
+    if (skill === 'charge') e.linkTrail = [{x:e.x, y:e.y}];
+    if (skill === 'quake') e.linkTrail = [];
   }
 
-  private callOutpostArmor(e: Enemy) {
-    const existing = this.vehicles.filter(v => v.hostile && v.hp > 0).length;
-    let count = Math.min(e.phase ? 2 : 1, 3 - existing);
-    const a = Math.atan2(e.y - this.player.y, e.x - this.player.x);
-    for (const radius of [270, 350, 450]) {
-      for (const offset of [0, -.65, .65, -1.3, 1.3, -2, 2, Math.PI]) {
-        if (count <= 0) return;
-        const x = e.x + Math.cos(a + offset) * radius, y = e.y + Math.sin(a + offset) * radius;
-        if (Math.hypot(x - this.player.x, y - this.player.y) < 220 || !this.vehicleSpace(x, y, VEHICLES.tank.radius + 12, null, F_MOVE)
-          || this.enemies.some(unit => !unit.dead && Math.hypot(x - unit.x, y - unit.y) < VEHICLES.tank.radius + unit.r)) continue;
-        this.spawnVehicle({ kind: 'tank', x, y, heading: Math.atan2(this.player.y - y, this.player.x - x), hostile: true }, 155);
-        count--;
-        this.puff(x, y, 12, '#bfcacc', 12, 95, .7);
-        this.text(x, y - 56, '敌方坦克增援', '#ff8a5c', 19, true);
-        this.sfx.play('alarm', x, y);
-      }
+  private callSealGuards(e: Enemy) {
+    // Up to two live escorts per encounter, never gauntlet members.
+    let slots = 2 - this.enemies.filter(u => !u.dead && u.royalShield).length;
+    if (slots <= 0) return;
+    const angle = Math.atan2(this.player.y-e.y, this.player.x-e.x);
+    for (const off of [-1.38, 1.38, -2.3, 2.3, Math.PI]) {
+      const x=e.x+Math.cos(angle+off)*115, y=e.y+Math.sin(angle+off)*115;
+      if (!this.canPlaceRoyalShield(x,y) || !this.grid.los(e.x,e.y,x,y,F_MOVE)) continue;
+      const guard=this.spawnHunter('shield', x, y);
+      guard.royalShield=true;
+      guard.aim=Math.atan2(this.player.y-guard.y,this.player.x-guard.x);
+      this.text(guard.x,guard.y-38,'近卫应召','#ffe790',16);
+      if (--slots<=0) break;
     }
   }
 
@@ -3278,7 +3609,12 @@ export class Game {
       const clip = skill !== 'fissure' && this.grid.raycast(x,y,x+dx,y+dy,F_BULLET,this.hit) ? this.hit.t : 1;
       e.lines.push({x0:x,y0:y,x1:x+dx*clip,y1:y+dy*clip,w});
     };
-    if (skill === 'sunScorch' || skill === 'emberDrop') {
+    if(skill==='reap'){
+      for(const d of e.phase?[-132,0,132]:[0,132]){
+        const x=p.x+d;
+        e.lines.push({x0:x,y0:p.y-172,x1:x,y1:p.y+172,w:58});
+      }
+    } else if (skill === 'sunScorch' || skill === 'emberDrop') {
       const radius = skill === 'sunScorch' ? (e.phase ? 70 : 84) : 65;
       const offsets = skill === 'sunScorch' && !e.phase ? [0] : e.phase ? [-180,0,180] : [-84,84];
       for (const d of offsets) e.marks.push({x:p.x-Math.sin(toward)*d,y:p.y+Math.cos(toward)*d,radius});
@@ -3446,6 +3782,7 @@ export class Game {
           if (!l2) continue;
           const along=clamp(((p.x-line.x0)*dx+(p.y-line.y0)*dy)/l2,0,1);
           hit ||= Math.hypot(p.x-line.x0-dx*along,p.y-line.y0-dy*along)<line.w/2+p.r;
+          if(skill==='reap') continue;
           this.bossFissures.push({line,life:1.1});
           const n = Math.ceil(Math.sqrt(l2)/32);
           for (let i=1;i<=n;i++) {
@@ -3456,7 +3793,7 @@ export class Game {
             if(glow) glow.grow=23;
           }
         }
-        if (hit) this.damagePlayer(dmg,e.x,e.y);
+        if (hit) this.damagePlayer(dmg,e.x,e.y,true);
         this.addTrauma(hit ? .48 : .16);
         this.sfx.play('honk',e.x,e.y,1.2);
         break;
@@ -3497,6 +3834,7 @@ export class Game {
         break;
       }
       case 'icewall': {
+        this.icewalls.length=0;
         let built = 0;
         for (const line of e.lines) {
           const steps = Math.ceil(Math.hypot(line.x1 - line.x0, line.y1 - line.y0) / 34);
@@ -3527,6 +3865,7 @@ export class Game {
       default:
         break;
     }
+    beginBossLink(this,e);
     e.lines = [];
     e.marks = [];
   }
@@ -3538,15 +3877,22 @@ export class Game {
     switch (e.special) {
       case 'honkWind':
         if (e.specialT <= 0) {
+          if (e.castSkill === 'quake') e.linkTrail?.push({x:p.x, y:p.y});
           this.honk(e, dist);
+          if(e.castSkill==='highTide' && (e.echo??0)<2){
+            e.echo=(e.echo??0)+1;e.specialT=.58;break;
+          }
           // H1 三段震地：同一次施放内连续落地三次，每段之间 0.45 秒前摇。
           if (e.castSkill === 'quake' && (e.echo ?? 0) < QUAKE_STEPS.length - 1) { e.echo = (e.echo ?? 0) + 1; e.specialT = .45; break; }
+          beginBossLink(this,e); e.linkTrail = undefined;
           e.echo = 0; e.special = null; e.castSkill = null; e.castCount++; e.honkCd = phase?.cooldown ?? (7 + Math.random() * 3);
         }
         break;
       case 'summonWind':
         if (e.specialT <= 0) {
+          const before = this.enemies.length;
           this.summonMinions(e, e.skillPhase);
+          beginBossLink(this,e,this.enemies.slice(before));
           e.special = null; e.castSkill = null; e.castCount++;
           e.honkCd = phase?.cooldown ?? 9;
         }
@@ -3558,13 +3904,14 @@ export class Game {
       case 'charge': {
         const hitPlayer = dist < e.r + p.r + 6 && !p.dead;
         if (hitPlayer) {
-          this.damagePlayer(phase?.damage ?? 30, e.x, e.y);
+          this.damagePlayer(phase?.damage ?? 30, e.x, e.y,true);
           if (p.rollT <= 0) {
             p.kvx += e.cdx * 750; p.kvy += e.cdy * 750;
             this.addTrauma(0.5);
           }
         }
         if (hitPlayer || e.specialT <= 0) {
+          beginBossLink(this,e); e.linkTrail = undefined;
           e.special = null; e.castSkill = null; e.castCount++;
           e.chargeCd = phase?.cooldown ?? 9;
         }
@@ -3603,6 +3950,21 @@ export class Game {
     const cast = this.bossSkill(e), skill = SKILL_BASE[cast] ?? cast;
     const phase = enc?.phases[e.skillPhase];
     const range = (phase?.range ?? 290) * (cast === 'quake' ? QUAKE_STEPS[e.echo ?? 0] ?? 1 : 1);
+    if(e.type==='blackSail' && e.tideTarget){
+      const anchor=cast==='dropAnchor',tide=cast==='highTide';
+      const x=anchor?e.tideTarget.x:e.x,y=anchor?e.tideTarget.y:e.y;
+      const radius=anchor?89:tide?130*((e.echo??0)+1):range;
+      const hit=anchor?Math.hypot(p.x-x,p.y-y)<radius:tide?Math.abs(dist-radius)<51:
+        dist<range && (p.x-x)*e.cdx+(p.y-y)*e.cdy>=dist*Math.cos(.82);
+      this.sfx.play(anchor?'alarm':'honk',x,y);
+      const wave=this.P(P_RING,x,y,0,0,.38,radius,anchor?'#ffb041':'#6ce2f9');
+      if(wave)wave.grow=42;
+      if(hit&&!p.dead&&p.rollT<=0&&this.grid.los(x,y,p.x,p.y,F_SIGHT)){
+        this.damagePlayer((phase?.damage??13)*(anchor?1.5:tide?.6:1),x,y,true);
+        p.kvx+=(p.x-e.x)/(dist||1)*460;p.kvy+=(p.y-e.y)/(dist||1)*460;
+      }
+      return;
+    }
     if (e.type === 'frostMarshal' || e.type === 'duckKing') {
       const frost = e.type === 'frostMarshal';
       this.bossBursts.push({ kind: frost ? 'frost' : 'coins', x: e.x, y: e.y, range, age: 0, duration: frost ? 1.05 : 1.26 });
@@ -3617,7 +3979,7 @@ export class Game {
       this.addTrauma(Math.max(0, 0.7 - dist / 1500));
       if (dist < range && !p.dead && p.rollT <= 0) {
         const nx = (p.x - e.x) / (dist || 1), ny = (p.y - e.y) / (dist || 1);
-        this.damagePlayer(phase?.damage ?? 18, e.x, e.y);
+        this.damagePlayer(phase?.damage ?? 18, e.x, e.y,true);
         p.kvx += nx * 760; p.kvy += ny * 760; // heavy knockback, goes through cover
       }
       // Rally: wake nearby allies — a distinct crowd-control boss.
@@ -3634,7 +3996,7 @@ export class Game {
     this.text(e.x, e.y - 46, enc?.hitText ?? '炉心热浪！', enc?.ringColor ?? '#ff8a1e', 26, true);
     this.addTrauma(Math.max(0, 0.65 - dist / 1400));
     if (dist < range && this.grid.los(e.x, e.y, p.x, p.y, F_SIGHT)) {
-      this.damagePlayer(phase?.damage ?? 24, e.x, e.y);
+      this.damagePlayer(phase?.damage ?? 24, e.x, e.y,true);
       if (e.type === 'frostMarshal' && !p.dead && p.rollT <= 0) {
         p.chillT = Math.max(p.chillT, e.skillPhase === 1 ? 2.4 : 1.8);
         this.text(p.x, p.y - 34, '寒潮减速！', '#9fe6ff', 18, true);
@@ -3651,6 +4013,18 @@ export class Game {
     const cfg = e.def.encounter?.summon;
     if (!cfg) return;
     const count = cfg.counts[phase];
+    if(e.type==='blackSail'){
+      this.sfx.play('alarm',e.x,e.y);
+      this.text(e.x,e.y-55,'船长号令！','#ffde83',22,true);
+      let left=Math.min(count,4-this.enemies.filter(o=>o.pirate&&!o.dead).length);
+      for(let i=0;i<12&&left>0;i++){
+        const a=i*2.4,x=e.x+Math.cos(a)*104,y=e.y+Math.sin(a)*104;
+        if(!this.nav.isOpen(x,y)||!this.grid.los(e.x,e.y,x,y,F_MOVE))continue;
+        const sailor=this.spawnEnemy('bandit',x,y,'hunt');
+        sailor.pirate=true;sailor.huntT=16;sailor.lastX=this.player.x;sailor.lastY=this.player.y;left--;
+      }
+      return;
+    }
     if (this.enemies.length > 26) {
       this.msg('鸭后的巢穴已挤满杂兵', '#b4ff8c');
       return;
@@ -3771,6 +4145,29 @@ export class Game {
     return true;
   }
 
+  private toyPulse(id: ToyId, target: Enemy, x: number, y: number) {
+    const p = this.player;
+    const color = TOYS[id].color;
+    if (id === 'bubbleWhale') {
+      for (const e of this.enemies) {
+        if (e.dead || e.def.boss || Math.hypot(e.x-target.x, e.y-target.y)>108) continue;
+        if (e===target || this.grid.los(target.x,target.y,e.x,e.y,F_SIGHT))
+          e.chillT = Math.max(e.chillT,1.6);
+      }
+    } else if (id === 'mendBunny') {
+      if (p.dead || p.hp >= p.maxHp) return;
+      p.hp = Math.min(p.maxHp, p.hp+5);
+      x=p.x; y=p.y;
+      this.text(x,y-29,'缝补 +5',color,13,true);
+    } else this.text(x,y-26,'星线连击',color,13,true);
+    const ring = this.P(P_RING,x,y,0,0,.38,11,color);
+    if (ring) ring.grow = id === 'bubbleWhale' ? 255 : 74;
+    for(let n=0;n<6;n++) {
+      const a=n*TAU/6, kind=id==='starLoom' ? P_STAR : P_RING;
+      this.P(kind,x,y,Math.cos(a)*66,Math.sin(a)*66,.38,3,color);
+    }
+  }
+
   private updateBullets(dt: number) {
     const p = this.player;
     const bs = this.bullets;
@@ -3826,6 +4223,18 @@ export class Game {
         bs[i] = bs[bs.length - 1]; bs.pop();
         continue;
       }
+      const ship=this.pirateShip;
+      if(ship && ship.hp>0 && b.from===0 && b.dmg>0 && !this.ended){
+        const tShip=Math.min(...[-38,0,38].map(offset=>{
+          const t=segCircle(b.x,b.y,dx,dy,ship.x+offset,ship.y,33);
+          return t<0?2:t;
+        }));
+        if(tShip<Math.min(tW,tE)){
+          this.damagePirateShip(b.dmg);this.stats.hits++;
+          if(b.explosive)this.booms.push({x:b.x+dx*tShip,y:b.y+dy*tShip,t:.02,r:b.blastR??165,dmg:b.blastDmg??115,bullet:b});
+          bs[i]=bs[bs.length-1];bs.pop();continue;
+        }
+      }
       if ((te || hp) && tE < tW) {
         const hx = b.x + dx * tE, hy = b.y + dy * tE;
         const sp = Math.hypot(b.vx, b.vy) || 1;
@@ -3838,7 +4247,16 @@ export class Game {
             if (travel <= SHOTGUN_CLOSE_RANGE) hitDmg *= SHOTGUN_CLOSE_BONUS * (b.closeDamage ?? 1);
             else if (travel >= SHOTGUN_FAR_RANGE) hitDmg *= SHOTGUN_FAR_FALLOFF;
           }
+          // The third star is part of the original impact, never a second hit
+          // that could bypass a boss's distance guard or a shield.
+          const effect = te.type === 'aegisDuck' && te.armor > 0 ? undefined
+            : this.toyRhythm.proc(b.talentWeapon ?? '', te.id, this.t);
+          if (effect === 'starLoom') hitDmg *= 1.6;
+          // Only an actual on-foot leader hit can trigger a linked attack.
+          // It still goes through the existing boss caps, armor and range guard.
+          if (this.squad && b.talentWeapon && !b.vehicle) hitDmg = this.squad.link(te, hitDmg);
           this.damageEnemy(te, hitDmg, nx, ny, b.crit, hx, hy, false, b.antiArmor ?? 0, 'weapon', b);
+          if (effect) this.toyPulse(effect, te, hx, hy);
           this.stats.hits++;
           // MG passive: suppression slows the target for a short window.
           if (b.suppress && !te.dead) {
@@ -3876,7 +4294,7 @@ export class Game {
           }
           if (!b.bossVolley?.hit) {
             if (b.bossVolley) b.bossVolley.hit = true;
-            this.damagePlayer(b.dmg, b.src ? b.src.x : b.x - nx * 100, b.src ? b.src.y : b.y - ny * 100);
+            this.damagePlayer(b.dmg, b.src ? b.src.x : b.x - nx * 100, b.src ? b.src.y : b.y - ny * 100, !!b.src?.def.boss);
             if (b.explosive) this.booms.push({ x: hx, y: hy, t: .02, r: b.blastR ?? 75, dmg: b.blastDmg ?? 8, hostile: true });
             if (b.chill && !p.dead) {
               p.chillT = Math.max(p.chillT, 1.5);
@@ -3906,13 +4324,13 @@ export class Game {
         if (ws.kind === 'range_target' && b.from === 0 && !b.explosive) this.rangeHits++;
         if (b.explosive) {
           this.booms.push({ x: hx, y: hy, t: 0.02, r: b.blastR ?? 165, dmg: b.blastDmg ?? 115, hostile: b.from === 1, bullet: b.from === 0 ? b : undefined });
-          if (ws.kind === 'barrel' && !ws.dead) { ws.dead = true; this.queueFuelBlast(ws.x, ws.y, 0.1, b.from === 0); }
+          if (ws.kind === 'barrel' && !ws.dead) { ws.dead = true; this.queueFuelBlast(ws.x, ws.y, 0.1, b.from === 0, { ox: b.ox, oy: b.oy }); }
           bs[i] = bs[bs.length - 1]; bs.pop();
           continue;
         }
         if (ws.kind === 'barrel' && !ws.dead) {
           ws.hp -= b.dmg;
-          if (ws.hp <= 0) { ws.dead = true; this.queueFuelBlast(ws.x, ws.y, 0.03, b.from === 0); }
+          if (ws.hp <= 0) { ws.dead = true; this.queueFuelBlast(ws.x, ws.y, 0.03, b.from === 0, { ox: b.ox, oy: b.oy }); }
         }
         bs[i] = bs[bs.length - 1]; bs.pop();
         continue;
@@ -3952,7 +4370,7 @@ export class Game {
     }
   }
 
-  private segmentInSmoke(x1: number, y1: number, x2: number, y2: number) {
+  segmentInSmoke(x1: number, y1: number, x2: number, y2: number) {
     const dx = x2 - x1, dy = y2 - y1;
     for (const s of this.smokes) {
       if (s.t < 0.25) continue;
@@ -3966,6 +4384,8 @@ export class Game {
     if (g.egg) { this.explode(g.x, g.y, 118, 60, true); return; }
     switch (g.kind) {
       case 'grenade':
+        if (this.plushBursts.length >= 4) this.plushBursts.shift();
+        this.plushBursts.push({ x:g.x, y:g.y, r:def.radius, born:this.t });
         this.explode(g.x, g.y, def.radius, def.damage, false, true, g);
         break;
       case 'smoke': {
@@ -4053,15 +4473,15 @@ export class Game {
     }
   }
 
-  private queueFuelBlast(x: number, y: number, t: number, playerCredit: boolean) {
-    this.booms.push({ x, y, t, r: 150, dmg: 130, playerCredit });
+  private queueFuelBlast(x: number, y: number, t: number, playerCredit: boolean, origin?: RangeOrigin) {
+    this.booms.push({ x, y, t, r: 150, dmg: 130, playerCredit, origin });
   }
 
   private updateBooms(dt: number) {
     for (let i = this.booms.length - 1; i >= 0; i--) {
       const b = this.booms[i];
       b.t -= dt;
-      if (b.t <= 0) { this.booms.splice(i, 1); this.explode(b.x, b.y, b.r, b.dmg, b.hostile === true, b.playerCredit, b.bullet); }
+      if (b.t <= 0) { this.booms.splice(i, 1); this.explode(b.x, b.y, b.r, b.dmg, b.hostile === true, b.playerCredit, b.bullet, b.origin); }
     }
   }
 
@@ -4129,7 +4549,13 @@ export class Game {
     return false;
   }
 
-  explode(x: number, y: number, radius: number, dmg: number, fromEnemy = false, playerCredit = !fromEnemy, source?: KillSource) {
+  explode(x: number, y: number, radius: number, dmg: number, fromEnemy = false, playerCredit = !fromEnemy, source?: KillSource, origin?: RangeOrigin) {
+    const start = origin ?? (source && ('ox' in source ? source : source.origin));
+    const ship=this.pirateShip;
+    if(ship && ship.hp>0 && !fromEnemy && playerCredit && dmg>0 && radius>0){
+      const d=Math.max(0,Math.hypot(Math.max(0,Math.abs(ship.x-x)-38),ship.y-y)-33);
+      if(d<radius && this.grid.los(x,y,ship.x,ship.y,F_SIGHT)) this.damagePirateShip(dmg*(1-.65*d/radius));
+    }
     const p = this.player;
     if (this.vehicles.length && dmg > 0) {
       if (this.mapId === 'vehicleRange') this.rangeHits += this.map.solids.filter(s => s.kind === 'range_target' && Math.hypot(s.x - x, s.y - y) < radius + s.r).length;
@@ -4147,7 +4573,7 @@ export class Game {
       const f = 1 - Math.max(0, d - e.r) / radius;
       const nd = d || 1;
       if (source && 'chill' in source && source.chill) e.chillT = Math.max(e.chillT, source.combo === 'cottonCloud' ? 3 : 2.4);
-      this.damageEnemy(e, dmg * (0.3 + 0.7 * f), dx / nd, dy / nd, false, e.x, e.y - 8, true, 0, 'weapon', source);
+      this.damageEnemy(e, dmg * (0.3 + 0.7 * f), dx / nd, dy / nd, false, e.x, e.y - 8, true, 0, 'weapon', source, start);
     }
     if (dmg > 0 && !p.dead && this.mode !== 'demo' && !this.activeVehicle) {
       const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);
@@ -4161,7 +4587,7 @@ export class Game {
     }
     for (const b of this.barrels) {
       if (b.dead) continue;
-      if (Math.hypot(b.x - x, b.y - y) < radius + 18) { b.dead = true; this.queueFuelBlast(b.x, b.y, 0.12 + Math.random() * 0.1, playerCredit); }
+      if (Math.hypot(b.x - x, b.y - y) < radius + 18) { b.dead = true; this.queueFuelBlast(b.x, b.y, 0.12 + Math.random() * 0.1, playerCredit, start); }
     }
     // Explosions shatter ice walls caught in the blast.
     for (const w of this.icewalls) {
@@ -4189,7 +4615,8 @@ export class Game {
       if (q) { q.z = 4; q.vz = rand(150, 360); q.vr = rand(-15, 15); }
     }
     const ring = this.P(P_RING, x, y, 0, 0, 0.35, 20, 'rgba(255,230,190,0.85)');
-    if (ring) ring.grow = radius * 3.6;
+    if (ring) ring.grow = source && 'kind' in source && source.kind === 'grenade'
+      ? Math.max(0, radius - ring.size) / ring.max : radius * 3.6;
     this.decals.push({ x, y, r: radius * 0.55, rot: Math.random() * TAU });
     if (this.decals.length > 30) this.decals.shift();
     const pd = Math.hypot(p.x - x, p.y - y);
@@ -4323,7 +4750,7 @@ export class Game {
     const category = w ? weaponCategory(w.def.id) : '';
     const sniperUp = category === '狙击枪' || category === '精确射手' ? 0.78 : 1;
     c.wpnZoom += (sniperUp - c.wpnZoom) * (1 - Math.exp(-dt * 3));
-    c.zoom = c.base * (1 + c.punch) * c.endZoom * c.wpnZoom;
+    c.zoom = c.base * (this.activeVehicle ? 1 : 1.16) * (1 + c.punch) * c.endZoom * c.wpnZoom;
     const hw = this.viewW / 2 / c.zoom, hh = this.viewH / 2 / c.zoom, m = 150;
     c.x = hw * 2 > this.map.w + 2 * m ? this.map.w / 2 : clamp(c.x, hw - m, this.map.w - hw + m);
     c.y = hh * 2 > this.map.h + 2 * m ? this.map.h / 2 : clamp(c.y, hh - m, this.map.h - hh + m);

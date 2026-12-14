@@ -218,6 +218,7 @@ export const ARMOR_TUNE_TAGS: Record<ArmorTuneType, string> = {
 const weaponId = (id: string) => id.startsWith('w_') ? id.slice(2) : id;
 
 export const WEAPON_CACHE_LOOT: readonly (readonly [string, number])[] = [
+  ['bubbleWhale', 5], ['mendBunny', 3], ['starLoom', 1.8],
   ['smg', 20], ['mp9', 14], ['shotgun', 15], ['rifle', 16], ['ak', 13],
   ['lmg', 7], ['sniper', 5], ['dmr', 4.5],
   ['m1911', 8], ['revolver', 6], ['s12k', 7], ['mini14', 5], ['sr25', 3.5], ['m79', 3], ['m32', 1.5],
@@ -235,7 +236,7 @@ export function tunesForWeapon(id: string): TuneType[] {
   if (!w) return [];
   const category = weaponCategory(weaponId(id));
   const common: TuneType[] = ['damage', 'mag', 'quick'];
-  if (w.lootAmmo) return common;
+  if (w.lootAmmo || category === '毛绒玩具') return common;
   if (w.blast) return [...common, 'blast', 'heavy', 'cluster'];
   if (category === '手枪') return [...common, 'trigger'];
   if (category === '霰弹枪') return [...common, 'choke', 'auto', 'drum'];

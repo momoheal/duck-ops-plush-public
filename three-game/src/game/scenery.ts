@@ -1,3 +1,5 @@
+import { paintEggEye } from './queen-promenade';
+import { drawMeadowProp } from './meadow-stitches';
 /**
  * 俯视角场景道具的 Canvas 程序化绘制。
  * 与 art_assets/generate.py 审查图共用同一套几何与配色（取自 render.ts），
@@ -929,6 +931,7 @@ function drawParkProp(ctx: CanvasRenderingContext2D, p: SceneryProp) {
 
 /** 绘制单件道具：深色底座投影 + 主体（与游戏其它物体一致的投影画法）。 */
 export function drawScenery(ctx: CanvasRenderingContext2D, p: SceneryProp, time = 0) {
+  if (drawMeadowProp(ctx,p,time)) return;
   if (p.kind.startsWith('harbor_') || p.kind.startsWith('plant_') || p.kind === 'pyramid_portal') {
     ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.scale(p.scale,p.scale);
     switch (p.kind) {
@@ -986,6 +989,7 @@ export function drawScenery(ctx: CanvasRenderingContext2D, p: SceneryProp, time 
     factory_conveyor: ['#8f785b', 72, 24], factory_press: ['#987660', 44, 35], factory_switchboard: ['#625f52', 34, 22],
     pyramid_plush:['#d6a661',84,84], sphinx_plush:['#cda37e',90,37], cactus_plush:['#739b64',17,12], palm_plush:['#709159',23,23],
     oasis_tent:['#d88c76',40,32], plush_toy_bear:['#d6938c',35,31], plush_toy_fish:['#92b9ad',49,24], cotton_candy:['#e6aebe',19,19],
+    park_ghost_portal:['#604367',96,25], park_roller_coaster:['#77c7b8',250,70],
     candy_stand:['#cf91ae',27,24], plush_ferris:['#e7b1c3',86,25], plush_carousel:['#e7b1c3',62,49],
     sand_dune_plush:['#e8bc7e',92,44], toy_train_shelf:['#7c8890',83,83], toy_train_plush:['#a55e64',58,14], desert_market:['#d29171',61,34], obelisk_plush:['#d1a470',19,19],
     plush_target:['#f1ead8',32,12], tire_stack_plush:['#4a4a47',40,25],
@@ -997,7 +1001,22 @@ export function drawScenery(ctx: CanvasRenderingContext2D, p: SceneryProp, time 
   if (landmark) {
     const [color, w, h] = landmark;
     ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.scale(p.scale,p.scale);
-    if (p.kind === 'pyramid_plush') {
+    if (p.kind === 'park_ghost_portal') {
+      for (const side of [-1, 1]) {
+        el(ctx,side*91,0,36,21,'#50305e');
+        el(ctx,side*65,-3,14,18,'#995482');
+        el(ctx,side*73,-12,13,7,'#ffba86');
+        el(ctx,side*70,-12,3,5,'#3a2848');
+      }
+      ln(ctx,[[-74,-5],[-45,-18],[-13,-23],[19,-19],[47,-15],[76,-4]],'#995482',9);
+      for(const dx of [-40,-17,10,34]) pg(ctx,[[dx-5,-15],[dx+6,-14],[dx+1,-5]],'#eadcb9');
+    } else if (p.kind === 'park_roller_coaster') {
+      const loop: [number, number][] = [[-225,-44],[225,-44],[248,-24],[248,24],[225,44],[-225,44],[-248,24],[-248,-24],[-225,-44]];
+      ln(ctx, loop, '#5c4966', 25);
+      ln(ctx, loop, color, 9);
+      for (let x=-214;x<=214;x+=26) for (const y of [-44,44]) ln(ctx,[[x,y-11],[x,y+11]],'#efba9a',3);
+      for (let i=0;i<3;i++) rr(ctx,130+i*19,34,16,20,5,['#e7a58b','#a4c4bc','#db9cbd'][i]);
+    } else if (p.kind === 'pyramid_plush') {
       pg(ctx,[[-w,-h],[w,-h],[w,h]],color);
       pg(ctx,[[-w,-h],[-w,h],[w,h]],'#a9784f');
       ln(ctx,[[-w,-h],[w,h]],'#f9dfb1',2);
@@ -1140,7 +1159,7 @@ export function drawScenery(ctx: CanvasRenderingContext2D, p: SceneryProp, time 
       for (const [dx, dy, r] of [[-14, -14, 5], [4, 6, 6], [18, -2, 6], [-18, 10, 5]]) {
         el(ctx, dx, dy, r, r * .8, '#c8995a');
       }
-      ln(ctx, [[6, -30], [12, -26], [8, -22], [14, -18]], '#7a5a3a', 2.5);
+      paintEggEye(ctx, time);
       el(ctx, -41, 20, 9, 8, '#fbf2d8', '#c9b98d', 1.5);
       el(ctx, 39, 22, 8, 7, '#fbf2d8', '#c9b98d', 1.5);
     } else if (p.kind === 'plush_mushroom_house') {

@@ -1,4 +1,9 @@
 const art = {
+  black_key: new URL('../assets/skerries/black_key.svg', import.meta.url).href,
+  gold_captain_hat: new URL('../assets/skerries/gold_captain_hat.svg', import.meta.url).href,
+  lost_airmail: new URL('../assets/skerries/lost_airmail.svg', import.meta.url).href,
+  pirate_chart: new URL('../assets/skerries/pirate_chart.svg', import.meta.url).href,
+  sunset_pearl: new URL('../assets/skerries/sunset_pearl.svg', import.meta.url).href,
   bandages: new URL('../assets/supply-bandage.webp', import.meta.url).href,
   medkits: new URL('../assets/supply-medkit.webp', import.meta.url).href,
   grenade: new URL('../assets/supply-grenade.webp', import.meta.url).href,

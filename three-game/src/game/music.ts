@@ -4,18 +4,19 @@
 import type { RaidMapId } from './map';
 import { MusicEngine, type MusicKey } from './music-engine';
 
+export { loopSeconds } from './music-engine';
 export type { MusicKey } from './music-engine';
 
 const CALM: Record<RaidMapId, MusicKey> = {
-  island: 'island', harbor: 'harbor', foundry: 'foundry',
+  skerries: 'skerries', spool: 'spool', island: 'island', harbor: 'harbor', foundry: 'foundry',
   hatchery: 'hatchery', outpost: 'outpost', mausoleum: 'mausoleum',
-  desert: 'mausoleum', playland: 'island', airbase: 'foundry', vehicleRange: 'outpost',
+  desert: 'desert', playland: 'playland', airbase: 'airbase', vehicleRange: 'outpost',
 };
 
 const FIGHT: Record<RaidMapId, MusicKey> = {
-  island: 'islandFight', harbor: 'harborFight', foundry: 'foundryFight',
+  skerries: 'skerriesFight', spool: 'spoolFight', island: 'islandFight', harbor: 'harborFight', foundry: 'foundryFight',
   hatchery: 'hatcheryFight', outpost: 'outpostFight', mausoleum: 'mausoleumFight',
-  desert: 'mausoleumFight', playland: 'islandFight', airbase: 'foundryFight', vehicleRange: 'outpostFight',
+  desert: 'desertFight', playland: 'playlandFight', airbase: 'airbaseFight', vehicleRange: 'outpostFight',
 };
 
 /** Small facade so callers don't need to know about the synth. */
@@ -43,12 +44,17 @@ export function trackFor(
   if (extracting) return 'extract';
   switch (bossType) {
     case 'goose': return 'bossGoose';
-    case 'harborBoss': return 'bossCaptain';
+    case 'harvest': return 'spoolFight';
+    case 'blackSail': case 'harborBoss': return 'bossCaptain';
     case 'foundryBoss': return 'bossFoundry';
     case 'broodQueen': return 'bossBrood';
     case 'frostMarshal': return 'bossFrost';
     case 'ironGuard':
     case 'ironWarden': return 'bossIron';
+    case 'teddyBear': return 'bossGoose';
+    case 'pharaohFalcon': return 'bossCaptain';
+    case 'radarWarden': return 'bossFrost';
+    case 'flameAce': return 'bossFoundry';
     case 'duckKing': return 'bossDuckKing';
   }
   if (mode === 'demo') return 'menu';

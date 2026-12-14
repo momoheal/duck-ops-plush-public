@@ -3,7 +3,8 @@
  * 小游戏环境没有 DOM，无法复用 React 版的大厅组件；
  * 这里用最简单的 2D 矩形 + 文字实现最小可玩闭环所需的屏幕流转。
  */
-import { LOADOUTS, fmtMoney, fmtTime, findLoadout } from '../game/data';
+import { characterProgress } from '../game/character-xp';
+import { LOADOUTS, fmtMoney, fmtTime, findLoadout, getCharacter } from '../game/data';
 import type { RaidResult } from '../game/game';
 import { RAID_MAPS, getRaidMap, type RaidMapId } from '../game/map';
 import type { SaveData } from '../game/storage';
@@ -195,6 +196,10 @@ export function drawUi(ctx: CanvasRenderingContext2D, W: number, H: number, s: U
     if (r.training) {
       text(ctx, r.outcome === 'extract' ? '训练完成' : '再试一次，熟悉操作', W / 2, py + 88, 15, DIM, 'center');
     } else {
+      if (r.mode === 'raid' && outcome === 'extract' && !s.save.debugMode && r.score > 0 && s.save.lastXpRaid === s.save.raids) {
+        const progress = characterProgress(s.save, r.characterId);
+        text(ctx, `${getCharacter(r.characterId).name} · Lv.${progress.level} · +${fmtMoney(r.score)} XP`, W / 2, py + 85, 15, ACCENT, 'center');
+      }
       const rows: [string, string][] = [
         ['存活时间', fmtTime(r.time)],
         ['击杀', `${r.kills}`],

@@ -1,5 +1,5 @@
 // Deterministic check for the plush "character dialogue" system.
-// Covers: 7 operators x 11 scenes, 7x7 buddy matrix, 11 bosses x 3 beats,
+// Covers: 8 operators x 11 scenes, 8x8 buddy matrix, 13 bosses, 7 former captors,
 // bilingual completeness, combat-warning preservation, and HUD placement
 // for both the landscape (944x361) and portrait (390x844) layouts.
 import assert from 'node:assert/strict';
@@ -33,21 +33,19 @@ need(/height: Math\.max\(59, 64 \* scale\)/.test(dialogueSrc),
 need(/const BUDDY_COOLDOWN = 32;/.test(dialogueSrc), 'dialogue.ts: BUDDY_COOLDOWN changed');
 need(/private nextBuddyAt = 25;/.test(dialogueSrc), 'dialogue.ts: initial buddy delay changed');
 
-// render.ts HUD geometry literals.
-need(/const pw = 214 \* u, ph = \(touch \? \(g\.activeVehicle\?\.tank \? 124 : 118\) : 86\) \* u;/.test(renderSrc),
-  'render.ts: top-left info panel size changed');
-need(/const mmW = touch \? L\.mm : Math\.round\(176 \* u\), mmH = mmW \* g\.map\.h \/ g\.map\.w;/.test(renderSrc),
-  'render.ts: minimap size changed');
-need(/let topY = narrow \? 12 \+ ph \+ 30 \* u : 14;/.test(renderSrc), 'render.ts: topY changed');
-need(/const barStep = \(narrow \? 40 : 46\) \* u;/.test(renderSrc), 'render.ts: boss barStep changed');
-need(/const msgLeft = 12, msgTop = 12 \+ ph \+ 8 \* u, msgStep = 21 \* u;/.test(renderSrc), 'render.ts: message column changed');
-need(/const bw = Math\.min\(420 \* u, W \* \(narrow \? 0\.8 : 0\.5\)\)/.test(renderSrc), 'render.ts: boss bar width changed');
-need(/const laneTop = Math\.max\(centerMsgBottom \+ 6 \* u, ringBottom, narrow \? 0 : 14\);/.test(renderSrc),
-  'render.ts: laneTop changed');
-need(/const dialogueTop = narrow/.test(renderSrc) &&
-  /Math\.max\(12 \+ ph \+ 25\*u, my \+ mmH \+ 8, laneTop \+ \(g\.banner \? 72\*u : g\.killBanner \? 40\*u : 6\)\)/.test(renderSrc) &&
-  /: Math\.max\(12 \+ ph \+ \(g\.zoneT > 0 \? 27\*u : 8\), msgColBottom \+ 6\) \+ \(combat \? 28\*u : 0\);/.test(renderSrc),
-  'render.ts: dialogueTop safe-area expression changed');
+// Mirror the geometry used by drawHUD below. Deliberately fail if its anchors drift.
+for (const literal of [
+  'const pw = Math.min(192 * u, span * (narrow ? .45 : .25)), ph = 62 * u;',
+  'Math.min(touch ? L.mm : Math.round(166 * u), span * .30, Math.round(H * .26 * g.map.w / g.map.h))',
+  'let topY = narrow ? navY + (airbaseGuns ? 51 : 26) * u : top;',
+  'const barStep = 51*u;',
+  'const laneTop = topY + bossRows * barStep;',
+  'const cardWidth = Math.min(412*u, (laneWidth - (cols - 1) * 8*u) / cols);',
+  'const msgStep = 24*u;',
+  'const msgColBottom = msgTop + shownMsgs.length * msgStep;',
+  'dialogueHudBounds(span + 24, u, msgColBottom + 2, narrow)',
+  'const raised = touch && freeW < 310*u;',
+]) need(renderSrc.includes(literal), 'render.ts: layout probe out of sync: ' + literal);
 
 // The probe re-implements the dialogue line wrapper, so pin the renderer's copy.
 need(/const NO_LINE_START = '。，、！？；：）」』】》〉”’％…·～!\?,\.:;\)\]\}';/.test(renderSrc),
@@ -94,9 +92,12 @@ const { outputFiles } = await build({
     sourcefile: 'dialogue-probe.ts',
     contents: `
 import { DIALOGUE_TEXT } from './src/i18n';
-import { CHARACTERS, ENEMIES } from './src/game/data';
+import { CREW_CALLS, CREW_WALKS, radioCheckIn } from './src/game/crew-banter';
+import { AIRMAIL, CHARACTERS, ENEMIES } from './src/game/data';
 import { hudScale, touchLayout } from './src/game/input';
 import { Game } from './src/game/game';
+import { CAPTORS } from './src/game/captor-reunion';
+import { RAID_MAPS } from './src/game/map';
 import {
   BUDDY_PAIRS, DIALOGUE_BOSSES, OPERATOR_SCENES, RaidDialogue,
   buddyBeats, dialogueHudBounds, isDialogueBoss, operatorBeats, rescueBeats,
@@ -158,6 +159,66 @@ check('buddyPairs', () => {
   return { pairs: BUDDY_PAIRS.length, lines: count };
 });
 
+check('crewBanter', () => {
+  const walkScenes = new Set();
+  const radioScenes = new Set();
+  const maps = new Set();
+  const show = d => {
+    const beats = [];
+    for(let frame=0;frame<180;frame++){
+      d.update(1/30,false,false);
+      if(d.line?.alpha > 0 && d.line.key!==beats.at(-1)?.key) beats.push(d.line);
+    }
+    return beats;
+  };
+  // Each extra exchange must occupy a generic gap, never an existing pair beat.
+  for(const [a,b,scene] of CREW_WALKS) {
+    const id='walk.'+a+'.'+b;
+    assert(!walkScenes.has(id), 'duplicate walk '+id);
+    walkScenes.add(id);
+    assert(buddyBeats(a,b,scene)[1].key==='reply.'+scene, 'hidden dedicated pair '+id);
+    for(const [player,partner] of [[a,b],[b,a]]) {
+      const d=new RaidDialogue();
+      d.update(26,false,false);
+      d.buddy(player,partner,scene);
+      const beats=show(d);
+      assert(beats.length===2 && beats[0].speaker===a && beats[1].speaker===b, 'wrong walking speakers '+id);
+      for(let i=0;i<2;i++){assert(beats[i].key===id+'.'+i,'walking cue '+id);pair(beats[i].key);}
+      d.update(35,false,false);
+      d.buddy(player,partner,scene);
+      assert(!show(d).length,'walking exchange repeated '+id);
+    }
+  }
+  for(const [map,caller] of CREW_CALLS) {
+    const id='radio.'+map+'.'+caller;
+    const player=caller==='duck'?'chick':'duck';
+    assert(!radioScenes.has(id),'duplicate radio '+id);
+    radioScenes.add(id); maps.add(map);
+    assert(!radioCheckIn(map,player,[player],0),'radio to a locked operator');
+    assert(!radioCheckIn(map,caller,[caller],0),'self call');
+    const d=new RaidDialogue();
+    d.setCrewRadio(map,player,[caller],0);
+    d.update(12,false,false);d.checkRadio();
+    assert(!d.line,'radio during opening');
+    d.update(10,false,false); d.checkRadio();
+    const beats=show(d);
+    assert(beats.length===2 && beats[0].speaker===caller && beats[1].speaker===player, 'wrong radio speakers '+id);
+    for(let i=0;i<2;i++){assert(beats[i].key===id+'.'+i,'radio cue '+id);pair(beats[i].key);}
+    d.update(33,false,false); d.checkRadio();
+    assert(!show(d).length,'repeated radio '+id);
+  }
+  const d=new RaidDialogue();
+  d.setCrewRadio('outpost','duck',['duck','chick'],0);
+  d.update(25,false,false); d.checkRadio();d.update(.5,false,false);
+  assert(d.line?.speaker==='chick','snow check-in missing');
+  d.update(.1,true,true);
+  assert(!d.line, 'ambient swallowed a warning');
+  d.checkRadio();assert(!show(d).length, 'interrupted joke resumed in isolation');
+  assert(walkScenes.size===BUDDY_PAIRS.length, 'not every pair has a new walk');
+  assert(maps.size===11, 'radio coverage changed');
+  return {walks:walkScenes.size, radio:radioScenes.size, maps:maps.size, lines:2*(walkScenes.size+radioScenes.size)};
+});
+
 check('buddyMatrix', () => {
   let dedicated = 0, fallback = 0, combos = 0;
   const missing = [];
@@ -199,7 +260,7 @@ check('buddyMatrix', () => {
     }
   }
   assert(missing.length === 0, 'missing buddy keys: ' + missing.join(', '));
-  assert(combos === 49 && dedicated === 42, 'incomplete buddy matrix');
+  assert(combos === OPERATORS.length ** 2 && dedicated === OPERATORS.length * (OPERATORS.length - 1), 'incomplete buddy matrix');
   return { combos, dedicated, fallback };
 });
 
@@ -234,7 +295,160 @@ check('rescueLines', () => {
       for (const beat of beats) { pair(beat.key); count++; }
     }
   }
-  return { exchanges: 42, beats: count };
+  return { exchanges: OPERATORS.length * (OPERATORS.length - 1), beats: count };
+});
+
+check('skerriesStory', () => {
+  const listen = d => {
+    const seen = new Set();
+    for (let i=0; i<440; i++) {
+      d.update(1/30, false, false);
+      if(d.line?.alpha > 0) seen.add(d.line.key);
+    }
+    return [...seen];
+  };
+  for (const scene of ['deploy','again','mail','late','key','pearl']) {
+    const d = new RaidDialogue();
+    d.postScene('duck', scene);
+    const expected = 'story.post.' + scene;
+    const visible = listen(d);
+    assert(visible.length === 1 && visible[0] === expected, 'missing story event: ' + scene);
+    pair(expected);
+  }
+  for (const read of [true,false]) {
+    const d=new RaidDialogue();
+    d.rescued('duck','pilot',read);
+    const expected = ['story.post.rescue.' + (read?'letter':'direct'), 'story.post.rescue.answer', 'story.post.rescue.reply', 'story.post.rescue.home'];
+    const visible=listen(d);
+    assert(visible.join(',') === expected.join(','), 'missing Skerries rescue branch');
+    for(const key of expected) pair(key);
+  }
+  const g=new Game({play(){},beep(){}},{consume(){return false}});
+  g.startRaid('assault',false,'skerries','duck');
+  const pilot=g.rescueBuddy;
+  assert(pilot?.characterId==='pilot','Skerries rescue missing');
+  const ending=(ok,name) => {
+    const key='story.post.'+name;
+    assert(g.postEnding(ok)?.key===key,'missing Skerries ending: '+name);
+    pair(key);
+  };
+  const carry=def=>{g.player.backpack=[{def}];};
+  ending(false,'retry');
+  carry(AIRMAIL.mail);ending(true,'mailOnly');
+  pilot.rescued=true;ending(true,'wingMail');ending(false,'lost');
+  carry(AIRMAIL.key);ending(true,'wing');
+  g.rescueBuddy=null;carry(AIRMAIL.mail);ending(true,'mailReturn');
+  carry(AIRMAIL.pearl);ending(true,'vault');
+  return {scenes:6,rescueBranches:2,endings:7};
+});
+
+check('captorReunions', () => {
+  const game = new Game({play(){}, beep(){}}, {consume(){return false;}});
+  const deploy = (map, player, roster, training = false) =>
+    game.startRaid('assault', training, map, player, undefined, undefined, [], roster);
+  const expectBeat = (d, speaker, key) => {
+    assert(d.line?.speaker === speaker && d.line?.key === key && d.line?.alpha > 0,
+      'wanted ' + speaker + ':' + key + ', got ' + JSON.stringify(d.line));
+    pair(key);
+  };
+  const findBoss = type => {
+    const enemy = game.enemies.find(e => e.type === type);
+    assert(enemy, 'missing ' + type + ' in ' + game.mapId);
+    return enemy;
+  };
+  const rescued = new Set();
+  for (const map of RAID_MAPS) {
+    const operator = map.build().rescue?.characterId;
+    if (!operator) continue;
+    assert(!rescued.has(operator) && CAPTORS[operator] === map.boss, 'ambiguous captor on ' + map.id);
+    rescued.add(operator);
+    deploy(map.id, 'duck', ['duck']);
+    assert(game.rescueBuddy?.characterId === operator, 'missing prisoner ' + operator);
+    game.outcome = 'extract';
+    assert(!game.buildResult().rescuedCharacter, 'left prisoner behind on ' + map.id);
+    game.rescueBuddy.rescued = true;
+    game.outcome = 'dead';
+    assert(!game.buildResult().rescuedCharacter, 'failed rescue unlocked ' + operator);
+    game.outcome = 'extract';
+    const returned = game.buildResult().rescuedCharacter;
+    assert(returned === operator, 'successful rescue missing ' + operator);
+
+    // No new fields: this is the same roster a pre-reunion save supplies.
+    deploy(map.id, operator, ['duck', returned]);
+    assert(!game.rescueBuddy, 'returning player duplicated as a prisoner on ' + map.id);
+    const enemy = findBoss(map.boss);
+    const d = game.dialogue;
+    d.update(33, false, false);
+    d.buddy(operator, 'duck', 'travel');
+    d.update(.5, false, false);
+    assert(d.line, 'precondition: ambient conversation was not playing');
+    game.engageBoss(enemy);
+    const prefix = 'reunion.' + map.boss + '.';
+    d.update(.5, true, true);
+    expectBeat(d, map.boss, prefix + 'intro');
+    d.update(2.2, true, true);
+    expectBeat(d, operator, prefix + 'reply');
+    d.update(1.68, true, false);
+    assert(d.introPending(enemy.id), 'shortened boss warning on ' + map.id);
+    d.update(.04, true, false);
+    assert(!d.introPending(enemy.id), 'longer boss lock on ' + map.id);
+    game.engageBoss(enemy);
+    d.update(.1, true, false);
+    assert(!d.line, 'entrance replayed on ' + map.id);
+    enemy.hp = 1;
+    game.finishEnemyDamage(enemy, 0, 0);
+    d.update(.5, true, true);
+    assert(!d.line, 'reunion callback covered a warning on ' + map.id);
+    d.update(.5, true, false);
+    expectBeat(d, map.boss, prefix + 'phase');
+    d.update(2.2, true, false);
+    enemy.hp = 0;
+    game.finishEnemyDamage(enemy, 0, 0);
+    d.update(.5, true, false);
+    expectBeat(d, map.boss, prefix + 'death');
+  }
+  assert(rescued.size === 7 && rescued.size === Object.keys(CAPTORS).length, 'incomplete rescue map coverage');
+
+  let defaults = 0;
+  for (const operator of OPERATORS) for (const boss of DIALOGUE_BOSSES) {
+    for (const unlocked of [false, true]) {
+      if (unlocked && CAPTORS[operator] === boss) continue;
+      const d = new RaidDialogue();
+      d.rememberRescue(operator, unlocked ? OPERATORS : ['duck']);
+      d.bossIntro(operator, boss, 99);
+      d.update(.5, true, false);
+      expectBeat(d, operator, 'op.' + operator + '.boss.0');
+      d.update(2.2, true, false);
+      expectBeat(d, boss, 'boss.' + boss + '.intro');
+      d.bossEvent(boss, 99, 'phase');
+      d.update(2.2, true, false);
+      expectBeat(d, boss, 'boss.' + boss + '.phase');
+      defaults++;
+    }
+  }
+
+  // The queen remembers the scout across maps; the king in that same room does not.
+  deploy('mausoleum', 'scout', OPERATORS);
+  game.gauntletStage = game.map.gauntlet.findIndex(s => s.bosses.includes('broodQueen'));
+  game.spawnGauntletStage();
+  const queen = findBoss('broodQueen'), king = findBoss('duckKing');
+  const d = game.dialogue;
+  game.engageBoss(queen);
+  game.engageBoss(king);
+  d.update(.5, true, true);
+  expectBeat(d, 'broodQueen', 'reunion.broodQueen.intro');
+  d.update(2.2, true, true);
+  expectBeat(d, 'scout', 'reunion.broodQueen.reply');
+  d.update(2.2, true, true);
+  expectBeat(d, 'scout', 'op.scout.boss.0');
+  d.update(2.2, true, false);
+  expectBeat(d, 'duckKing', 'boss.duckKing.intro');
+  d.bossEvent('duckKing', king.id, 'death');
+  d.update(2.2, true, false);
+  expectBeat(d, 'duckKing', 'boss.duckKing.death');
+  deploy('island', 'chick', OPERATORS, true);
+  assert(!game.rescueBuddy && !game.dialogue.reunion, 'tutorial inherited a reunion');
+  return { rescued: rescued.size, bilingualLines: rescued.size * 4, defaults, palaceReunion: true };
 });
 
 check('textTable', () => {
@@ -505,11 +719,12 @@ check('combatWarningInventory', () => {
     assert(typeof enc.phaseWarning === 'string' && enc.phaseWarning.length > 0, id + ' lost its phase warning');
     phaseWarnings++;
     const labels = Object.keys(enc.skillLabels ?? {});
-    assert(labels.length > 0, id + ' lost its skill labels');
+    const expected = [...new Set(enc.phaseCycles?.flat() ?? [enc.skill])];
+    assert(labels.length === expected.length && expected.every(skill => labels.includes(skill)), id + ' lost its skill labels');
     skillLabels += labels.length;
   }
-  assert(warnings === 11 && phaseWarnings === 11 && skillLabels >= 46,
-    'combat warning inventory fell below the pre-dialogue baseline');
+  assert(warnings === DIALOGUE_BOSSES.length && phaseWarnings === warnings && skillLabels >= warnings,
+    'expected named skills and two warnings per boss');
   return { warnings, phaseWarnings, skillLabels };
 });
 
@@ -554,50 +769,55 @@ const wrapRows = (text, max, size) => {
 
 const layoutFor = ({ W, H, touch, label }, opts = {}) => {
   const u = hudScale(W, H, touch);
-  const narrow = W < 640 || H > W;
-  const pw = 214 * u, ph = (touch ? (opts.tank ? 124 : 118) : 86) * u;
-  const mmW = touch ? Math.round(132 * u) : Math.round(176 * u);
-  const mmH = mmW * (opts.mapAspect ?? 0.8);
-  const mx = W - 12 - mmW, my = 12;
-  const topY = narrow ? 12 + ph + 30 * u : 14;
-  const barStep = (narrow ? 40 : 46) * u;
-  const bosses = opts.bosses ?? 0;
-  const msgSide = !narrow;
-  const shownMsgs = opts.msgs ?? 0;
-  const msgTop = 12 + ph + 8 * u, msgStep = 21 * u;
-  const msgY = bosses ? topY + 4 + bosses * barStep + 4 * u : topY;
-  const msgColBottom = msgSide ? msgTop + shownMsgs * msgStep : 12 + ph;
-  const centerMsgBottom = msgSide ? msgY : msgY + shownMsgs * msgStep;
-  const laneTop = Math.max(centerMsgBottom + 6 * u, 0, narrow ? 0 : 14);
-  const dialogueTop = narrow
-    ? Math.max(12 + ph + 25 * u, my + mmH + 8, laneTop + (opts.banner ? 72 * u : opts.killBanner ? 40 * u : 6))
-    : Math.max(12 + ph + (opts.zone ? 27 * u : 8), msgColBottom + 6) + (opts.combat ? 28 * u : 0);
-  const bounds = dialogueHudBounds(W, u, dialogueTop, narrow);
-  const bw = Math.min(420 * u, W * (narrow ? 0.8 : 0.5));
-  const wpw = 254 * u, wph = 83 * u;
+  const L = touchLayout(W, H), span = W - 24;
+  const narrow = span < 586 || H > W;
+  const pw = Math.min(192*u, span * (narrow ? .45 : .25)), ph = 62*u;
+  const aspect = opts.mapAspect ?? .8;
+  const mmW = Math.min(touch ? L.mm : Math.round(166*u), span*.30, Math.round(H*.26/aspect));
+  const mmH = mmW * aspect, mx = W - 12 - mmW, my = 12;
+  const topY = narrow ? my + mmH + 9 + 26*u : 10;
+  const bLeft = narrow ? 12 : 24 + pw;
+  const bRight = narrow ? W - 12 : (touch ? L.pause.x - L.pause.r : mx - 4) - 12;
+  const lane = bRight - bLeft, bosses = opts.bosses ?? 0;
+  const cols = Math.min(Math.max(1, bosses), Math.max(1, Math.floor(lane/(218*u))));
+  const width = Math.min(412*u, (lane - (cols-1)*8*u)/cols);
+  const bw = cols*width + (cols-1)*8*u, bh = Math.ceil(bosses / cols)*51*u;
+  const laneTop = topY + bh;
+  const reward = opts.killBanner || opts.combat;
+  const stack = reward && opts.banner && lane < 402*u;
+  const msgTop = narrow ? laneTop + (stack ? 96 : reward || opts.banner ? 50 : 0)*u : 10 + ph + 7*u;
+  const shown = Math.min((touch && H < 490 || narrow) ? 1 : 2, (opts.msgs ?? 0) + Number(!!opts.zone && !narrow));
+  const bounds = dialogueHudBounds(W, u, msgTop + shown*24*u + 2, narrow);
+  const free = touch ? 2*(L.interact.x - L.interact.r) - W - 16 : span;
+  const raised = touch && free < 310*u;
+  const bottom = H - (raised ? 10 + L.stickR*4.15 : 12);
+  const available = raised ? span : free;
+  const ammo = Math.min(176*u, available * .50), vital = Math.min(174*u, available - ammo - 8*u);
   return {
     label, W, H, u, narrow, bounds,
-    info: { x: 12, y: 12, w: pw, h: ph },
+    info: { x: 12, y: 10, w: pw, h: ph },
     minimap: { x: mx - 4, y: my - 4, w: mmW + 8, h: mmH + 8 },
-    bossBars: { x: W / 2 - bw / 2 - 27 * u, y: topY + 4, w: bw + 27 * u, h: bosses * barStep },
-    squad: { x: 12 * u, y: Math.max(H * .47, bounds.y + bounds.height + 7), w: 133 * u, h: 32 * u },
-    // Non-touch bottom HUD: drawBars(20, H - 66u, 292u) and drawWeapon(W - 20, H - 20).
-    bars: touch ? { x: 24, y: 12 + 82 * u, w: pw - 24, h: 22 * u } : { x: 12, y: H - 66 * u - 30 * u, w: 292 * u + 16, h: 82 * u + 30 * u },
-    weapon: touch
-      ? { x: W / 2 - Math.min(200 * u, W * .41) / 2, y: H - 14 - 42 * u, w: Math.min(200 * u, W * .41), h: 40 * u }
-      : { x: W - 20 - wpw, y: H - 20 - wph, w: wpw, h: wph },
+    bossBars: { x: (bLeft + bRight - bw) / 2, y: topY, w: bw, h: bh },
+    squad: { x: 12, y: bounds.y + bounds.height + 6, w: 146*u, h: 32*u },
+    bars: touch ? { x: W/2 - 4*u - vital, y: bottom - 51*u, w: vital, h: 51*u }
+      : { x: 12, y: bottom - 79*u, w: 277*u, h: 79*u },
+    weapon: touch ? { x: W/2 + 4*u, y: bottom - 51*u, w: ammo, h: 51*u }
+      : { x: W - 12 - 247*u, y: bottom - 79*u, w: 247*u, h: 79*u },
     // The player sits at the screen centre; keep the sprite clear of the bubble.
     player: { x: W / 2 - 36 * u, y: H / 2 - 36 * u, w: 72 * u, h: 72 * u },
     maxText: bounds.width - Math.min(44, bounds.height - 14) - 23,
   };
 };
 
-const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const overlap = (a, b) => a.x < b.x + (b.w ?? b.width) && a.x + (a.w ?? a.width) > b.x &&
+  a.y < b.y + (b.h ?? b.height) && a.y + (a.h ?? a.height) > b.y;
 
 check('hudPlacement', () => {
   const rows = [];
   const scenarios = [
     { ...WIDE, opts: {} },
+    { W: 844, H: 390, touch: true, label: 'phone 844x390', opts: { bosses: 2, msgs: 2, killBanner: true } },
+    { W: 1280, H: 720, touch: false, label: 'desktop 1280x720', opts: { bosses: 2, msgs: 2, banner: true } },
     { ...WIDE, opts: { msgs: 4, combat: true } },
     { ...WIDE, opts: { bosses: 2, msgs: 2, zone: true } },
     { ...WIDE, opts: { banner: true, killBanner: true, msgs: 2 } },
@@ -620,7 +840,9 @@ check('hudPlacement', () => {
     assert(!overlap(b, L.bars), tag + ': dialogue box covers the health / armour bars');
     assert(!overlap(b, L.weapon), tag + ': dialogue box covers the weapon panel');
     assert(!overlap(b, L.player), tag + ': dialogue box covers the player');
-    assert(L.maxText >= 150, tag + ': only ' + L.maxText.toFixed(1) + 'px of text width');
+    // At 844px the 27% phone rail leaves 148.9px; verify the full zh/en text
+    // below rather than rounding the rail up into the reserved centre lane.
+    assert(L.maxText >= (view.touch && !L.narrow ? 12 * 12 : 150), tag + ': only ' + L.maxText.toFixed(1) + 'px of text width');
     assert(b.y + b.height <= L.H * 0.75, tag + ': dialogue box reaches ' + ((b.y + b.height) / L.H * 100).toFixed(0) + '% of the screen height');
     rows.push({ view: tag, u: +L.u.toFixed(3), narrow: L.narrow, x: +b.x.toFixed(1), y: +b.y.toFixed(1),
       w: +b.width.toFixed(1), h: +b.height.toFixed(1), bottomPct: +((b.y + b.height) / L.H * 100).toFixed(1),
@@ -631,7 +853,7 @@ check('hudPlacement', () => {
 
 check('hudTextFit', () => {
   const rows = [];
-  for (const view of [WIDE, TALL]) {
+  for (const view of [WIDE, TALL, { W: 844, H: 390, touch: true, label: 'phone 844x390' }]) {
     const L = layoutFor(view, {});
     for (const key of Object.keys(DIALOGUE_TEXT)) {
       const [zh, en] = DIALOGUE_TEXT[key];

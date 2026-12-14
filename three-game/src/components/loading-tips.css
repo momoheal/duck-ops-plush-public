@@ -1,0 +1,16 @@
+.plush-ui .boot-status {
+  display:grid;justify-items:center;gap:6px;position:absolute;
+  inset:auto 0 max(3dvh, 12px, env(safe-area-inset-bottom));z-index:1;
+}
+.plush-ui .boot-status .game-loading-label {position:static;}
+.plush-ui .loading-tip {
+  color:#fff8e8;font-weight:700;font-size:clamp(13px,2.2dvh,18px);line-height:1.4;
+  margin:0;max-width:min(88vw,44rem);text-wrap:balance;text-align:center;text-shadow:0 1px 2px #26130c;
+}
+.plush-ui .loading-tip b{color:#ffe288;font-weight:800;margin-inline-end:.4em;}
+.plush-ui .boot-status .loading-tip{background:#1e3530d9;padding:5px 16px;border-radius:16px;}
+.plush-ui .deploy-loading-status:has(.loading-tip){background:#23362fdb;gap:7px;}
+@media (max-height:480px) and (orientation:landscape) {
+  .plush-ui .deploy-loading-status:has(.loading-tip) {padding:6px 15px;gap:5px;}
+  .plush-ui .boot-status .game-loading-label,.plush-ui .deploy-loading-status:has(.loading-tip)>span {font-size:14px;padding-block:3px;}
+}

@@ -5,9 +5,9 @@ import ThermalKnob from './ThermalKnob';
 import FlipCard from './FlipCard';
 
 import { operatorArt } from './operator-art';
-import TalentIcon from './TalentIcon';
 
 const operatorBackground: Record<CharacterId, string> = {
+  pilot:'空邮队最年轻的飞行员。运输机迫降后，小翼抱着最后一袋信跑到东灯塔，被黑帆船长抓住了。',
   duck: '小黄在撤离小队负责前线支援，习惯边移动边找下一处掩体。',
   tank: '铁头常走在队伍最前面，用重甲撑住交火，让队友转移。',
   scout: '快羽先一步探路，标记远处威胁，再从侧翼支援。',
@@ -148,7 +148,7 @@ export function OperatorCarousel({ character, unlocked, onSelect }: {
             <div><dt>武器专精</dt><dd>{viewed.specialty.description}</dd></div>
             <div><dt>人物特性</dt><dd>{viewed.trait.description}</dd></div>
           </dl>
-          <small>{locked ? '营救并成功撤离后可选' : '护甲按二级甲计算'}</small>
+          <small>{locked ? viewed.id==='pilot'?'晚霞群岛 · 东灯塔营救后撤离':'营救并成功撤离后可选' : '护甲按二级甲计算'}</small>
         </>}
         back={<>
           <header className="operator-dossier-heading"><h3>{viewed.name}</h3></header>
@@ -156,7 +156,7 @@ export function OperatorCarousel({ character, unlocked, onSelect }: {
           <h4 className="operator-talent-title">天赋路线</h4>
           <dl className="operator-talent-preview">
             {TALENTS[viewed.id].filter((node) => node.tier === 0).map((node) => (
-              <div key={node.id}><dt><TalentIcon glyph={node.icon} />{node.name}</dt><dd>{node.desc}</dd></div>
+              <div key={node.id}><dt>{node.name}</dt><dd>{node.desc}</dd></div>
             ))}
           </dl>
         </>} />

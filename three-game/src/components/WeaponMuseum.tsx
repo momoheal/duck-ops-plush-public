@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Sfx } from '../game/audio';
 import { fmtMoney, RARITY_COLORS, RARITY_NAMES, WEAPONS, weaponCategory } from '../game/data';
 import { gearDef, gearLabel, gearMods, modSlots, modWeapon, modsKey, sameGear, TUNE_DESCS, TUNE_LABELS, tuningPrice, tunesForWeapon, type GearItem, type WeaponTuneAction } from '../game/warehouse';
-import { weaponIconUrl } from '../game/gear-icons';
+import { weaponIconDataUrl } from '../game/gear-icons';
 import { GUN_MOD_PARTS } from '../game/gun-models';
 import type { SaveData } from '../game/storage';
 import WeaponStats from './WeaponStats';
@@ -63,7 +63,7 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
             items={guns.map((gear) => {
               const def = gearDef(gear.id)!;
               return { id: `${gear.id}|${modsKey(gearMods(gear))}`, content: <>
-                <img src={weaponIconUrl(def.weapon!)} alt="" />
+                <img src={weaponIconDataUrl(def.weapon!)} alt="" />
                 <span><strong>{def.name}</strong><small>{RARITY_NAMES[def.rarity]} · ×{gear.count}{sameGear(selected.weapon, gear) && ' · 已配装'}</small>
                 {gearLabel(gear) && <small>{gearLabel(gear)}</small>}</span>
               </> };

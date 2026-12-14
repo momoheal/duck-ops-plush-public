@@ -110,8 +110,11 @@ export default function ArmorPreview3D({ armorId, className }: { armorId: string
       state.armor.rotation.y = yaw;
       renderer.render(scene, camera);
     };
+    let until=0,inView=true;
     const tick = (now: number) => {
       frame = 0;
+      if(!inView||document.hidden||now>until)return;
+      if(last!==null && now-last<48){frame=requestAnimationFrame(tick);return;}
       if (last !== null && !pointer) yaw += Math.min(.05, (now - last) / 1000) * .4;
       last = now;
       draw();
@@ -119,6 +122,8 @@ export default function ArmorPreview3D({ armorId, className }: { armorId: string
     };
     const redraw = () => {
       stop();
+      until=performance.now()+5500;
+      if(!inView||document.hidden)return;
       draw();
       if (!lost && !document.hidden && !media.matches) frame = requestAnimationFrame(tick);
     };
@@ -171,11 +176,14 @@ export default function ArmorPreview3D({ armorId, className }: { armorId: string
     canvas.addEventListener('webglcontextlost', contextLost);
     canvas.addEventListener('webglcontextrestored', contextRestored);
     media.addEventListener('change', redraw);
+    const view=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;redraw();});
+    view.observe(element);
     document.addEventListener('visibilitychange', redraw);
     return () => {
       stop();
       resize.disconnect();
       media.removeEventListener('change', redraw);
+      view.disconnect();
       document.removeEventListener('visibilitychange', redraw);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);

@@ -2,6 +2,8 @@ import { LOOT_BY_RARITY, WEAPONS, weaponItem, type EnemyDef } from './data';
 import { RAID_MAPS, type RaidMapId } from './map';
 
 export function raidStage(id: RaidMapId) {
+  if(id==='skerries')return 2;
+  if(id==='spool')return 1;
   return Math.max(1, RAID_MAPS.findIndex(map => map.id === id) + 1);
 }
 

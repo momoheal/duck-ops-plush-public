@@ -1,7 +1,9 @@
-import { STARTING_STASH, UPGRADE_MAX, UPGRADE_KEYS, NO_UPGRADES, CHARACTERS, getCharacter, type CharacterId, type CharacterUpgrades, TALENTS, talentUnlocked, type TalentMap, WEAPONS, WEAPON_MASTERY_RANKS, type WeaponMasteries } from './data';
+import { WEAPONS, WEAPON_MASTERY_RANKS, type WeaponMasteries, STARTING_STASH, UPGRADE_MAX, UPGRADE_KEYS, NO_UPGRADES, CHARACTERS, getCharacter, type CharacterId, type CharacterUpgrades, TALENTS, talentUnlocked, type TalentMap } from './data';
 import type { RaidMapId } from './map';
 import { normalizeAchievements, type AchievementUnlocks } from './achievements';
 import { readWarehouse, starterSupplies, type Warehouse } from './warehouse';
+import { squadRoster } from './squad';
+import { readCharacterXp, type CharacterXp } from './character-xp';
 
 export interface ScoreEntry {
   score: number;
@@ -24,6 +26,7 @@ export interface SaveData {
   kit: string;
   characterId: CharacterId;
   unlockedCharacters: CharacterId[];
+  squadIds?: CharacterId[];
   muted: boolean;
   volume: number;
   showFps: boolean;
@@ -38,6 +41,8 @@ export interface SaveData {
   upgrades: CharacterUpgrades;
   talents: TalentMap;
   weaponMasteries: WeaponMasteries;
+  characterXp: CharacterXp;
+  lastXpRaid: number;
   achievements: AchievementUnlocks;
 }
 
@@ -80,7 +85,7 @@ function readWeaponMasteries(value: unknown): WeaponMasteries {
 }
 
 export function defaultSave(): SaveData {
-  return { stash: STARTING_STASH, scores: [], kit: 'assault', characterId: 'duck', unlockedCharacters: ['duck'], muted: false, volume: 100, showFps: false, raids: 0, extracts: 0, bestValue: 0, firstRun: true, trainingCompleted: false, defeatedBosses: [], debugMode: false, talents: {}, weaponMasteries: {}, warehouse: { items: [], supplies: starterSupplies(), selected: {} }, upgrades: { ...NO_UPGRADES }, achievements: {} };
+  return { stash: STARTING_STASH, scores: [], kit: 'assault', characterId: 'duck', unlockedCharacters: ['duck'], squadIds: [], muted: false, volume: 100, showFps: false, raids: 0, extracts: 0, bestValue: 0, firstRun: true, trainingCompleted: false, defeatedBosses: [], debugMode: false, talents: {}, weaponMasteries: {}, characterXp: {}, lastXpRaid: 0, warehouse: { items: [], supplies: starterSupplies(), selected: {} }, upgrades: { ...NO_UPGRADES }, achievements: {} };
 }
 
 export function loadSave(): SaveData {
@@ -93,11 +98,13 @@ export function loadSave(): SaveData {
         .filter(({id}) => id === 'duck' || (Array.isArray(d.unlockedCharacters) && d.unlockedCharacters.includes(id)))
         .map(({id}) => id);
       const selected = getCharacter(d.characterId).id;
+      const raids = typeof d.raids === 'number' && Number.isSafeInteger(d.raids) && d.raids >= 0 ? d.raids : 0;
       const save: SaveData = {
         ...base,
         ...d,
         characterId: unlockedCharacters.includes(selected) ? selected : 'duck',
         unlockedCharacters,
+        squadIds: squadRoster(d.squadIds, unlockedCharacters.includes(selected) ? selected : 'duck', unlockedCharacters),
         debugMode: d.debugMode === true,
         muted: d.muted === true,
         volume: typeof d.volume === 'number' && Number.isFinite(d.volume)
@@ -107,6 +114,10 @@ export function loadSave(): SaveData {
         warehouse: readWarehouse(d.warehouse),
         talents: readTalents(d.talents),
         weaponMasteries: readWeaponMasteries(d.weaponMasteries),
+        raids,
+        characterXp: readCharacterXp(d.characterXp),
+        lastXpRaid: typeof d.lastXpRaid === 'number' && Number.isSafeInteger(d.lastXpRaid)
+          ? Math.max(0, Math.min(raids, d.lastXpRaid)) : 0,
         upgrades: readUpgrades(d.upgrades),
         achievements: normalizeAchievements(d.achievements),
         scores: Array.isArray(d.scores) ? d.scores.filter((s) => s && typeof s.score === 'number').slice(0, 10) : [],

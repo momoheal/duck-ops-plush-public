@@ -29,6 +29,8 @@ function mapMarkers(map: GameMap, level: RaidMapDef, revealedBosses?: readonly s
 
 const PALETTES: Record<RaidMapId, [string, string, string]> = {
   desert: ['#be9459','#f5d892','#976c44'], playland: ['#b6aab9','#e7a9b4','#8c7593'],
+  skerries:['#75aa7f','#efc58a','#906851'],
+  spool:['#92a644','#eeb988','#866957'],
   island: ['#344f3b', '#b9ac88', '#657461'],
   harbor: ['#323d41', '#959e99', '#687378'],
   foundry: ['#523d31', '#a3917b', '#806153'],
@@ -109,6 +111,10 @@ function buildModel(map: GameMap, level: RaidMapDef, points: Marker[]) {
   batch(map.water.filter((w) => w.w && w.h).map((w) => part(w.x, w.y, w.w!, w.h!, .018, .076)), '#427d87');
   batch(map.water.filter((w) => !w.w || !w.h).map((w) => part(w.x, w.y, w.r * 2, w.r * 2, .018, .076)), '#427d87', cylinder);
 
+  if(map.seascape){
+    batch(map.seascape.bridges.map(p=>part(p.x,p.y,p.len!,p.width!,.035,.105,-p.rot)),'#e1be8d');
+    batch(map.seascape.boats.map(p=>part(p.x,p.y,43,95,.06,.11,-p.rot)),'#ffecd2');
+  }
   batch(map.floors.map((f) => part(f.x + f.w / 2, f.y + f.h / 2, f.w, f.h,
     f.roofed ? .12 : .02, f.roofed ? .12 : .085)), roof);
   const scenery = map.solids.filter((s) => !s.dead && s.kind !== 'bound' && (s.kind !== 'asset' || (level.id !== 'desert' && level.id !== 'playland')) && (s.f & F_SIGHT));
@@ -276,8 +282,11 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
     const stop = () => {
       cancelAnimationFrame(frame); frame = 0; last = null;
     };
+    let until=0,inView=true;
     const tick = (now: number) => {
       frame = 0;
+      if(!inView||document.hidden||now>until)return;
+      if(last!==null && now-last<48){frame=requestAnimationFrame(tick);return;}
       if (last !== null) yaw = (yaw + (now - last) / 1000 * ORBIT_SPEED) % (Math.PI * 2);
       last = now;
       settle();
@@ -285,6 +294,8 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
     };
     const resume = () => {
       stop();
+      until=performance.now()+5500;
+      if(!inView||document.hidden)return;
       if (draw() && !reduced) frame = requestAnimationFrame(tick);
     };
     // 正交投影下地图在屏幕上的外接矩形随偏航角变化。按当前角度实时取景（而不是取整个
@@ -355,6 +366,8 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
     element.addEventListener('webglcontextlost', contextLost);
     element.addEventListener('webglcontextrestored', contextRestored);
     media.addEventListener('change', updateMotion);
+    const view=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;resume();});
+    view.observe(container);
     document.addEventListener('visibilitychange', resume);
     return () => {
       stop();
@@ -362,6 +375,7 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
       element.removeEventListener('webglcontextlost', contextLost);
       element.removeEventListener('webglcontextrestored', contextRestored);
       media.removeEventListener('change', updateMotion);
+      view.disconnect();
       document.removeEventListener('visibilitychange', resume);
       if (state.model) disposeModel(state.model.group);
       renderer.dispose();

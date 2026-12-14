@@ -20,6 +20,8 @@ import { Sfx } from '../game/audio';
 import { Music, trackFor } from '../game/music';
 import { LOADOUTS, findLoadout } from '../game/data';
 import { getRaidMap, type RaidMapId } from '../game/map';
+import { awardExtractionXp, staleDeployment, xpDeployment } from '../game/character-xp';
+import { rescuedIds } from '../game/rescue';
 import { insertScore, loadSave, writeSave, type SaveData, type ScoreEntry } from '../game/storage';
 import { changeStock, moveSupplies, normalizeSupplies } from '../game/warehouse';
 import { VEHICLES } from '../game/vehicles';
@@ -243,7 +245,7 @@ function setScreen(next: MenuScreen) {
 
 // ---- 战局经济结算（与 App.tsx 同一套规则，仓库/军械库 UI 留待下一版） ----
 game.onGameOver = (r: RaidResult) => {
-  if (screen === 'result') return;
+  if (screen === 'result' || staleDeployment(save, r)) return;
   const s = save;
   rank = -1;
   if (r.mode === 'range') {
@@ -276,8 +278,10 @@ game.onGameOver = (r: RaidResult) => {
     scores = res.list;
     rank = res.rank;
   }
+  const { characterXp, lastXpRaid } = awardExtractionXp(s, r);
+  const unlockedCharacters = ok ? [...new Set([...s.unlockedCharacters, ...rescuedIds(r.rescuedCharacter)])] : s.unlockedCharacters;
   commit({
-    ...s, stash, scores,
+    ...s, characterXp, lastXpRaid, stash, scores, unlockedCharacters,
     extracts: s.extracts + (ok ? 1 : 0),
     bestValue: Math.max(s.bestValue, ok ? r.value : 0),
     warehouse: { ...s.warehouse, items, supplies },
@@ -303,9 +307,10 @@ function deploy(training: boolean) {
     return;
   }
   const k = affordableLoadout(save.kit, save.stash);
+  const deployment = training ? undefined : xpDeployment(save);
   if (!training) commit({ ...save, stash: save.stash - k.cost, kit: k.id, raids: save.raids + 1, firstRun: false });
   result = null;
-  game.startRaid(k.id, training, mapId, save.characterId, undefined, save.upgrades, save.talents[save.characterId], save.unlockedCharacters, save.weaponMasteries);
+  game.startRaid(k.id, training, mapId, save.characterId, undefined, save.upgrades, undefined, save.unlockedCharacters, deployment, { masteries: save.weaponMasteries });
   setScreen('playing');
 }
 
@@ -434,12 +439,12 @@ function loop() {
     const carried = Object.values(p.throwables);
     input.hasGrenade = carried.some((n) => n > 0);
     input.hasThrowableNext = carried.filter((n) => n > 0).length > 1;
-    input.canTouchSwap = game.canTouchSwap;
     input.hasSidearm = game.sidearmSlot >= 0;
+      input.weaponPanel = undefined;
     input.dropLowestEnabled = p.backpack.length > 0;
     input.bagOpen = screen === 'playing' && game.bagOpen && !p.dead && !game.ended;
     input.vehicleControls = game.activeVehicle
-      ? (game.drivingSidearm ? 'sidearm' : VEHICLES[game.activeVehicle.kind].movement === 'air' ? 'air' : 'ground')
+      ? (game.isPostPlane(game.activeVehicle) ? 'postal' : game.drivingSidearm ? 'sidearm' : VEHICLES[game.activeVehicle.kind].movement === 'air' ? 'air' : 'ground')
       : null;
 
     if (screen === 'playing') game.update(step);

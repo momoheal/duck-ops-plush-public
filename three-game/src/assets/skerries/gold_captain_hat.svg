@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img"><title>Golden Captain Hat</title>
+<g transform="rotate(-8 128 128)" stroke-linejoin="round" stroke-linecap="round">
+<path d="M55 146Q52 76 86 55Q126 27 170 55Q204 78 201 146Z" fill="#edaa3e" stroke="#684354" stroke-width="11"/>
+<path d="M78 93Q95 52 137 60" stroke="#ffe6a1" stroke-width="9" fill="none"/>
+<path d="M71 188Q37 167 27 114Q24 91 45 100Q127 139 211 100Q232 91 229 114Q219 168 185 188Q126 215 71 188Z" fill="#ffcb5a" stroke="#684354" stroke-width="11"/>
+<path d="M49 120Q128 155 207 120Q198 162 174 175Q127 196 82 175Q58 162 49 120Z" fill="#854456" stroke="#ac5a57" stroke-width="4"/>
+<path d="M57 131Q126 160 199 131Q188 163 169 169Q127 186 87 169Q66 161 57 131Z" fill="none" stroke="#ffcf90" stroke-width="3.5" stroke-dasharray="7 7"/>
+<circle cx="128" cy="129" r="33" fill="#fff0b7" stroke="#684354" stroke-width="7"/>
+<circle cx="118" cy="122" r="4" fill="#684354"/><circle cx="138" cy="122" r="4" fill="#684354"/>
+<ellipse cx="128" cy="136" rx="14" ry="7" fill="#ff9940" stroke="#9c5141" stroke-width="3"/>
+</g></svg>

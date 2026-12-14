@@ -30,12 +30,12 @@ export function bagUi(W: number, H: number, u: number): BagUi {
 }
 
 export interface TouchLayout {
+  safe: SafeArea;
   u: number;
   stickR: number;
   btns: Btn[];
   interact: Btn;
   pause: Btn;
-  weaponPanel: ReturnType<typeof touchWeaponPanel>;
   moveHint: { x: number; y: number };
   aimHint: { x: number; y: number };
   mm: number; // minimap width
@@ -46,44 +46,55 @@ export function hudScale(W: number, H: number, touch: boolean) {
   return Math.max(0.8, Math.min(1.25, Math.min(W, H) / 820));
 }
 
-function touchWeaponPanel(W: number, H: number, u: number, reload: Btn) {
-  const w = Math.min(200 * u, W * .41);
-  const centered = (W - w) / 2 - (W < 500 ? 24 * u : 0);
-  const reloadLeft = reload.x - reload.r * 1.16;
-  const x = Math.max(0, Math.min(centered, reloadLeft - w - 3 * u));
-  return { x, y: H - 14 - 42 * u, w, h: 40 * u };
+export interface SafeArea { top: number; right: number; bottom: number; left: number }
+const zeroInset = { top: 0, right: 0, bottom: 0, left: 0 };
+
+// Measure only when the game viewport is resized. No layout reads in the render loop.
+function safeArea(el: HTMLElement): SafeArea {
+  if (typeof document === 'undefined' || !document.body || !el.getBoundingClientRect) return zeroInset;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;' +
+    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.appendChild(probe);
+  const css = getComputedStyle(probe), rect = el.getBoundingClientRect();
+  const safe = {
+    left: Math.max(0, parseFloat(css.paddingLeft) - rect.left),
+    top: Math.max(0, parseFloat(css.paddingTop) - rect.top),
+    right: Math.max(0, parseFloat(css.paddingRight) + rect.right - innerWidth),
+    bottom: Math.max(0, parseFloat(css.paddingBottom) + rect.bottom - innerHeight),
+  };
+  probe.remove();
+  return safe;
 }
 
-export function touchLayout(W: number, H: number): TouchLayout {
+export function touchLayout(W: number, H: number, safe: SafeArea = zeroInset): TouchLayout {
   const u = hudScale(W, H, true);
-  const inset = 8;
-  const button = (id: string, label: string, x: number, y: number, r: number): Btn =>
-    ({ id, label, x: W - inset - x * u, y: H - inset - y * u, r: r * u });
-  const reload = button('reload', '换弹', 150, 30, 21);
-  const mm = Math.round(132 * u);
-  // LOLM-style cluster: action buttons form a spaced arc around the aim stick.
-  // The bag sits high on the right edge, far from the firing thumb, to avoid
-  // accidental opens mid-fire. Distances are from the bottom-right corner in `u`.
+  const width = W - safe.left - safe.right, height = H - safe.top - safe.bottom;
+  const q = Math.max(.94, Math.min(1.18, height / 390, width / 382));
+  const left = safe.left + 6, right = W - safe.right - 6, floor = H - safe.bottom - 7;
+  const button = (id: string, label: string, side: number, x: number, y: number, r = 20): Btn =>
+    ({ id, label, x: side > 0 ? left + x*q : right - x*q, y: floor - y*q, r: Math.max(20, r*q) });
+  const mm = Math.round(Math.min(132 * u, width * .28, height * .33));
+  const pauseX = right - mm - 38;
+  // One arc per thumb: supplies/backpack on the left, actions on the right.
+  // Keep the default origins clear even with every context action visible.
   return {
-    u,
-    stickR: 48 * u,
-    weaponPanel: touchWeaponPanel(W, H, u, reload),
+    u, safe,
+    stickR: 44 * q,
     btns: [
-      button('laser', '红外', 32, 223, 19),
-      button('roll', '翻滚', 26, 50, 25),      // bottom-left of aim stick, within thumb reach
-      reload,
-      button('heal', '治疗', 96, 196, 21),     // directly above aim stick
-      button('grenade', '投掷', 170, 148, 20), // right column, mid — clear of aim stick
-      button('throwableNext', '切雷', 170, 108, 17), // above throw button — cycle among carried types
-      button('sidearm', '手枪', 170, 268, 21),
-      button('bag', '背包', 96, 268, 21),      // top, far from firing thumb
+      button('bag', '背包', 1, 24, 142),
+      button('throwableNext', '切雷', 1, 133, 145),
+      button('grenade', '投掷', 1, 153, 86, 22),
+      button('heal', '治疗', 1, 134, 25, 22),
+      button('laser', '红外', -1, 26, 141),
+      button('sidearm', '手枪', -1, 81, 153),
+      button('reload', '换弹', -1, 136, 145),
+      button('roll', '翻滚', -1, 134, 26, 23),
     ],
-    interact: button('interact', '搜索', 214, 78, 25),
-    pause: W >= 600
-      ? { id: 'pause', label: 'II', x: W - 14 - mm - 30 * u, y: 14 + 20 * u, r: 18 * u }
-      : { id: 'pause', label: 'II', x: W - 14 - 24 * u, y: 14 + mm * 0.75 + 30 * u, r: 18 * u },
-    moveHint: { x: 92 * u, y: H - 100 * u },
-    aimHint: { x: W - inset - 92 * u, y: H - inset - 104 * u },
+    interact: button('interact', '搜索', -1, 153, 86, 24),
+    pause: { id: 'pause', label: 'II', x: pauseX, y: safe.top + 29, r: 20 },
+    moveHint: { x: left + 60*q, y: floor - 65*q },
+    aimHint: { x: right - 60*q, y: floor - 65*q },
     mm,
   };
 }
@@ -105,12 +116,13 @@ export class Input {
   H = 1;
   layout: TouchLayout = touchLayout(1, 1);
   interactVisible = false;
-  vehicleControls: 'air' | 'ground' | 'sidearm' | null = null;
+  vehicleControls: 'air' | 'postal' | 'ground' | 'sidearm' | null = null;
   hasHealing = false;
   hasGrenade = false;
   hasThrowableNext = false;
-  canTouchSwap = false;
   hasSidearm = false;
+  // Round 7 moves the ammo tile for safe areas and short screens.
+  weaponPanel?: { x: number; y: number; w: number; h: number };
   hasLaser = false;
   enabled = false;
   bagOpen = false;
@@ -146,7 +158,7 @@ export class Input {
 
   setSize(W: number, H: number) {
     this.W = W; this.H = H;
-    this.layout = touchLayout(W, H);
+    this.layout = touchLayout(W, H, safeArea(this.el));
   }
 
   private press(a: string) { if (this.enabled) this.pressed.add(a); }
@@ -195,13 +207,13 @@ export class Input {
   }
 
   buttonAvailable(id: string) {
+    if (this.vehicleControls === 'postal') return id === 'roll';
     if (this.vehicleControls) return this.vehicleControls === 'sidearm' ? id === 'reload'
       : this.vehicleControls === 'air' && (id === 'roll' || id === 'grenade');
     if (id === 'laser') return this.hasLaser;
     if (id === 'heal') return this.hasHealing;
     if (id === 'grenade') return this.hasGrenade;
     if (id === 'throwableNext') return this.hasThrowableNext;
-    if (id === 'touchSwap') return this.canTouchSwap;
     if (id === 'sidearm') return this.hasSidearm;
     if (id === 'dropLowest') return this.dropLowestEnabled;
     return true;
@@ -209,12 +221,12 @@ export class Input {
 
   private hitBtn(x: number, y: number): string | null {
     const L = this.layout;
-    if (Math.hypot(x - L.pause.x, y - L.pause.y) < L.pause.r * 1.5) return 'pause';
-    if (this.interactVisible && Math.hypot(x - L.interact.x, y - L.interact.y) < L.interact.r * 1.25) return 'interact';
-    for (const b of L.btns) if (this.buttonAvailable(b.id) && Math.hypot(x - b.x, y - b.y) < b.r * 1.16) return b.id;
-    const panel = L.weaponPanel;
-    if (this.buttonAvailable('touchSwap') && x >= panel.x && x <= panel.x + panel.w &&
+    if (Math.hypot(x - L.pause.x, y - L.pause.y) < L.pause.r + 3) return 'pause';
+    if (this.interactVisible && Math.hypot(x - L.interact.x, y - L.interact.y) < L.interact.r + 2) return 'interact';
+    const panel = this.weaponPanel;
+    if (panel && !this.vehicleControls && x >= panel.x && x <= panel.x + panel.w &&
         y >= panel.y && y <= panel.y + panel.h) return 'touchSwap';
+    for (const b of L.btns) if (this.buttonAvailable(b.id) && Math.hypot(x - b.x, y - b.y) < b.r + 2) return b.id;
     return null;
   }
 

@@ -1,0 +1,530 @@
+/* A felt hoop with three embroidered paths. All dimensions are local to this
+   dialog so preparation, loadout G and the in-game UI keep their hit areas. */
+.plush-ui dialog.lobby-dialog[data-variant="talents"] {
+  --loom-paper:#fff3d8;
+  --loom-ink:#553220;
+  --loom-dark:#174d45;
+  --loom-gold:#ffd275;
+  --loom-gap:clamp(8px,1.4dvh,16px);
+  width:min(1190px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  height:min(685px,calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-height:none;
+  max-width:none;
+  background:#e8bc87 var(--pl-key-fabric) center / 136% 172% no-repeat;
+  background-blend-mode:multiply;
+  color:var(--loom-ink);
+  border:4px solid #fff5dd;
+  border-radius:clamp(18px,3vw,32px);
+  box-shadow:0 5px 0 #a97146,0 20px 42px #2c190f70;
+}
+.plush-ui dialog[data-variant="talents"] .lobby-dialog-header {
+  background:var(--loom-paper) var(--pl-key-fabric) center / 134% 200% no-repeat;
+  background-blend-mode:multiply;
+  border-bottom:2px dashed #be895b;
+  padding:clamp(6px,1.2dvh,12px) clamp(12px,1.8vw,24px);
+}
+.plush-ui dialog[data-variant="talents"] .lobby-dialog-heading {
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:clamp(8px,1.55vw,24px);
+  min-height:0;
+  padding:0;
+}
+.plush-ui dialog[data-variant="talents"] .lobby-dialog-heading h2 {
+  margin:0;
+  color:#7b3b23;
+  font-size:clamp(18px,2.1vw,30px);
+  font-weight:700;
+  white-space:nowrap;
+  letter-spacing:.03em;
+}
+.plush-ui dialog[data-variant="talents"] .lobby-dialog-heading h2::before { display:none; }
+.plush-ui dialog[data-variant="talents"] .lobby-dialog-content {
+  flex:1 1 auto;
+  min-height:0;
+  padding:var(--loom-gap);
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+}
+.plush-ui .loom-tabs {
+  display:flex;
+  padding:3px;
+  border-radius:999px;
+  gap:2px;
+  background:#aa765642;
+  box-shadow:inset 0 2px 4px #7643213a;
+}
+.plush-ui .loom-tabs button {
+  min-height:36px;
+  padding:3px clamp(12px,1.3vw,22px);
+  color:#664328;
+  font:700 clamp(13px,1.3vw,18px)/1.2 var(--pl-font-round);
+  background:none;
+  border:0;
+  border-radius:999px;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.plush-ui .loom-tabs button[aria-pressed="true"] {
+  color:#fff6cf;
+  background:#266256 var(--pl-key-fabric) center / 132% 164% no-repeat;
+  background-blend-mode:multiply;
+  box-shadow:inset 0 2px 3px #fff4,inset 0 -3px 4px #14382766,0 2px 3px #57332361;
+}
+.plush-ui .loom-stash {
+  display:flex;
+  align-items:center;
+  margin-inline-start:auto;
+  white-space:nowrap;
+  gap:.42em;
+  font:bold clamp(14px,1.6vw,21px)/1 "DuckOps Numbers",sans-serif;
+  font-variant-numeric:tabular-nums;
+  color:#633919;
+}
+.plush-ui .loom-stash b {
+  width:1.43em;
+  height:1.43em;
+  display:grid;
+  place-items:center;
+  background:#ffcd56;
+  border:2px solid #fff1bc;
+  border-radius:50%;
+  box-shadow:0 2px 0 #ad6824,inset 0 -2px 3px #b77129a3;
+}
+.plush-ui .loom-workshop {
+  height:100%;
+  min-height:300px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(258px,27%,326px);
+  gap:var(--loom-gap);
+  --loom-disc:clamp(48px,min(6.5vw,10.2dvh),81px);
+  --loom-small:clamp(12px,min(1.25vw,2.05dvh),16px);
+  font-family:var(--pl-font-round);
+  color:var(--loom-ink);
+}
+.plush-ui .loom-workshop :is(h3,p) { margin:0; }
+.plush-ui .loom-felt {
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  min-width:0;
+  min-height:0;
+  border-radius:clamp(14px,2.2vw,26px);
+  background:
+    radial-gradient(ellipse at 40% 5%,#40867173,transparent 70%),
+    radial-gradient(ellipse at 45% 60%,#296458,#204f47 90%),
+    var(--pl-key-fabric) center / 132% 175% no-repeat;
+  background-blend-mode:normal,multiply,normal;
+  box-shadow:inset 0 3px 10px #10251d8f,inset 0 -3px 4px #fff2,0 2px 0 #fff7;
+  color:#fff6d7;
+}
+.plush-ui .loom-felt::before {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  z-index:-1;
+  inset:6px;
+  border:1.5px dashed #f4d59487;
+  border-radius:inherit;
+}
+.plush-ui .loom-tree {
+  --loom-patch:#ffcc79;
+  min-width:0;
+  display:grid;
+  grid-template-rows:clamp(32px,6dvh,54px) minmax(0,1fr);
+  padding:4px 4px 10px;
+}
+.plush-ui .loom-stages,.plush-ui .loom-canopy { position:relative; }
+.plush-ui .loom-stages b {
+  position:absolute;
+  transform:translate(-50%,-50%);
+  top:57%;
+  color:#f5ce96;
+  font-weight:700;
+  font-size:var(--loom-small);
+  letter-spacing:.11em;
+  white-space:nowrap;
+}
+.plush-ui .loom-stems {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  overflow:visible;
+}
+.plush-ui .loom-stems path { fill:none; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+.plush-ui .loom-stem-base { stroke:#102d28a8; stroke-width:11; }
+.plush-ui .loom-stem-yarn { stroke:#668e7b; stroke-width:7; }
+.plush-ui .loom-stem-thread { stroke:#dbdabea8; stroke-width:2; stroke-dasharray:5 6; }
+.plush-ui .loom-stems [data-open="true"] .loom-stem-yarn { stroke:#bc8750; }
+.plush-ui .loom-stems [data-open="true"] .loom-stem-thread { stroke:#ffdb92; }
+.plush-ui .loom-stems [data-lit="true"] .loom-stem-yarn { stroke:#fbbe54; }
+.plush-ui .loom-stems [data-lit="true"] .loom-stem-thread { stroke:#fff6bd; }
+.plush-ui .loom-root {
+  position:absolute;
+  top:46%;
+  left:9%;
+  transform:translate(-50%,-50%);
+  width:min(14.5%,calc(var(--loom-disc) * 1.48));
+  aspect-ratio:1;
+  cursor:pointer;
+}
+.plush-ui .loom-root img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:50%;
+  background:#ffe1a3;
+  border:clamp(3px,.48vw,6px) solid #ffebbf;
+  box-shadow:0 3px 0 #b7864e,0 6px 9px #102d27aa,0 0 0 4px #dba769;
+  outline:2px dashed #8c5627b8;
+  outline-offset:1px;
+}
+.plush-ui .loom-root span,.plush-ui .loom-root b {
+  display:block;
+  width:max-content;
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  font-size:var(--loom-small);
+  font-weight:800;
+  white-space:nowrap;
+  line-height:1.25;
+  color:#fff1d7;
+}
+.plush-ui .loom-root span {
+  bottom:-.65em;
+  background:#ffd075;
+  color:#633719;
+  border-radius:1em;
+  padding:.14em .68em;
+  box-shadow:0 2px 2px #613719be;
+}
+.plush-ui .loom-root b { top:calc(100% + 1em); }
+.plush-ui .loom-tree button.loom-node {
+  position:absolute;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  width:max-content;
+  gap:7px;
+  min-height:var(--loom-disc);
+  padding:0;
+  border:none;
+  background:none;
+  border-radius:12px;
+  transform:translate(-50%,calc(var(--loom-disc) * -.5));
+  color:#fff5da;
+  text-align:center;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.plush-ui .loom-node[data-route="1"] { --loom-patch:#ffab94; }
+.plush-ui .loom-node[data-route="2"] { --loom-patch:#9aceda; }
+.plush-ui .loom-disc {
+  display:grid;
+  place-items:center;
+  position:relative;
+  width:var(--loom-disc);
+  height:var(--loom-disc);
+  border-radius:50%;
+  border:3px solid #fff1c8;
+  background:var(--loom-patch,#ffd688) var(--pl-key-fabric) center / 148% 169% no-repeat;
+  background-blend-mode:multiply;
+  box-shadow:inset 0 3px 5px #fff8,inset 0 -4px 5px #7e401c4f,0 3px 0 #9e6c3e,0 6px 8px #122a25a6;
+  transition:box-shadow .16s,filter .16s,translate .16s;
+}
+.plush-ui .loom-disc::before {
+  content:"";
+  position:absolute;
+  inset:2px;
+  border:1.5px dashed #855b386e;
+  border-radius:inherit;
+  pointer-events:none;
+}
+.plush-ui .loom-emblem { display:block; width:64%; height:64%; filter:drop-shadow(0 1px 0 #fff2cf); }
+.plush-ui .loom-node[data-tier="3"] .loom-disc {
+  border-radius:36% 36% 46% 46%;
+  border-color:#ffe28a;
+}
+.plush-ui .loom-node[data-state="locked"] .loom-disc {
+  background-color:#b8cebf;
+  border-color:#bacdbd;
+  box-shadow:inset 0 2px 5px #ffd9,inset 0 -4px 5px #385d4e63,0 3px 0 #496e60,0 5px 6px #112a239c;
+}
+.plush-ui .loom-node[data-state="locked"] .loom-emblem { filter:saturate(.38); opacity:.78; }
+.plush-ui .loom-node[data-state="lit"] .loom-disc {
+  background-color:#bce79b;
+  border-color:#fff1a8;
+}
+.plush-ui .loom-stitch {
+  display:grid;
+  place-items:center;
+  position:absolute;
+  right:-9%;
+  bottom:-3%;
+  width:39%;
+  aspect-ratio:1;
+  border-radius:50%;
+  color:#523516;
+  background:#ffda75;
+  border:2px solid #fff3c9;
+  box-shadow:0 1px 2px #372112a6;
+}
+.plush-ui .loom-stitch svg { width:86%; }
+.plush-ui .loom-node[data-state="lit"] .loom-stitch { background:#2a7350; color:#ffffbe; }
+.plush-ui .loom-node[data-state="locked"] .loom-stitch { background:#415d52; color:#eee6cc; border-color:#bacebe; }
+.plush-ui .loom-node[data-state="cost"] .loom-stitch { background:#d59b73; }
+.plush-ui .loom-caption {
+  font-size:var(--loom-small);
+  font-weight:700;
+  line-height:1.18;
+  white-space:nowrap;
+  color:#fff7dc;
+  text-shadow:0 1px 1px #14332c;
+}
+.plush-ui .loom-workshop button[aria-pressed="true"] .loom-disc {
+  outline:3px solid #ffce60;
+  outline-offset:4px;
+  box-shadow:0 0 0 5px #77542c7a,0 0 20px #ffcc5fba,inset 0 2px 4px #fff9;
+}
+.plush-ui .loom-workshop button[aria-pressed="true"] .loom-caption { color:#ffdc81; }
+.plush-ui .loom-workshop :is(.loom-node,.loom-shared button):focus-visible {
+  scale:1;
+  box-shadow:none;
+  outline:3px solid #fff;
+  outline-offset:3px;
+}
+.plush-ui .loom-workshop button.loom-node:focus-visible { outline-color:transparent; }
+.plush-ui .loom-workshop button.loom-node:focus-visible .loom-disc { outline:3px solid #fff; outline-offset:3px; }
+@media (hover:hover) {
+  .plush-ui .loom-workshop :is(.loom-node,.loom-shared button):hover .loom-disc { translate:0 -2px; }
+}
+.plush-ui .loom-workshop :is(.loom-node,.loom-shared button):active .loom-disc { translate:0 2px; }
+
+.plush-ui .loom-side {
+  min-width:0;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  gap:clamp(8px,1.8dvh,18px);
+  padding:clamp(13px,1.55vw,23px);
+  background:linear-gradient(170deg,#fff7e5,#ffedcb);
+  border-radius:clamp(14px,2.2vw,24px);
+  outline:1px dashed #ad724990;
+  outline-offset:-6px;
+  box-shadow:inset 0 2px 2px #fff,inset 0 -3px 6px #cd9d655c,0 2px 2px #6b411c48;
+}
+.plush-ui .loom-profile {
+  display:grid;
+  gap:clamp(5px,1dvh,9px);
+  color:#69492e;
+  font-size:clamp(12px,1.2vw,15px);
+  line-height:1.35;
+  padding-bottom:clamp(9px,2dvh,18px);
+  border-bottom:2px dashed #d7ad79;
+}
+.plush-ui .loom-picker,.plush-ui .loom-xp-line,.plush-ui .loom-title {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  justify-content:space-between;
+}
+.plush-ui .loom-picker select {
+  flex:1 1 auto;
+  min-width:0;
+  max-width:72%;
+  min-height:40px;
+  padding:.22em .45em;
+  border:1px solid #d6ac70;
+  border-radius:10px;
+  background:#fff8e6;
+  color:#57341d;
+  font:700 clamp(15px,1.6vw,21px)/1.1 var(--pl-font-round);
+  cursor:pointer;
+}
+.plush-ui .loom-picker strong { font-size:clamp(16px,1.6vw,23px); color:#216258; white-space:nowrap; }
+.plush-ui .loom-xp-line { color:#28594b; font-variant-numeric:tabular-nums; font-weight:800; }
+.plush-ui .loom-profile progress {
+  appearance:none;
+  width:100%;
+  height:clamp(9px,1.5dvh,14px);
+  border:0;
+  border-radius:10px;
+  background:#e6cd9e;
+  overflow:hidden;
+  accent-color:#42876e;
+}
+.plush-ui .loom-profile progress::-webkit-progress-bar { background:#e6cd9e; box-shadow:inset 0 2px 4px #9b642245; }
+.plush-ui .loom-profile progress::-webkit-progress-value {
+  border-radius:10px;
+  background:linear-gradient(#7bbd86,#39836b);
+}
+.plush-ui .loom-profile progress::-moz-progress-bar { background:#42876e; }
+.plush-ui .loom-profile p strong { color:#216358; white-space:nowrap; }
+.plush-ui .loom-detail {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:clamp(6px,1.3dvh,14px);
+  min-height:0;
+  color:#53331f;
+  font-size:clamp(15px,1.4vw,19px);
+  line-height:1.5;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}
+.plush-ui .loom-side h3 {
+  color:#754125;
+  font-size:clamp(19px,1.9vw,25px);
+  font-weight:800;
+  line-height:1.2;
+  text-shadow:0 1px #fff8;
+}
+.plush-ui .loom-title span {
+  padding:3px 9px;
+  background:#f1d4a3;
+  border-radius:10px;
+  font-size:var(--loom-small);
+  line-height:1.25;
+  font-weight:700;
+  white-space:nowrap;
+}
+.plush-ui .loom-detail .loom-reason {
+  font-size:clamp(13px,1.27vw,16px);
+  font-weight:700;
+  color:#77502d;
+  margin-top:auto;
+  line-height:1.34;
+}
+.plush-ui .loom-detail strong { color:#236350; }
+.plush-ui .loom-side .loom-buy {
+  width:100%;
+  min-height:clamp(42px,6.4dvh,58px);
+  font-weight:800;
+  font-size:clamp(15px,1.5vw,19px);
+  letter-spacing:.01em;
+  line-height:1.18;
+  padding:.3em .5em;
+}
+.plush-ui .loom-side .loom-buy:disabled { opacity:.9; cursor:not-allowed; }
+.plush-ui .loom-shared {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));
+  gap:clamp(6px,1.15vw,17px);
+  padding:clamp(12px,2.25vw,32px);
+}
+.plush-ui .loom-shared button {
+  min-height:0;
+  min-width:0;
+  display:grid;
+  place-items:center;
+  align-content:center;
+  gap:clamp(5px,1dvh,10px);
+  color:#fff4d7;
+  background:#0f332d60;
+  border:1px dashed #f3d99c7a;
+  border-radius:18px;
+  cursor:pointer;
+  font-size:clamp(13px,1.48vw,19px);
+  padding:.25em;
+}
+.plush-ui .loom-shared button[aria-pressed="true"] {
+  background:#f9c7652e;
+  border-color:#ffdc8c;
+  outline:2px solid #ffe3a2;
+  outline-offset:-1px;
+}
+.plush-ui .loom-shared small { font-size:var(--loom-small); line-height:1; }
+.plush-ui .loom-ranks { display:flex; width:72%; gap:4px; }
+.plush-ui .loom-ranks i { height:8px; border-radius:5px; background:#abc5aa63; flex:1; }
+.plush-ui .loom-ranks i[data-filled="true"] { background:#ffd77e; box-shadow:0 1px #f3ab4b; }
+.plush-ui .loom-node:focus-visible,.plush-ui .loom-tabs button:focus-visible,.plush-ui .loom-picker select:focus-visible {
+  outline:3px solid #d58a35;
+  outline-offset:3px;
+  box-shadow:none;
+}
+:lang(en) .plush-ui .loom-caption {
+  width:min(11vw,126px);
+  white-space:normal;
+  font-size:clamp(11px,1.03vw,14px);
+  line-height:1.13;
+}
+/* Keep the complete graph and the buy action visible in short landscape. */
+@media (max-height:570px), (max-width:820px) {
+  .plush-ui dialog.lobby-dialog[data-variant="talents"] {
+    --loom-gap:6px;
+    height:calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width:calc(100vw - 12px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    border-width:3px;
+    border-radius:20px;
+  }
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-header { padding:5px 12px; }
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading { gap:10px; }
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading h2 {font-size:19px}
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading > .lobby-button,
+  .plush-ui .loom-tabs button { min-height:32px; padding-block:2px; font-size:14px; }
+  .plush-ui .loom-tabs { padding:2px; }
+  .plush-ui .loom-workshop {
+    grid-template-columns:minmax(0,1fr) clamp(214px,29%,265px);
+    min-height:259px;
+    --loom-disc:clamp(41px,min(6.3vw,12dvh),57px);
+    --loom-small:clamp(12px,1.55vw,14px);
+  }
+  .plush-ui .loom-tree { grid-template-rows:26px minmax(0,1fr); padding-bottom:10px; }
+  .plush-ui .loom-stages b { top:58%;font-size:12px; }
+  .plush-ui .loom-stem-base { stroke-width:8; }
+  .plush-ui .loom-stem-yarn { stroke-width:5; }
+  .plush-ui .loom-stem-thread { stroke-width:1.5; }
+  .plush-ui .loom-tree button.loom-node { gap:5px; }
+  .plush-ui .loom-side { gap:7px; padding:11px 13px; }
+  .plush-ui .loom-profile { gap:4px; font-size:12px; line-height:1.24; padding-bottom:7px; }
+  .plush-ui .loom-profile progress { height:9px; }
+  .plush-ui .loom-picker select { min-height:32px; font-size:15px; }
+  .plush-ui .loom-picker strong { font-size:17px; }
+  .plush-ui .loom-detail { gap:4px; font-size:14px; line-height:1.28; }
+  .plush-ui .loom-side h3 { font-size:18px; }
+  .plush-ui .loom-detail .loom-reason { font-size:12px; }
+  .plush-ui .loom-side .loom-buy { min-height:37px; padding:3px .45em; font-size:15px; }
+  .plush-ui .loom-shared { padding:12px; gap:7px; }
+  .plush-ui .loom-shared button { gap:4px; font-size:14px; line-height:1.16; border-radius:13px; }
+  .plush-ui .loom-ranks i { height:6px; }
+  .plush-ui .loom-workshop button[aria-pressed="true"] .loom-disc { outline-width:2px; outline-offset:2px; }
+  :lang(en) .plush-ui .loom-tree { padding-bottom:18px; }
+  :lang(en) .plush-ui .loom-profile { font-size:11px; }
+  :lang(en) .plush-ui .loom-detail { font-size:13px; }
+}
+@media (max-height:350px) {
+  .plush-ui .loom-workshop { --loom-disc:38px; --loom-small:11px; min-height:242px; }
+  .plush-ui .loom-profile { gap:2px; padding-bottom:4px; }
+  .plush-ui .loom-side { gap:5px; padding:9px; }
+  .plush-ui .loom-detail { font-size:13px; }
+}
+@media (max-width:665px) {
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading { flex-wrap:wrap; gap:4px 9px; }
+  .plush-ui .loom-tabs { order:3; width:100%; }
+  .plush-ui .loom-tabs button { flex:1; }
+  .plush-ui .loom-workshop {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(270px,1fr) auto;
+    min-height:570px;
+    --loom-disc:clamp(36px,10vw,48px);
+    --loom-small:clamp(10px,2.7vw,13px);
+  }
+  .plush-ui .loom-side { min-height:270px; }
+  .plush-ui .loom-side .loom-buy { min-height:42px; }
+  .plush-ui .loom-root b { font-size:12px; }
+  .plush-ui .loom-shared button { font-size:12px; }
+  :lang(en) .plush-ui .loom-caption { width:17vw; font-size:10px; overflow-wrap:anywhere; }
+}
+
+.plush-ui .loom-mastery .loom-felt { display:grid; grid-template-rows:auto minmax(0,1fr); padding:4%; gap:8px; }
+.plush-ui .loom-mastery select { position:relative; z-index:1; padding:6px 12px; background:var(--loom-paper); border-radius:14px; color:var(--loom-ink); }
+.plush-ui .loom-mastery img { width:90%; height:100%; min-height:0; justify-self:center; object-fit:contain; filter:drop-shadow(0 5px 6px #14231955); }
+.plush-ui .loom-levels { display:grid; align-content:space-evenly; padding:5px 10px; border-radius:16px; background:var(--loom-paper); color:var(--loom-ink); font-size:clamp(12px,1.5vw,16px); }
+.plush-ui .loom-levels [data-earned=true] { color:#15634a; font-weight:700; }
+@media (max-width:740px) { .plush-ui .loom-tabs button {padding-inline:6px;font-size:12px} }

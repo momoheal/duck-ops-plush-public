@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useLocale } from '../i18n';
 import ZoneReel, { recommendedBudget } from './ZoneReel';
 import { ENEMIES, fmtMoney } from '../game/data';
 import { RAID_MAPS, type RaidMapDef, type RaidMapId } from '../game/map';
@@ -8,7 +9,7 @@ import Portrait from './Portrait';
 import FlipCard from './FlipCard';
 import PageControls from './PageControls';
 
-const zones = RAID_MAPS.filter((level) => level.id !== 'vehicleRange');
+const zones = RAID_MAPS.filter((level) => level.id !== 'vehicleRange').sort((a,b)=>a.requiredExtracts-b.requiredExtracts);
 
 /** 可驾驶载具的型号（去重），用于取代「几个点位」的计数说法。 */
 function driveableVehicles(map: ReturnType<RaidMapDef['build']>) {
@@ -22,6 +23,7 @@ function driveableVehicles(map: ReturnType<RaidMapDef['build']>) {
 
 function BossBriefing({ bosses, zoneName, defeatedBosses }: { bosses: readonly (keyof typeof ENEMIES)[]; zoneName: string; defeatedBosses: readonly string[] }) {
   const [page, setPage] = useState(0);
+  if(!bosses.length)return <p>轻松探索 · 无首领巡逻</p>;
   const boss = ENEMIES[bosses[page]];
   const revealed = defeatedBosses.includes(boss.id);
   return (
@@ -47,11 +49,12 @@ function ZoneIntel({ zone, vehicles, bosses, defeatedBosses }: {
   bosses: readonly (keyof typeof ENEMIES)[];
   defeatedBosses: readonly string[];
 }) {
+  const english = useLocale() === 'en';
   return (
     <>
       <header className="pl-flip-heading zone-intel-heading"><h3>{zone.name}</h3><p>{zone.theme}</p></header>
       <dl className="zone-intel-list">
-        <div data-field="difficulty"><dt>难度</dt><dd>{zone.difficulty}</dd></div>
+        <div data-field="difficulty"><dt>{english ? 'Map threat' : '地图威胁'}</dt><dd>{zone.difficulty}</dd></div>
         <div data-field="budget"><dt>推荐预算</dt><dd>¥{fmtMoney(recommendedBudget(zone))}</dd></div>
         <div data-field="loot"><dt>战利品</dt><dd>{zone.loot}</dd></div>
         <div data-field="vehicle">

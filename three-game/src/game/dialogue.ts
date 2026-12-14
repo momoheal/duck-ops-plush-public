@@ -1,13 +1,24 @@
+import { crewWalk, radioCheckIn } from './crew-banter';
+import type { RaidMapId } from './map';
 import type { CharacterId, EnemyType } from './data';
+import type { RescueId } from './rescue';
+import { CAPTORS } from './captor-reunion';
 
 export const OPERATOR_SCENES = ["deploy","zone","loot","lowHealth","rescue","extract","failed","idle","travel","exit","boss"] as const;
 export type DialogueScene = typeof OPERATOR_SCENES[number];
 export type BuddyScene = Extract<DialogueScene, 'travel' | 'zone' | 'loot' | 'lowHealth' | 'exit' | 'idle'>;
-export const DIALOGUE_BOSSES = ["goose","harborBoss","foundryBoss","broodQueen","frostMarshal","ironGuard","flameAce","radarWarden","pharaohFalcon","teddyBear","duckKing"] as const satisfies readonly EnemyType[];
+export const DIALOGUE_BOSSES = ["blackSail","harvest","goose","harborBoss","foundryBoss","broodQueen","frostMarshal","ironGuard","flameAce","radarWarden","pharaohFalcon","teddyBear","duckKing"] as const satisfies readonly EnemyType[];
 export type DialogueBoss = typeof DIALOGUE_BOSSES[number];
 export type DialogueSpeaker = CharacterId | DialogueBoss;
 
 export const BUDDY_PAIRS = [
+  ['duck', 'pilot', 'travel'],
+  ['tank', 'pilot', 'travel'],
+  ['scout', 'pilot', 'zone'],
+  ['hamster', 'pilot', 'loot'],
+  ['rabbit', 'pilot', 'travel'],
+  ['gull', 'pilot', 'idle'],
+  ['chick', 'pilot', 'exit'],
   ['duck', 'tank', 'travel'],
   ['duck', 'scout', 'zone'],
   ['duck', 'hamster', 'loot'],
@@ -95,6 +106,13 @@ export class RaidDialogue {
   private waiting: Sequence[] = [];
   private readonly played = new Set<string>();
   private readonly variants = new Map<DialogueScene, number>();
+  private reunion?: { operator: RescueId; boss: DialogueBoss; enemy?: number };
+
+  // Snapshot the extracted roster before this raid. Cutting the rope alone never counts.
+  rememberRescue(operator: CharacterId, unlocked: readonly CharacterId[]) {
+    this.reunion = operator !== 'duck' && unlocked.includes(operator)
+      ? { operator, boss: CAPTORS[operator] } : undefined;
+  }
 
   get line(): DialogueLine | undefined {
     const current = this.current;
@@ -140,25 +158,63 @@ export class RaidDialogue {
     this.enqueue(scene, kind, [this.variant(operator, scene)], kind === 'deploy' ? Infinity : 8);
   }
 
+  private crewRadio?: readonly DialogueBeat[];
+
+  setCrewRadio(map: RaidMapId, operator: CharacterId, unlocked: readonly CharacterId[], visit: number) {
+    this.crewRadio = radioCheckIn(map, operator, unlocked, visit);
+  }
+
+  // One short call, never part of the rescue script or an extra combat queue.
+  checkRadio() {
+    if (!this.crewRadio || this.time < 18 || this.time > 90 || this.time < this.nextSoloAt ||
+        this.current || this.waiting.length || this.played.has('rescue')) return;
+    this.enqueue('crew-radio', 'ambient', this.crewRadio, 8);
+    this.crewRadio = undefined;
+    this.nextSoloAt = this.time + 24;
+    this.nextBuddyAt = this.time + BUDDY_COOLDOWN;
+  }
+
   buddy(player: CharacterId, partner: CharacterId, scene: BuddyScene) {
     const id = `buddy:${player}:${partner}:${scene}`;
     if (this.time < this.nextBuddyAt || this.current || this.waiting.length || this.played.has(id)) return;
     this.played.add(id);
     this.nextBuddyAt = this.time + BUDDY_COOLDOWN;
-    this.enqueue(id, 'ambient', buddyBeats(player, partner, scene), 12);
+    this.enqueue(id, 'ambient', crewWalk(player, partner, scene) ?? buddyBeats(player, partner, scene), 12);
   }
 
-  rescued(player: CharacterId, partner: CharacterId) {
+  postScene(operator: CharacterId, scene: 'deploy' | 'again' | 'mail' | 'late' | 'key' | 'pearl') {
+    const id = 'story.post.' + scene;
+    if (this.played.has(id)) return;
+    this.played.add(id);
+    const opening = scene === 'deploy' || scene === 'again';
+    this.enqueue(id, opening ? 'deploy' : 'ambient', [{speaker: operator, key: id}], opening ? Infinity : 8);
+  }
+
+  rescued(player: CharacterId, partner: CharacterId, postRead?: boolean) {
     if (this.played.has('rescue')) return;
     this.played.add('rescue');
     this.nextBuddyAt = this.time + BUDDY_COOLDOWN;
-    this.enqueue('rescue', 'rescue', rescueBeats(player, partner));
+    const scripted = partner === 'pilot' && postRead !== undefined;
+    this.enqueue('rescue', 'rescue', scripted ? [
+      {speaker: partner, key: postRead ? 'story.post.rescue.letter' : 'story.post.rescue.direct'},
+      {speaker: player, key: 'story.post.rescue.answer'},
+      {speaker: partner, key: 'story.post.rescue.reply'},
+      {speaker: player, key: 'story.post.rescue.home'},
+    ] : rescueBeats(player, partner));
   }
 
   bossIntro(operator: CharacterId, boss: DialogueBoss, enemy: number) {
     const id = entranceId(enemy);
     if (this.played.has(id)) return;
     this.played.add(id);
+    if (this.reunion?.operator === operator && this.reunion.boss === boss) {
+      this.reunion.enemy = enemy;
+      this.enqueue(id, 'intro', [
+        { speaker: boss, key: `reunion.${boss}.intro` },
+        { speaker: operator, key: `reunion.${boss}.reply` },
+      ]);
+      return;
+    }
     this.enqueue(id, 'intro', [this.variant(operator, 'boss'), bossBeat(boss, 'intro')]);
   }
 
@@ -166,13 +222,14 @@ export class RaidDialogue {
     const id = `${scene}:${enemy}`;
     if (this.played.has(id)) return;
     this.played.add(id);
-    this.enqueue(id, 'combat', [bossBeat(boss, scene)]);
+    const reunion = this.reunion?.enemy === enemy && this.reunion.boss === boss;
+    this.enqueue(id, 'combat', [reunion ? { speaker: boss, key: `reunion.${boss}.${scene}` } : bossBeat(boss, scene)]);
   }
 
-  result(operator: CharacterId, won: boolean) {
+  result(operator: CharacterId, won: boolean, ending?: DialogueBeat) {
     this.current = undefined;
     this.waiting = [];
-    this.enqueue('result', 'result', [this.variant(operator, won ? 'extract' : 'failed')]);
+    this.enqueue('result', 'result', [ending ?? this.variant(operator, won ? 'extract' : 'failed')]);
   }
 
   clearResult() {

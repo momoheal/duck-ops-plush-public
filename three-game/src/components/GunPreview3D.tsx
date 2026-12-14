@@ -74,7 +74,7 @@ function measureGun(model: GunModel, len: number): FramedGun {
   };
 }
 
-function frameGun(camera: THREE.PerspectiveCamera, model: FramedGun, rotatedCenter: THREE.Vector3, trial: boolean, recoil: number, weaponFocus: boolean) {
+function frameGun(camera: THREE.PerspectiveCamera, model: FramedGun, rotatedCenter: THREE.Vector3, trial: boolean, recoil: number) {
   const { group, center, halfSize } = model;
   const c = Math.abs(Math.cos(group.rotation.z)), s = Math.abs(Math.sin(group.rotation.z));
   const halfHeight = c * halfSize.y + s * halfSize.x;
@@ -92,21 +92,18 @@ function frameGun(camera: THREE.PerspectiveCamera, model: FramedGun, rotatedCent
   const top = Math.abs(EYE_HORIZONTAL - EYE.y / tanY) * (radius + recoilRoom) + (EYE.y + EYE_HORIZONTAL / tanY) * halfHeight;
   const bottom = (EYE_HORIZONTAL + EYE.y / tanY) * (radius + recoilRoom) + Math.abs(EYE.y - EYE_HORIZONTAL / tanY) * halfHeight;
   // Reserve space below the rifle for the rim and front of the display stand.
-  const aimHeight = trial || weaponFocus ? height : (height + .38) / 2;
-  const standRoom = trial || weaponFocus ? 0 : (height - aimHeight) * (EYE.y + EYE_HORIZONTAL / tanY);
-  const preferredDistance = model.preferredDistance * (weaponFocus ? .58 : 1);
-  const distance = Math.max(preferredDistance, horizontal, top + standRoom, bottom + standRoom * .45);
+  const aimHeight = trial ? height : (height + .38) / 2;
+  const standRoom = trial ? 0 : (height - aimHeight) * (EYE.y + EYE_HORIZONTAL / tanY);
+  const distance = Math.max(model.preferredDistance, horizontal, top + standRoom, bottom + standRoom * .45);
   camera.position.set(EYE.x * distance, aimHeight + EYE.y * distance, EYE.z * distance);
   camera.lookAt(0, aimHeight, 0);
   camera.updateMatrixWorld();
 }
 
-export default function GunPreview3D({ weaponId, mods, className, wideFraming = false, trialMotion, visible = true, weaponFocus = false, rackView = false }: {
+export default function GunPreview3D({ weaponId, mods, className, wideFraming = false, trialMotion, visible = true }: {
   weaponId: string; mods?: readonly TuneType[]; className?: string; wideFraming?: boolean;
   trialMotion?: RefObject<TrialMotion>;
   visible?: boolean;
-  weaponFocus?: boolean;
-  rackView?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const state = useRef<PreviewState | null>(null);
@@ -159,13 +156,13 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     renderer.domElement.addEventListener('pointercancel', onUp);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(rackView ? 17 : 38, 1, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     camera.position.set(4.6, 2.4, 6.4);
 
     const key = new THREE.DirectionalLight(0xfff1dd, 3.2);
     key.position.set(4, 5, 11);
     scene.add(key);
-    scene.add(new THREE.HemisphereLight(0xe3e9e5, 0xa48b71, rackView ? 2.1 : weaponFocus ? 1.1 : .28));
+    scene.add(new THREE.HemisphereLight(0xe3e9e5, 0xa48b71, .28));
 
     // 毛绒主题：展台与地面换成暖色毡布/木色，不再是近黑金属。
     const floor = new THREE.Mesh(
@@ -187,9 +184,13 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     pedRing.rotation.x = Math.PI / 2; pedRing.position.y = 0.885;
     pedestal.add(pedTop, pedBase, pedRing);
     scene.add(pedestal);
-    pedestal.visible = floor.visible = !weaponFocus;
 
+    let until=0,inView=true,lastDraw=0;
+    const wake=()=>{until=performance.now()+5500;};
+    const view=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;wake();});
+    view.observe(el);
     const resize = () => {
+      wake();
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
@@ -208,7 +209,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       renderer.domElement.style.opacity = '0';
     });
     renderer.domElement.addEventListener('webglcontextrestored', () => {
-      st.contextLost = false;
+      st.contextLost = false;wake();
       renderer.domElement.style.opacity = '1';
     });
 
@@ -221,7 +222,11 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     const rotatedCenter = new THREE.Vector3();
     const tick = () => {
       st.frame = requestAnimationFrame(tick);
-      if (st.contextLost || !shown.current) return;
+      if (st.contextLost || !shown.current || !inView || document.hidden) return;
+      const now=performance.now();
+      if(dragging)wake();
+      if(!trialMotion && !dragging && (now>until || now-lastDraw<48))return;
+      lastDraw=now;
       const dt = Math.min(clock.getDelta(), 0.05);
       const model = st.model;
       if (model) {
@@ -242,12 +247,11 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
           if (!dragging) group.userData.autoPhase = (Number(group.userData.autoPhase || 0) + dt * 0.42);
           // Keep an unobstructed side silhouette during idle presentation; users
           // can still drag freely when they want a full orbit of the model.
-          // The felt equipment mat opens broadside, with room for a full drag rotation.
-          group.rotation.y = (rackView ? .55 : 0) + Math.sin(Number(group.userData.autoPhase || 0)) * 0.28 + dragAngle;
+          group.rotation.y = Math.sin(Number(group.userData.autoPhase || 0)) * 0.28 + dragAngle;
           group.rotation.z = dragTilt;
           if (model.spin) model.spin.rotation.x += dt * 7;
         }
-        frameGun(camera, model, rotatedCenter, !!trialMotion, recoil, weaponFocus);
+        frameGun(camera, model, rotatedCenter, !!trialMotion, recoil);
         if (trialMotion && model.muzzle) {
           model.muzzle.getWorldPosition(muzzle).project(camera);
           trialMotion.current.muzzleX = THREE.MathUtils.clamp((muzzle.x + 1) / 2, .05, .98);
@@ -260,6 +264,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
 
     return () => {
       cancelAnimationFrame(st.frame);
+      view.disconnect();
       st.observer?.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
@@ -278,7 +283,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       el.removeChild(renderer.domElement);
       if (state.current === st) state.current = null;
     };
-  }, [trialMotion, wideFraming, weaponFocus, rackView]);
+  }, [trialMotion, wideFraming]);
 
   useEffect(() => {
     shown.current = false;
@@ -294,6 +299,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
   useEffect(() => {
     const st = state.current;
     if (!st) return;
+    st.resize();
     const id = hasGunModel(weaponId) ? weaponId : 'rifle';
     const len = WEAPONS[id]?.len ?? 25;
     const key = `${id}|${modsKey(mods)}`;
@@ -328,7 +334,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     const pr = THREE.MathUtils.clamp(len * .044, .44, 1.22);
     st.pedestal.scale.set(pr, 1, pr);
     st.floor.scale.set(pr,pr,1);
-  }, [weaponId, mods, trialMotion, wideFraming, weaponFocus, rackView]);
+  }, [weaponId, mods, trialMotion, wideFraming]);
 
   return <div ref={host} className={className} aria-hidden="true" />;
 }

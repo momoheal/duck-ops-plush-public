@@ -1,0 +1,53 @@
+/* Keep the map viewport and squad/deploy controls independent of the grade selector. */
+.plush-ui .lobby[data-stage="map"] .lobby-header { align-items: center; gap: 10px; }
+.plush-ui .lobby .raid-grade {
+  display: flex; flex: 0 1 364px; min-width: 0; gap: 5px;
+  font-family: inherit; align-items: center;
+}
+.plush-ui .lobby .raid-grade button {
+  display: flex; align-items: center; justify-content: flex-start; flex: 1 1 auto;
+  position: relative; gap: 6px; min-width: 0; min-height: 44px; padding: 3px 10px 4px;
+  border-radius: 14px; border: 2px solid #fff2d2;
+  box-shadow: 0 2px 0 #95673e, 0 3px 6px #503a2630;
+  background: #f3e3c8; color: #694d35; text-align: left; cursor: pointer;
+  font: inherit; touch-action: manipulation;
+}
+.plush-ui .lobby .raid-grade button::after {
+  content: ''; position: absolute; inset: 2px; border-radius: 10px;
+  border: 1px dashed #a4794c73; pointer-events: none;
+}
+.plush-ui .lobby .raid-grade button[aria-pressed=true] {
+  color: #fff8e5; background: #346e5f; border-color: #fff6d7;
+}
+.plush-ui .lobby .raid-grade button[aria-pressed=true][data-grade="hero"] {
+  color: #fff7db; background: #98403e; border-color: #ffd984;
+}
+.plush-ui .lobby .raid-grade button[aria-pressed=true]::after { border-color: #fbda8d99; }
+.plush-ui .lobby .raid-grade button:focus-visible { outline: 3px solid #8aeef2; outline-offset: 2px; }
+.plush-ui .lobby .raid-grade button:active { transform: translateY(1px); box-shadow: none; }
+.plush-ui .lobby .raid-grade svg { flex: none; width: 24px; height: 26px; }
+.plush-ui .lobby .raid-grade span { display: grid; gap: 1px; line-height: 1.16; }
+.plush-ui .lobby .raid-grade strong { color: inherit; font-size: 14px; font-weight: 900; }
+.plush-ui .lobby .raid-grade small { color: inherit; font-size: 11px; font-weight: 700; white-space: nowrap; }
+@media (max-width: 840px) {
+  .plush-ui .lobby .raid-grade button { gap: 4px; padding-inline: 8px; }
+  .plush-ui .lobby .raid-grade svg { width: 19px; }
+  .plush-ui .lobby[data-stage="map"] .stepper li button span { display: none; }
+}
+@media (max-width: 640px) {
+  .plush-ui .lobby[data-stage="map"] .lobby-header { flex-wrap: wrap; gap: 5px; }
+  .plush-ui .lobby[data-stage="map"] .raid-grade { flex: 1 1 100%; order: 2; justify-content: center; }
+  .plush-ui .lobby[data-stage="map"] .raid-grade button { justify-content: center; }
+}
+
+@media (min-width: 641px) and (max-width: 960px) {
+  .plush-ui .lobby[data-stage="map"] .lobby-header { flex-wrap: nowrap; }
+  .plush-ui .lobby .raid-grade { flex-basis: 314px; }
+  .plush-ui .lobby .raid-grade button { gap: 4px; padding-inline: 8px; }
+  .plush-ui .lobby .raid-grade svg { width: 19px; }
+}
+@media (orientation: landscape) and (max-height: 530px) and (min-width: 700px) {
+  .plush-ui .lobby[data-stage="map"] .war-table { height: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .plush-ui .lobby[data-stage="map"] .war-table :is(.zone-board, .war-table-chart.pl-flip-card) { height: 100%; min-height: 0; max-height: 100%; }
+  .plush-ui .lobby[data-stage="map"] .war-table-chart .radar-screen { min-height: 0; }
+}

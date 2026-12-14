@@ -19,7 +19,7 @@ export default function FlipCard({ className, frontLabel, backLabel, front, back
   const turnOnTap = (event: MouseEvent<HTMLDivElement>) => {
     const start = pointerStart.current;
     pointerStart.current = null;
-    if (!start || !(event.target instanceof Element) || event.target.closest('button, input, label, a, canvas')) return;
+    if (!start || !(event.target instanceof Element) || event.target.closest('button, input, label, a')) return;
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 8) turn();
   };
 

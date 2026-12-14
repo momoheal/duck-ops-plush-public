@@ -1,20 +1,41 @@
+import { paintImpact, paintReward, quietMotion } from './plush-combat-hud';
+import { paintWetlands, paintWaterlilies } from './hatchery-wetlands';
+import { isBurn, paintBurn } from './plush-flame';
+import { paintPlushFieldFx } from './plush-field-fx';
+import { paintCritter } from './plush-critter-models';
+import { isCritter } from './plush-critters';
+import { paintFlatPatch } from './plush-livery';
+import { paintPromenade, paintQueenCourt, paintShop } from './queen-promenade';
+import { paintPlushRoomFloor, paintPlushRoomFixtures } from './plush-room-interiors';
+import { paintMeadow } from './meadow-fields';
+import { paintWinterGround } from './winter-ground';
+import { drawFlatMarks, paintFlatWings, paintTrialRoom } from './palace-trail';
+import { paintHauntFloor, paintHauntFixtures } from './playland-haunt';
+import { paintBlackSail } from './plush-black-sail';
+import { paintDecks, paintSeascape } from './seascape';
+import { handheld } from './frameBudget';
 import { paintShorePebbles } from './water-shore';
 import { SIGHT_FOG_COLOR, SIGHT_FOG_OPACITY } from './fog3d';
+import { drawSquadLinks } from './squad-art';
 import { RESCUE_KITS, RESCUE_SECONDS } from './rescue';
 import { paintFeltWater, PLUSH_BIOME } from './style-plush';
 import { portraitArt } from '../components/portrait-art';
 import { operatorArt } from '../components/operator-art';
 import { dialogueHudBounds, isDialogueBoss, type DialogueLine } from './dialogue';
 import { supplyIcon } from './supply-icons';
+import { BOSS_LINKS } from './boss-links';
+import { drawBossLinks } from './boss-link-art';
 import { ARMOR_ART_CELL, BOSS_SIGNATURE_COLORS, getCharacter, WEAPONS, LASER_WEAPONS, ENEMIES, EXTRACT_TIME, GULL_BEAK, GULL_FEATHERS, OPERATOR_EQUIPMENT_COLORS, RAPTOR_ART, RARITY_COLORS, RARITY_RGB, THROWABLE_IDS, THROWABLES, fmtMoney, fmtTime, type CharacterId, type WeaponDef } from './data';
 import { belongsToPyramidChamber, insidePyramid, pyramidChamberAt, propBox, F_SIGHT, ROAD_EDGE_WIDTH, ROYAL_PLAZA_BORDER_WIDTH, type FloorType, type GameMap, type RaidMapId, type Solid } from './map';
-import { bagUi, hudScale, type Action, type Input } from './input';
-import { FEATHER_COLORS, P_CASING, P_DEBRIS, P_DUST, P_FEATHER, P_FIRE, P_MUZZLE, P_RING, P_SMOKE, P_SPARK, P_STAR, TAU, type CombatBanner, type Container, type Enemy, type Game } from './game';
-import { LOOT_BOX_FINISH, STORAGE_RACK_FINISH, STORAGE_RACK_STOCK, drawParkRail, drawScenery, drawStorageFloorMarks } from './scenery';
-import { weaponIconUrl } from './gear-icons';
+import { bagUi, hudScale, type Input } from './input';
+import { FEATHER_COLORS, P_CASING, P_DEBRIS, P_DUST, P_FEATHER, P_FIRE, P_MUZZLE, P_RING, P_SMOKE, P_SPARK, P_STAR, TAU, type Container, type Enemy, type Game } from './game';
+import { paintLoot } from './stitched-loot';
+import { STORAGE_RACK_FINISH, STORAGE_RACK_STOCK, drawParkRail, drawScenery, drawStorageFloorMarks } from './scenery';
+import { weaponIconDataUrl } from './gear-icons';
 import { isCivilianVehicle, vehicleRamDamage, VEHICLES, type TankCondition, type TankPart, type Vehicle } from './vehicles';
 import { PROJECTILES, PROJECTILE_CORE, PROJECTILE_EDGE, PROJECTILE_INNER, projectileFrame, type ProjectileVisual } from './projectiles';
-import { dialogueText, translate } from '../i18n';
+import { dialogueText, getLocale, translate } from '../i18n';
+import { Drill, trainingCue } from './training';
 
 const armorIconAtlasUrl = new URL('../assets/armor-icons.webp', import.meta.url).href;
 
@@ -36,7 +57,18 @@ function paintPortrait(ctx: CanvasRenderingContext2D, art: ReturnType<typeof por
 }
 
 function paintBossPortrait(ctx: CanvasRenderingContext2D, id: Enemy['type'], x: number, y: number, size: number) {
-  paintPortrait(ctx, portraitArt(id), x, y, size);
+  // Preserve the portrait slot even while its sheet decodes on a cold launch.
+  const art = portraitArt(id);
+  const ready = art && portraitImages.get(art.url)?.naturalWidth;
+  if (!ready) {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(size / 32, size / 32);
+    ctx.beginPath(); ctx.moveTo(5, 22); ctx.lineTo(3, 9); ctx.lineTo(10, 14); ctx.lineTo(16, 5);
+    ctx.lineTo(22, 14); ctx.lineTo(29, 9); ctx.lineTo(27, 22); ctx.closePath();
+    ctx.fillStyle = '#ffca62'; ctx.fill(); ctx.strokeStyle = '#ffebbc'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#f29659'; ctx.fillRect(5, 24, 22, 3); ctx.restore();
+  }
+  paintPortrait(ctx, art, x, y, size);
 }
 
 function paintOperatorPortrait(ctx: CanvasRenderingContext2D, id: CharacterId, x: number, y: number, size: number) {
@@ -58,6 +90,7 @@ const PLAYER_STYLES: Record<CharacterId, DuckStyle> = {
   rabbit: { body:'#eee0d0', wing:'#e0d2c2', head:'#f6ead8', beak:'#ce9393', vest:OPERATOR_EQUIPMENT_COLORS.rabbit?.vest },
   gull: { body:GULL_FEATHERS[0], wing:GULL_FEATHERS[1], head:GULL_FEATHERS[2], beak:GULL_BEAK, vest:OPERATOR_EQUIPMENT_COLORS.gull?.vest },
   chick: { body:'#edd16b', wing:'#d6ab53', head:'#ffe295', beak:'#df924d', vest:OPERATOR_EQUIPMENT_COLORS.chick?.vest },
+  pilot:{body:'#ffe0a1',wing:'#efbe80',head:'#fff1c9',beak:'#f99637',helmet:'#797144',band:'#d73428'},
   duck: ST_PLAYER,
   tank: { body: '#b0bca1', wing: '#839580', head: '#d7d9b5', beak: '#eda14b', vest: '#334139', helmet: '#536952', visor: '#d8deaa' },
   scout: { body: '#a2e1ea', wing: '#63aec1', head: '#bfe8ea', beak: '#ef9f46', vest: '#2f5866', band: '#f18c44' },
@@ -70,11 +103,16 @@ const STYLES: Record<Enemy['type'], DuckStyle> = {
   pharaohFalcon: { ...ST_GOOSE, body:'#bc8a44', vest:'#386d76' }, teddyBear: { ...ST_GOOSE, body:'#b9846d', vest:'#9b5e78' },
   svdSharpshooter:{...ST_BANDIT,body:'#b18a5c',head:'#d4b28d',band:'#827655'},
   smokeRunner:{...ST_BANDIT,body:'#91a4ad',head:'#c4d0cf',band:'#5f9194'},
-  bandit: ST_BANDIT, elite: ST_ELITE, chicken: ST_CHICKEN, goose: ST_GOOSE,
+  fuseDuck: {...ST_BANDIT,body:"#ed5148"}, aegisDuck: {...ST_BANDIT,body:"#6abaff"}, gelDuck: {...ST_BANDIT,body:"#aadd44"},
+  bellFinch: { ...ST_CHICKEN, body: '#59b8b4', wing: '#277c85' },
+  springHare: { ...ST_CHICKEN, body: '#edafcf', wing: '#bd739b' },
+  crumbMouse: { ...ST_CHICKEN, body: '#c18655', wing: '#814f3e' },
+  bandit: ST_BANDIT, elite: ST_ELITE, chicken: ST_CHICKEN, harvest:{...ST_GOOSE,body:"#eeb14c",vest:"#427676"}, goose: ST_GOOSE,
   armored: { body: '#827887', wing: '#615464', head: '#b898a3', beak: '#ffb771', vest: '#48414e', helmet: '#59435b', visor: '#ff9273' },
   lookout: { body: '#d6b681', wing: '#9d784d', head: '#e5c796', beak: '#b86d32', vest: '#645039', band: '#e8b13b' },
   shield: { body: '#7d8a99', wing: '#586572', head: '#a9b6c2', beak: '#ffb771', vest: '#3f4a57', helmet: '#4a5663', visor: '#8fd0ff' },
   hen: { body: FEATHER_COLORS.hen[0], wing: FEATHER_COLORS.hen[1], head: FEATHER_COLORS.hen[2], beak: '#e09a2c', vest: '#754324', band: '#d94f3d' },
+  blackSail:{...ST_GOOSE,body:'#263047',wing:'#202f46',head:'#fef4d8',vest:'#233955',band:'#d78b31'},
   harborBoss: { ...ST_GOOSE, body: '#accad1', wing: '#557d89', head: '#cee6e8', vest: '#27475f', band: '#b14638' },
   foundryBoss: { ...ST_GOOSE, body: '#b38e7b', wing: '#75554b', head: '#d9bc9d', vest: '#523840', helmet: '#574147', visor: '#ff8542' },
   broodQueen: { body: '#e7e9c4', wing: '#a8bf72', head: '#f6f3d9', beak: '#ffb43b', vest: '#6c8247', band: '#ffd75e' },
@@ -405,6 +443,7 @@ export function drawMapThumbnail(c: HTMLCanvasElement, m: GameMap, markers = tru
     if (w.w && w.h) g.fillRect(w.x - w.w / 2, w.y - w.h / 2, w.w, w.h);
     else { g.beginPath(); g.arc(w.x, w.y, w.r, 0, TAU); g.fill(); }
   }
+  if(m.seascape)paintDecks(g,m.seascape);
   g.fillStyle = '#c4b393';
   for (const f of m.floors) g.fillRect(f.x, f.y, f.w, f.h);
   g.fillStyle = '#3a2f28';
@@ -461,6 +500,7 @@ export class Renderer {
   private scorch!: HTMLCanvasElement;
   private minimap: HTMLCanvasElement | null = null;
   private vignette: HTMLCanvasElement | null = null;
+  private snowLayer: HTMLCanvasElement | null = null;
   private waterLayer: HTMLCanvasElement | null = null;
   private roadPath: Path2D | null = null;
   private v = { l: 0, r: 0, t: 0, b: 0 };
@@ -704,6 +744,22 @@ export class Renderer {
         this.gearIconCache.set(supply, image);
       }
       if (image.complete && image.naturalWidth) this.ctx.drawImage(image, x - size / 2, y - size / 2, size, size);
+      else if (icon === 'bandages' || icon === 'medkits') {
+        const ctx = this.ctx;
+        ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24);
+        if (icon === 'bandages') ctx.rotate(-.64);
+        ctx.fillStyle = icon === 'bandages' ? '#ffcf96' : '#ff8982';
+        rr(ctx,-10,-7,20,14,4); ctx.fill();
+        ctx.strokeStyle = '#ffeacc'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.fillRect(-1.6,-5,3.2,10); ctx.fillRect(-5,-1.6,10,3.2); ctx.restore();
+      } else if (THROWABLE_IDS.some(id => id === icon)) {
+        const ctx = this.ctx;
+        ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24);
+        ctx.fillStyle = '#85ba9f'; ctx.strokeStyle = '#eaffd5'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(0, 2, 7.5, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffe098'; ctx.fillRect(-3,-9,6,4);
+        ctx.fillStyle = '#d5f7ce'; ctx.fillRect(-5,1,10,2); ctx.restore();
+      }
       return;
     }
     if (icon.startsWith('gear:')) {
@@ -712,11 +768,12 @@ export class Renderer {
         let img = this.gearIconCache.get(id);
         if (!img) {
           img = new Image();
-          img.src = weaponIconUrl(id.slice(2));
+          img.src = weaponIconDataUrl(id.slice(2));
           this.gearIconCache.set(id, img);
         }
         if (img.complete && img.naturalWidth > 0) {
-          this.ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+          const iconHeight = size * 88 / 144;
+          this.ctx.drawImage(img, x - size / 2, y - iconHeight / 2, size, iconHeight);
           return;
         }
         this.ctx.drawImage(this.emoji('GUN'), x - size / 2, y - size / 2, size, size);
@@ -739,7 +796,7 @@ export class Renderer {
     // Keep text at native density on phones. The budget caps large canvases
     // independently of particle quality or the WebGL world's resolution.
     const maxD = Math.max(1, Math.min(3, Math.sqrt(4_800_000 / Math.max(1, w * h))));
-    this.dpr = Math.min(window.devicePixelRatio || 1, maxD);
+    this.dpr = Math.min(window.devicePixelRatio || 1, handheld?Math.min(1.75,maxD):maxD);
     const width = Math.max(1, Math.round(w * this.dpr));
     const height = Math.max(1, Math.round(h * this.dpr));
     if (this.canvas.width !== width) this.canvas.width = width;
@@ -752,46 +809,57 @@ export class Renderer {
     game.cam.base = Math.max(0.5, Math.min(1.7, Math.sqrt((w * h) / target)));
     game.viewW = w; game.viewH = h;
     game.maxParticles = this.quality >= 2 ? 700 : this.quality === 1 ? 450 : 260;
-    if (!this.overlay) {
-      const vc = mk(Math.max(2, w / 2), Math.max(2, h / 2)), g = vc.getContext('2d')!;
-      const cx = vc.width / 2, cy = vc.height / 2;
-      const grd = g.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.55, cx, cy, Math.hypot(cx, cy));
-      grd.addColorStop(0, 'rgba(6,8,12,0)');
-      grd.addColorStop(1, 'rgba(6,8,12,0.6)');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, vc.width, vc.height);
-      this.vignette = vc;
-    }
+    const vc = mk(Math.max(2, w / 2), Math.max(2, h / 2)), g = vc.getContext('2d')!;
+    const cx = vc.width / 2, cy = vc.height / 2;
+    const grd = g.createRadialGradient(cx, cy, Math.min(cx, cy) * 0.55, cx, cy, Math.hypot(cx, cy));
+    grd.addColorStop(0, 'rgba(6,8,12,0)');
+    grd.addColorStop(1, 'rgba(6,8,12,0.6)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, vc.width, vc.height);
+    this.vignette = vc;
     if (this.staticMap !== game.map) this.buildStatic(game);
   }
 
   private buildStatic(game: Game) {
     this.staticMap = game.map;
-    this.minimap = null;
-    if (this.overlay && game.mode === 'demo') return;
+    this.lily = [];
     const m = game.map;
-    this.roadPath = mapRoads(m);
-    if (!this.overlay) {
-      this.lily = [];
-      this.waterLayer = null;
-      if (m.water.length) {
-        const scale = Math.min(1, 1800 / Math.max(m.w, m.h));
-        const layer = mk(Math.ceil(m.w * scale), Math.ceil(m.h * scale));
-        const ctx = layer.getContext('2d')!;
-        ctx.scale(layer.width / m.w, layer.height / m.h);
-        paintFeltWater(ctx, m.water, m.w, m.h);
-        paintShorePebbles(ctx, m.water, m.w, m.h);
-        this.waterLayer = layer;
+    this.waterLayer = null;
+    this.snowLayer = null;
+    if (!this.overlay && (game.mapId==='outpost' || game.mapId==='airbase')) {
+      const scale = Math.min(1, 1800 / Math.max(m.w,m.h));
+      const layer = mk(Math.ceil(m.w*scale),Math.ceil(m.h*scale));
+      const c = layer.getContext('2d')!;
+      c.scale(layer.width/m.w,layer.height/m.h);
+      paintWinterGround(c,m,game.mapId==='airbase');
+      this.snowLayer = layer;
+    }
+    if (!this.overlay && m.water.length) {
+      const scale = Math.min(1, 1800 / Math.max(m.w,m.h));
+      const layer = mk(Math.ceil(m.w*scale),Math.ceil(m.h*scale));
+      const ctx = layer.getContext('2d')!;
+      ctx.scale(layer.width/m.w,layer.height/m.h);
+      if(m.seascape){
+        paintSeascape(ctx,m);paintDecks(ctx,m.seascape);
+        for(const boat of m.seascape.boats)drawScenery(ctx,boat,0);
+      }else{
+        if(game.mapId==='hatchery') paintWetlands(ctx,m);
+        paintFeltWater(ctx,m.water,m.w,m.h);
+        if(game.mapId==='hatchery') paintWaterlilies(ctx);
+        paintShorePebbles(ctx,m.water,m.w,m.h);
       }
-      this.tall = m.solids.filter((s) => (s.f & F_SIGHT) && s.kind !== 'bound');
-      this.low = m.solids.filter((s) => !(s.f & F_SIGHT) && s.kind !== 'water' && s.kind !== 'container' && s.kind !== 'bound');
-      const rnd = seeded(5);
-      for (const w of m.water) {
-        if (w.w && w.h) continue; // open sea / harbour water has no pond lilies
-        for (let i = 0; i < 2; i++) {
-          const a = rnd() * TAU, d = rnd() * Math.max(1, w.r - 40);
-          this.lily.push({ x: w.x + Math.cos(a) * d, y: w.y + Math.sin(a) * d, r: 7 + rnd() * 6 });
-        }
+      this.waterLayer = layer;
+    }
+    this.tall = m.solids.filter((s) => (s.f & F_SIGHT) && s.kind !== 'bound');
+    this.low = m.solids.filter((s) => !(s.f & F_SIGHT) && s.kind !== 'water' && s.kind !== 'container' && s.kind !== 'bound');
+    this.roadPath = mapRoads(m);
+    const rnd = seeded(5);
+    for (const w of m.water) {
+      if (game.mapId==='hatchery') break; // Already embroidered into the water layer.
+      if (w.w && w.h) continue; // open sea / harbour water has no pond lilies
+      for (let i = 0; i < 2; i++) {
+        const a = rnd() * TAU, d = rnd() * Math.max(1, w.r - 40);
+        this.lily.push({ x: w.x + Math.cos(a) * d, y: w.y + Math.sin(a) * d, r: 7 + rnd() * 6 });
       }
     }
     this.minimap = mk(m.w / 10, m.h / 10);
@@ -835,21 +903,40 @@ export class Renderer {
     ctx.fillStyle = this.groundPatterns[g.mapId] ?? this.grass;
     ctx.fillRect(Math.max(0, v.l), Math.max(0, v.t), Math.min(g.map.w, v.r) - Math.max(0, v.l), Math.min(g.map.h, v.b) - Math.max(0, v.t));
     const raid = g.mode !== 'demo';
+    if(g.mapId==='spool') paintMeadow(ctx,true);
+    if(g.map.gauntlet) paintFlatWings(ctx,g.map);
+    if(g.mapId==='hatchery' && this.waterLayer) ctx.drawImage(this.waterLayer,0,0,g.map.w,g.map.h);
+    if (this.snowLayer) ctx.drawImage(this.snowLayer,0,0,g.map.w,g.map.h);
     this.drawPads(g);
     this.drawRoads(g);
+    if (g.mapId === 'hatchery') paintPromenade(this.ctx, g.map);
     this.drawFloors(g);
+    if(g.map.gauntlet) drawFlatMarks(ctx,g.gauntletStage);
     this.drawWater(g);
     this.drawDecor(g);
     this.drawExtractGround(g);
     this.drawDecals(g);
     this.drawGroundShadows(g);
     this.drawScenery(g);
+    if (g.pirateShip) paintBlackSail(ctx,g.pirateShip,g.realT);
     this.drawContainers(g);
     this.drawLow();
     this.drawParticles(g, 0);
+    // Lay the fire below actors just as in the depth-tested view; smoke remains above them.
+    for (const f of g.fires) {
+      if (isBurn(f, g.mapId) && this.inView(f.x, f.y, f.r + 75)) paintBurn(ctx, f, g.maxParticles <= 450);
+    }
+    if (g.smokes.length || g.plushBursts.length) paintPlushFieldFx(ctx,g,(x,y,r)=>this.inView(x,y,r));
     this.drawGrenades(g);
     this.drawEnemies(g);
     if (raid && (!g.player.dead || g.outcome === 'extract')) {
+      if (g.squad && !g.activeVehicle) for (const m of g.squad.members) {
+        if (m.hp <= 0 || !this.inView(m.x, m.y, 64)) continue;
+        drawDuck(ctx, m.x, m.y, m.angle, 12, PLAYER_STYLES[m.id], m.walk, m.flash > .6,
+          WEAPONS[m.weapon], m.kick, 0, false, m.id, m.aimAngle);
+        ctx.strokeStyle=m.tint; ctx.lineWidth=2;
+        ctx.beginPath(); ctx.ellipse(m.x,m.y,18,17,0,0,TAU); ctx.stroke();
+      }
       this.drawPlayer(g);
       this.drawRescueActor(g);
     }
@@ -879,9 +966,7 @@ export class Renderer {
     project: (x: number, y: number, height?: number) => { x: number; y: number },
   ) {
     this.trackPerf(dt, g);
-    // The lobby has no HUD. Prepare its minimap only when the map enters play
-    // (including the deployment frame before the HUD becomes visible).
-    if (this.staticMap !== g.map || (!this.minimap && g.mode !== 'demo')) this.buildStatic(g);
+    if (this.staticMap !== g.map) this.buildStatic(g);
     const { ctx, W, H } = this;
     this.useScreenPixels();
     ctx.clearRect(0, 0, W, H);
@@ -889,6 +974,7 @@ export class Renderer {
       this.drawScreenFx(g, project);
       this.drawLasers(g,project);
       this.drawSignatureFx(g,project);
+      if (g.squad) drawSquadLinks(ctx, g, (x,y) => project(x,y,23));
       this.drawRescueLabel(g,inp,(x,y)=>project(x,y,64));
       for (const b of g.bullets) {
         if (!b.cargo) continue;
@@ -945,7 +1031,8 @@ export class Renderer {
       }
       if (g.nearVehicle && !g.activeVehicle && !g.player.dead) {
         const point = project(g.nearVehicle.x, g.nearVehicle.y, 46);
-        const caption = g.vehicleLocked(g.nearVehicle) ? '击败烈焰王牌后解锁战斗机'
+        const caption = g.isPostPlane(g.nearVehicle) ? (inp.touchMode ? '进入 · 空邮救援机' : '[E] 驾驶 · 空邮救援机')
+          : g.vehicleLocked(g.nearVehicle) ? '击败烈焰王牌后解锁战斗机'
           : inp.touchMode ? `进入 · ${VEHICLES[g.nearVehicle.kind].name}`
           : `[E] 驾驶 · ${VEHICLES[g.nearVehicle.kind].name}`;
         ctx.font = `700 13px ${FONT_CN}`;
@@ -982,25 +1069,13 @@ export class Renderer {
     let target: { x: number; y: number } | undefined;
     let label = '';
     if (g.training) {
-      const stage = g.tutorialStage;
-      const crate = g.containers.find((c) => c.type === 'weaponcase');
-      const supply = g.containers.find((c) => c.type === 'crate');
-      const body = g.containers.filter((c) => c.body && c.items.some((item) => !item.taken))
-        .sort((a, b) => distance(a) - distance(b))[0];
-      if (stage <= 1) { target = crate; label = '军械室 · 枪盒'; }
-      if (stage === 3) {
-        target = body && distance(body) < 180 ? body : supply;
-        label = target === body ? '搜刮遗体' : '补给箱';
-      }
-      if (stage === 4 || stage === 6) {
-        const truck = g.vehicles.find((v) => v.kind === 'pickupF150' && v.hp > 0);
-        const practice = stage === 4 && !g.tutorialDrove && truck && distance(g.extracts[0]) > 360;
-        target = practice ? truck : g.extracts[0];
-        label = practice ? '车库 · 驾驶' : '撤离';
-      }
+      const cue = trainingCue(g, false, getLocale() === 'en');
+      if (cue.interact || g.tutorialStage === Drill.Extract && g.exZone) return;
+      target = cue.point;
+      label = cue.label ?? '';
     } else if (vehicle && !g.activeVehicle) {
       target = vehicle;
-      label = g.vehicleLocked(vehicle) ? '载具锁定' : VEHICLES[vehicle.kind].name;
+      label = g.vehicleLocked(vehicle) ? '载具锁定' : g.isPostPlane(vehicle) ? '空邮救援机' : VEHICLES[vehicle.kind].name;
     }
     if (!target || player.dead) return;
     const point = project(target.x, target.y, 55);
@@ -1122,6 +1197,7 @@ export class Renderer {
     const ctx = this.ctx;
     for (const p of g.map.pads) {
       if (p.x > this.v.r || p.x + p.w < this.v.l || p.y > this.v.b || p.y + p.h < this.v.t) continue;
+      if (g.mapId==='outpost' && ['base','platform','frozen_soil'].includes(p.type)) continue;
       switch (p.type) {
         case 'base':
           ctx.fillStyle = '#8f8873';
@@ -1208,11 +1284,13 @@ export class Renderer {
     const palette: Record<RaidMapId, { shoulder: string; base: string; crown: string; mark: string; dash: number[] }> = {
       desert: { shoulder:'#ab8558', base:'#bf9668', crown:'#d4b17b', mark:'#f5dfae', dash:[16,11] },
       playland: { shoulder:'#91778d', base:'#b389a1', crown:'#d7a7b2', mark:'#ffe5cb', dash:[12,10] },
+      skerries: {shoulder:'#b78358',base:'#efc793',crown:'#edbc8b',mark:'#fff2b3',dash:[10,14]},
+      spool: {shoulder:'#d39576',base:'#edbe92',crown:'#efc99f',mark:'#fff5cc',dash:[15,13]},
       island: { shoulder: '#97794c', base: '#b39563', crown: 'rgba(120,92,58,0.35)', mark: 'rgba(120,92,58,0.35)', dash: [26, 20] },
       harbor: { shoulder: '#454b4c', base: '#747b78', crown: 'rgba(210,200,164,0.54)', mark: 'rgba(216,207,177,0.7)', dash: [18, 24] },
       foundry: { shoulder: '#3b3c3b', base: '#5c5c56', crown: 'rgba(180,145,91,0.28)', mark: 'rgba(219,177,99,0.72)', dash: [24, 18] },
       hatchery: { shoulder: '#4e4934', base: '#786543', crown: 'rgba(157,131,78,0.34)', mark: 'rgba(194,172,119,0.58)', dash: [9, 25] },
-      outpost: { shoulder: '#718b95', base: '#d9e5e7', crown: 'rgba(116,148,159,0.5)', mark: 'rgba(239,249,249,0.82)', dash: [20, 21] },
+      outpost: { shoulder: '#7499b2', base: '#abcadb', crown: 'rgba(116,148,159,0.5)', mark: 'rgba(239,249,249,0.82)', dash: [20, 21] },
       mausoleum: { shoulder: '#51534d', base: '#928972', crown: 'rgba(204,189,152,0.45)', mark: 'rgba(215,204,172,0.7)', dash: [11, 17] },
       airbase: { shoulder: '#3c3f42', base: '#66625c', crown: 'rgba(255,255,255,0.5)', mark: 'rgba(250,250,245,0.85)', dash: [30, 26] },
       vehicleRange: { shoulder: '#4d584b', base: '#8d9280', crown: '#bdc3af', mark: '#e1d9a3', dash: [22, 22] },
@@ -1275,12 +1353,13 @@ export class Renderer {
     const ctx = this.ctx, w = g.map.water;
     if (!w.some((pool) => this.inView(pool.x, pool.y, (pool.w || pool.r * 2) + 40))) return;
     const frozen = g.mapId === 'outpost';
-    if (this.waterLayer) ctx.drawImage(this.waterLayer,0,0,g.map.w,g.map.h);
+    if (g.mapId!=='hatchery' && this.waterLayer) ctx.drawImage(this.waterLayer,0,0,g.map.w,g.map.h);
     const t = g.realT;
     ctx.strokeStyle = frozen ? 'rgba(220,242,246,0.27)' : 'rgba(205,232,216,0.16)';
     ctx.lineWidth = .8;
     for (let i = 0; i < w.length; i++) {
       const c = w[i];
+      if(g.mapId==='hatchery' && !c.w) continue; // Lobes are connected; ripple only in the wider channels.
       const rw = c.w || c.r * 2;
       for (let k = 0; k < 2; k++) {
         const ph = (t * 0.35 + i * 0.3 + k * 0.5) % 1;
@@ -1330,12 +1409,22 @@ export class Renderer {
     const ctx = this.ctx, v = this.v;
     for (const f of g.map.floors) {
       if (f.x > v.r || f.x + f.w < v.l || f.y > v.b || f.y + f.h < v.t) continue;
+      if (((g.mapId === 'hatchery'||g.mapId==='outpost') && !f.roofed) || (g.mapId==='airbase' && f.name==='冰霜雪原')) continue;
       ctx.fillStyle = this.floorPat[f.type];
       ctx.fillRect(f.x, f.y, f.w, f.h);
       ctx.strokeStyle = 'rgba(0,0,0,0.16)';
       ctx.lineWidth = 14;
       ctx.strokeRect(f.x + 20, f.y + 20, f.w - 40, f.h - 40);
+      paintPlushRoomFloor(ctx,f,g.mapId);
+      if(g.map.gauntlet) paintTrialRoom(ctx,f);
       drawStorageFloorMarks(ctx, f);
+      if (f.name === '鸭后别墅') paintQueenCourt(ctx, f);
+      else if (g.mapId === 'hatchery') paintShop(ctx, f);
+      if (g.mode !== 'demo' && g.player.x >= f.x && g.player.y >= f.y && g.player.x <= f.x+f.w && g.player.y <= f.y+f.h) paintPlushRoomFixtures(ctx,f,g.mapId);
+      if (f.name === '缝影鬼屋') {
+        paintHauntFloor(ctx, f);
+        paintHauntFixtures(ctx, f, g.realT);
+      }
     }
   }
 
@@ -1503,6 +1592,7 @@ export class Renderer {
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
     ctx.beginPath();
     for (const s of this.tall) {
+      if (s.kind === 'raid_gate' && s.dead) continue;
       if (s.kind === 'asset' && (g.mapId === 'desert' || g.mapId === 'playland')) continue;
       if (s.x > this.v.r || s.x + s.w < this.v.l || s.y > this.v.b || s.y + s.h < this.v.t) continue;
       ctx.rect(s.x + 6, s.y + 8, s.w, s.h);
@@ -1540,7 +1630,8 @@ export class Renderer {
         const type = c.etype ?? 'bandit';
         const st = STYLES[type], def = ENEMIES[type];
         ctx.globalAlpha = 0.92;
-        if (type === 'teddyBear') drawBearCorpse(ctx,c);
+        if (isCritter(type)) paintCritter(ctx,type,c.x,c.y,c.w / 2,c.angle,0,undefined,true);
+        else if (type === 'teddyBear') drawBearCorpse(ctx,c);
         else drawDuck(ctx, c.x, c.y, c.angle, c.w / 2, st, 0, false, null, 0, type === 'chicken' ? 1 : def.boss ? 2 : 0, true);
         ctx.globalAlpha = 1;
       } else if (c.type === 'vending') {
@@ -1593,38 +1684,11 @@ export class Renderer {
       case 'toolbox':
       case 'medbox':
       case 'weaponcase':
-      case 'duffel': {
-        const { wood, lid, trim, lock } = LOOT_BOX_FINISH;
-        rounded(x, y, w, h, c.type === 'duffel' ? 6 : 3, wood, trim, 2.5);
-        ctx.fillStyle = c.type === 'duffel' ? '#b3835c' : lid;
-        ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
-        ctx.fillStyle = trim;
-        for (const offset of [.16, .84]) ctx.fillRect(x + w * offset - 1.3, y + 2, 2.6, h - 4);
-        rounded(x + w * .37, y + h * .62, w * .26, h * .2, 1.5, trim);
-        rounded(x + w * .42, y + h * .65, w * .16, h * .13, 1, lock);
-        if (c.type === 'crate') {
-          ctx.fillStyle = '#945d32'; ctx.fillRect(x + w * .24, y + h * .44, w * .52, 1);
-          ctx.fillStyle = '#e7b477'; ctx.fillRect(x + w * .24, y + h * .27, w * .52, 1.2);
-          ctx.fillStyle = '#c8b28b'; ctx.fillRect(x + w * .59, y + h * .47, w * .13, 2);
-        } else if (c.type === 'toolbox' || c.type === 'weaponcase') {
-          ctx.fillStyle = '#566165'; ctx.fillRect(x + w * .27, y + h * .33, w * .46, 2.2);
-          if (c.type === 'weaponcase') {
-            ctx.fillStyle = '#dfbd54';
-            for (const offset of [.32, .56]) ctx.fillRect(x + w * offset, y + h * .33, w * .095, 2.2);
-          } else {
-            ctx.fillStyle = '#c7cbc1'; ctx.fillRect(x + w * .27, y + h * .47, w * .46, 1.5);
-          }
-        } else if (c.type === 'duffel') {
-          ctx.fillStyle = '#d8b38c'; ctx.fillRect(x + w * .22, y + h * .34, w * .56, 1.4);
-          ctx.fillStyle = '#645043'; ctx.fillRect(x + w * .59, y + h * .4, w * .14, h * .15);
-        } else {
-          rounded(x + w * .38, y + h * .19, w * .24, h * .37, 1.8, '#ebe1ce');
-          rounded(x + w * .413, y + h * .33, w * .174, h * .09, 1, '#ac5147');
-          rounded(x + w * .47, y + h * .25, w * .06, h * .24, 1, '#ac5147');
-          ctx.fillStyle = '#ebbe91'; ctx.fillRect(x + w * .22, y + h * .7, w * .09, 1.2);
-        }
-        break;
-      }
+      case 'duffel':
+      case 'treasure_chest':
+        paintLoot(ctx,c.type,x,y,w,h,c.open>0);
+        if (done) rounded(x,y,w,h,4,'rgba(20,20,20,.35)');
+        return;
       case 'pc':
         rounded(x, y, w, h, 3, '#604b3b', '#302822', 1.2);
         rounded(x + 3, y + 3, w - 6, h - 6, 2, '#414852');
@@ -1671,16 +1735,6 @@ export class Renderer {
         ctx.fillStyle = '#4c585b'; ctx.beginPath(); ctx.arc(c.x + sh, c.y, 3.2, 0, TAU); ctx.fill();
         ctx.strokeStyle = '#454b52'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(c.x + sh, c.y); ctx.lineTo(c.x + sh + Math.cos(t + c.id) * 5, c.y + Math.sin(t + c.id) * 5); ctx.stroke();
         break;
-      case 'treasure_chest':
-        ctx.fillStyle = '#493321'; rr(ctx, x, y + h * 0.18, w, h * 0.78, 4); ctx.fill();
-        ctx.fillStyle = '#9a6533'; rr(ctx, x + 2, y + h * 0.2, w - 4, h * 0.7, 3); ctx.fill();
-        ctx.fillStyle = '#b77d3d'; rr(ctx, x + 3, y + 2, w - 6, h * 0.42, 5); ctx.fill();
-        ctx.strokeStyle = '#5e3d22'; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.fillStyle = '#e3b953'; ctx.fillRect(x + 4, y + h * 0.43, w - 8, 3);
-        ctx.fillRect(x + w * 0.17, y + 3, 3, h - 6); ctx.fillRect(x + w * 0.78, y + 3, 3, h - 6);
-        ctx.fillStyle = '#f2d477'; rr(ctx, x + w * 0.43, y + h * 0.38, w * 0.16, h * 0.28, 2); ctx.fill();
-        ctx.fillStyle = '#815526'; ctx.beginPath(); ctx.arc(x + w / 2, y + h * 0.52, 1.4, 0, TAU); ctx.fill();
-        break;
       case 'coin_pile': {
         const coins = [
           [x + w * 0.28, y + h * 0.55, 5], [x + w * 0.52, y + h * 0.68, 5.5], [x + w * 0.72, y + h * 0.48, 4.5],
@@ -1695,7 +1749,7 @@ export class Renderer {
         break;
       }
     }
-    if (c.open > 0 && c.type !== 'duffel') {
+    if (c.open > 0) {
       ctx.fillStyle = 'rgba(15,12,8,0.55)';
       ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
     }
@@ -1735,6 +1789,7 @@ export class Renderer {
           ctx.fill();
           ctx.fillStyle = 'rgba(255,255,255,0.18)';
           if (horiz) ctx.fillRect(s.x + s.w * 0.3, s.y + 8, s.w * 0.4, 3); else ctx.fillRect(s.x + 8, s.y + s.h * 0.3, 3, s.h * 0.4);
+          paintFlatPatch(ctx, 'car', s.x, s.y, s.w, s.h, s.v);
           break;
         }
         case 'pump':
@@ -1858,6 +1913,7 @@ export class Renderer {
   private drawZones(g: Game) {
     const ctx = this.ctx;
     for (const f of g.fires) {
+      if (isBurn(f, g.mapId)) continue;
       const fade = Math.min(1, (f.dur - f.t) / 1.2);
       const grd = ctx.createRadialGradient(f.x, f.y, 6, f.x, f.y, f.r);
       grd.addColorStop(0, f.cotton ? `rgba(243,174,211,${0.45 * fade})` : f.sunlight ? `rgba(255,197,83,${0.68 * fade})` : `rgba(255,140,40,${0.3 * fade})`);
@@ -1901,7 +1957,8 @@ export class Renderer {
       let ang = e.aim;
       if (e.special === 'stun') ang += Math.sin(g.realT * 20) * 0.3;
       const paint = () => {
-        if (g.mapId === 'desert' || e.type === 'pharaohFalcon') drawDesertRaptor(ctx, e, ang);
+        if (isCritter(e.type)) paintCritter(ctx,e.type,e.x,e.y,e.r,ang,e.walk,e.critter);
+        else if (g.mapId === 'desert' || e.type === 'pharaohFalcon') drawDesertRaptor(ctx, e, ang);
         else drawDuck(ctx, e.x, e.y, ang, e.r, STYLES[e.type], e.walk, e.flash > 0, e.weapon, e.kick, kind);
       };
       if (e.special === 'honkWind' || e.special === 'chargeWind' || e.special === 'summonWind') {
@@ -2130,6 +2187,7 @@ export class Renderer {
     };
     for (const s of this.tall) {
       if (s.x > v.r || s.x + s.w < v.l || s.y > v.b || s.y + s.h < v.t) continue;
+      if (s.kind==='raid_gate' && s.dead) continue;
       const x0 = s.x, y0 = s.y, x1 = s.x + s.w, y1 = s.y + s.h;
       if (ey > y0) q(x0, y0, x1, y0);
       if (ex < x1) q(x1, y0, x1, y1);
@@ -2160,7 +2218,18 @@ export class Renderer {
     for (const s of vis) if (s.kind === 'wall') ctx.rect(s.x + 2, s.y + 2, s.w - 4, 3);
     ctx.fill();
     for (const s of vis) {
-      if (s.kind === 'cargo') {
+      if (s.kind==='raid_gate' && !s.dead) {
+        ctx.fillStyle='#453344'; ctx.fillRect(s.x,s.y,s.w,s.h);
+        ctx.fillStyle='#e1b765';
+        const horizontal=s.w>s.h;
+        for(let at=3; at<Math.max(s.w,s.h);at+=16) {
+          if(horizontal)ctx.fillRect(s.x+at,s.y,6,s.h);
+          else ctx.fillRect(s.x,s.y+at,s.w,6);
+        }
+      } else if (s.kind==='castle_wall') {
+        ctx.fillStyle='#6f3650'; ctx.fillRect(s.x,s.y,s.w,s.h);
+        ctx.strokeStyle='#ddb878';ctx.lineWidth=2;ctx.strokeRect(s.x+2,s.y+2,s.w-4,s.h-4);
+      } else if (s.kind === 'cargo') {
         const cols = ['#c8641e', '#2f6c9e', '#a8352b'];
         ctx.fillStyle = cols[s.v % 3];
         ctx.fillRect(s.x, s.y, s.w, s.h);
@@ -2170,6 +2239,7 @@ export class Renderer {
         else for (let y = s.y + 6; y < s.y + s.h - 4; y += 9) ctx.fillRect(s.x + 3, y, s.w - 6, 3);
         ctx.strokeStyle = 'rgba(0,0,0,0.45)';
         ctx.lineWidth = 3;
+        paintFlatPatch(ctx, 'cargo', s.x, s.y, s.w, s.h, s.v);
         ctx.strokeRect(s.x + 1.5, s.y + 1.5, s.w - 3, s.h - 3);
       } else if (s.kind === 'train') {
         const cols = ['#6b3d2b', '#3d4a5c', '#5e6150'];
@@ -2422,7 +2492,7 @@ export class Renderer {
 
   private drawRescueActor(g: Game) {
     const buddy = g.rescueBuddy;
-    if (!buddy || !this.inView(buddy.x,buddy.y,60)) return;
+    if (!buddy || (buddy.rescued && g.isPostPlane(g.activeVehicle)) || !this.inView(buddy.x,buddy.y,60)) return;
     const { x, y, characterId } = buddy;
     const ctx = this.ctx;
     if (!buddy.rescued) {
@@ -2471,6 +2541,7 @@ export class Renderer {
 
   private drawWorldLabels(g: Game, inp: Input, project: (x: number, y: number) => { x: number; y: number }) {
     const ctx = this.ctx;
+    if (g.squad) drawSquadLinks(ctx, g, project);
     this.drawRescueLabel(g,inp,(x,y)=>project(x,y-36));
     for (const e of g.enemies) {
       if (e.dead || e.visA < .3 || !this.inView(e.x,e.y,60)) continue;
@@ -2510,7 +2581,7 @@ export class Renderer {
     const point=project(v.x,v.y,v.altitude+78);
     const x=point.y>21 && this.H>420 ? point.x : this.W*.5;
     const y=point.y>21 && this.H>420 ? point.y-12 : 16;
-    const label=v.flying ? '[空格] 降落' : '[E] 离开';
+    const label=v.flying ? '[空格] 降落' : g.isPostPlane(v) ? (v.altitude>1 ? '降落中' : '[空格] 起飞 · [E] 离开') : '[E] 离开';
     this.ctx.font='800 11px '+FONT_CN;
     const width=this.ctx.measureText(label).width+10;
     this.panel(x-width/2,y-8,width,16,6);
@@ -2524,7 +2595,9 @@ export class Renderer {
       const a=Math.abs(px.x-p.x), b=Math.abs(py.y-p.y);
       ctx.fillStyle=color+'35';ctx.strokeStyle=color;ctx.lineWidth=2;
       ctx.beginPath();ctx.ellipse(p.x,p.y,a,b,0,0,TAU);ctx.fill();
-      ctx.setLineDash([7,5]);ctx.stroke();ctx.setLineDash([]);
+      ctx.setLineDash(progress>.8?[]:[7,5]);ctx.stroke();ctx.setLineDash([]);
+      ctx.strokeStyle=progress>.8?'#fff8cd':color;
+      ctx.lineWidth=1+progress*2;
       ctx.beginPath();ctx.ellipse(p.x,p.y,a*progress,b*progress,0,0,TAU);ctx.stroke();
       return p;
     };
@@ -2564,7 +2637,13 @@ export class Renderer {
         for(const p of polygon) ctx.lineTo(p.x,p.y);
         ctx.closePath();ctx.fillStyle=color+'32';ctx.fill();
         ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();
+        if(e.castSkill==='reap'){
+          ctx.strokeStyle='#53343d';ctx.lineWidth=5;ctx.stroke();
+          ctx.strokeStyle='#f6ff77';ctx.lineWidth=2;ctx.stroke();
+        }
         const crack=e.castSkill==='fissure';
+        ctx.strokeStyle=progress>.8?'#fff8cd':color;
+        ctx.lineWidth=crack?3.5:2.5;
         ctx.setLineDash(crack?[]:[9,7]);
         ctx.beginPath();
         for(let i=0;i<=8;i++) {
@@ -2589,6 +2668,7 @@ export class Renderer {
       ctx.strokeStyle='#4d2d32';ctx.lineWidth=3;ctx.stroke();
     }
     ctx.globalAlpha=1;
+    for (const e of g.enemies) if (e.link && !e.dead) drawBossLinks(ctx,e,project);
     if(g.player.rootT>0) {
       const {x,y}=ring(g.player.x,g.player.y,29,'#e5acff',.65);
       chain(x,y-19,'#f7deff');
@@ -2603,14 +2683,34 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = 'rgba(10,10,14,0.85)';
-    for (const feedback of g.texts) {
-      const age = feedback.max-feedback.life;
-      const size = Math.round(feedback.size*(1+Math.max(0,.12-age)*4));
-      const p = project(feedback.x,feedback.y,age);
-      const x = Math.round(p.x*this.scaleX)/this.scaleX;
-      const y = Math.round(p.y*this.scaleY)/this.scaleY;
-      ctx.globalAlpha = Math.min(1,(feedback.life/feedback.max)*2.5);
+    const placed: { x: number; y: number; half: number; height: number }[] = [];
+    const crowdedTop = g.enemies.some(e => e.def.boss && !e.dead) ? (g.map.gauntlet ? 86 : 54) : 0;
+    // The game already folds repeat hits per enemy. Reserve separate rows for
+    // simultaneous break/critical labels, keeping the impact itself uncovered.
+    for (let i = g.texts.length - 1; i >= 0; --i) {
+      const feedback = g.texts[i], age = feedback.max - feedback.life;
+      const size = Math.round(feedback.size * (quietMotion() ? 1 : 1 + Math.max(0, .12-age)*2.8));
+      const p = project(feedback.x, feedback.y, age);
       ctx.font = `800 ${size}px ${FONT_NUM}`;
+      const half = ctx.measureText(feedback.text).width / 2 + 3;
+      let x = Math.round(p.x*this.scaleX)/this.scaleX;
+      let y = Math.round((p.y - (feedback.owner ? 10 : 2))*this.scaleY)/this.scaleY;
+      for (let step = 0; step < 4; step++) {
+        const above = placed.find(b => Math.abs(x - b.x) < half + b.half && Math.abs(y - b.y) < (size + b.height)/2 + 3);
+        if (!above) break;
+        y = above.y - (above.height + size)/2 - 4;
+      }
+      if (y < crowdedTop + size/2 && Math.abs(x - this.W/2) < this.W * .285) {
+        // A second simultaneous label (e.g. armour break) may run into the boss
+        // bar. Place it beside, not above, its number; never cover the impact.
+        const dir = x > this.W/2 ? 1 : -1;
+        x += dir * (half + 23);
+        y = Math.max(crowdedTop + size/2 + 2, p.y - 5);
+        if (placed.some(b => Math.abs(x-b.x) < half + b.half && Math.abs(y-b.y) < (size+b.height)/2 + 3)) continue;
+      }
+      if (y < size || y < p.y - 82) continue;
+      placed.push({ x, y, half, height: size });
+      ctx.globalAlpha = Math.min(1, (feedback.life/feedback.max)*2.5);
       ctx.strokeText(feedback.text,x,y);
       ctx.fillStyle = feedback.color;
       ctx.fillText(feedback.text,x,y);
@@ -2754,13 +2854,14 @@ export class Renderer {
       ctx.fillStyle = '#ffdb68';
       ell(ctx, mx + p.x * sc, my + p.y * sc, 4, 4);
       const message = g.msgs.at(-1);
-      if (!v) this.drawWeapon(W - 20, H - 14, u, touch);
+      if (!v) this.drawWeapon(touch ? W / 2 - (W < 500 ? 24 * u : 0) : W - 20, H - 14, u, touch);
       if (g.ended && g.banner) {
         const center = H * .76;
         this.panel(W / 2 - 120 * u, center - 25 * u, 240 * u, 53 * u);
         this.txt(g.banner.text, W / 2, center - 9 * u, 20 * u, g.banner.color, 'center', 800);
         this.txt(g.banner.sub, W / 2, center + 15 * u, 12 * u, '#eadcbc', 'center', 700);
       } else if (message) this.txt(message.text, W / 2, H * .76, 15 * u, message.color, 'center', 800);
+      this.drawConfirmation(g, inp, u, project);
       if (touch) this.drawTouch(g, inp, u);
       else if (inp.mouseX >= 0) {
         ctx.strokeStyle = '#ffe2a5';
@@ -2770,34 +2871,38 @@ export class Renderer {
       return;
     }
 
-    // --- top-left info
-    const pw = 214 * u, ph = (touch ? (g.activeVehicle?.tank ? 124 : 118) : 86) * u;
-    this.panel(12, 12, pw, ph);
-    const left = g.timeLimit - g.t;
-    const urgent = left < (g.training ? 15 : 60);
-    this.txt('剩余时间', 24, 12 + 15 * u, 11 * u, 'rgba(230,226,214,0.6)', 'left', 600);
-    this.txt(fmtTime(left), 24, 12 + 38 * u, 30 * u, urgent && Math.sin(t * 8) > 0 ? '#ff5a4a' : urgent ? '#ffb0a8' : '#f2efe6', 'left', 700, FONT_NUM);
-    this.txt('背包价值', 12 + pw - 12, 12 + 15 * u, 11 * u, 'rgba(230,226,214,0.6)', 'right', 600);
-    this.txt(`¥${fmtMoney(g.lootValue)}`, 12 + pw - 12, 12 + 36 * u, 19 * u, '#ffcf4a', 'right', 700, FONT_NUM);
-    this.txt(`背包 ${p.backpack.length}/${p.capacity}`, 24, 12 + 66 * u, 12 * u, p.backpack.length >= p.capacity ? '#ff8a5c' : '#cfcabb', 'left', 600);
-    this.txt(`击杀 ${g.stats.kills}`, 12 + pw - 12, 12 + 66 * u, 12 * u, '#cfcabb', 'right', 600);
-    if (touch) this.drawBars(24, 12 + 82 * u, pw - 24, u, true);
-    if (g.zoneT > 0) {
-      ctx.globalAlpha = Math.min(1, g.zoneT * 2);
-      this.txt(`📍 ${g.zoneName}`, 16, 12 + ph + 18 * u, 14 * u, '#f2efe6', 'left', 700);
-      ctx.globalAlpha = 1;
-    }
+    // Three independent lanes: raid clock, boss objectives, navigation. Reserve
+    // bottom corners for thumbs on phones; vitals and ammo share a quiet dock.
+    const safe = L.safe;
+    const leftX = safe.left + 12, rightX = W - safe.right - 12, top = safe.top + 10;
+    const centerX = (leftX + rightX) / 2, span = rightX - leftX;
+    const narrow = span < 586 || H > W;
+    const pw = Math.min(192 * u, span * (narrow ? .45 : .25)), ph = 62 * u;
+    const clockLeft = g.timeLimit - g.t;
+    const urgent = clockLeft < (g.training ? 15 : 60);
+    const mmW = Math.min(touch ? L.mm : Math.round(166 * u), span * .30, Math.round(H * .26 * g.map.w / g.map.h));
+    const mmH = mmW * g.map.h / g.map.w, mx = rightX - mmW, my = top + 2;
+    const bossLeft = narrow ? leftX : leftX + pw + 12;
+    const bossRight = narrow ? rightX : (touch ? L.pause.x - L.pause.r : mx - 4) - 12;
+    const mid = (bossLeft + bossRight) / 2;
+    const laneWidth = bossRight - bossLeft;
+    this.hudTile(leftX, top, pw, ph);
+    const x1 = leftX + 11*u, x2 = leftX + pw - 11*u;
+    this.txt(fmtTime(clockLeft), x1, top + 20*u, 25*u, urgent ? '#ff9791' : '#fff6e6', 'left', 800, FONT_NUM, pw * .44);
+    this.txt('¥' + fmtMoney(g.lootValue), x2, top + 21*u, 18*u, '#ffdb76', 'right', 800, FONT_NUM, pw * .41);
+    ctx.fillStyle = 'rgba(255,229,191,.27)'; ctx.fillRect(x1, top + 36*u, x2-x1, 1);
+    this.txt(`背包 ${p.backpack.length}/${p.capacity}`, x1, top + 48*u, 13*u, p.backpack.length >= p.capacity ? '#ff9c73' : '#f9e7cb', 'left', 700, FONT_CN, pw*.46);
+    this.txt(`击杀 ${g.stats.kills}`, x2, top + 48*u, 13*u, '#f9e7cb', 'right', 700, FONT_CN, pw*.39);
 
     // --- minimap
-    const mmW = touch ? L.mm : Math.round(176 * u), mmH = mmW * g.map.h / g.map.w;
-    const mx = W - 12 - mmW, my = 12;
-    this.panel(mx - 4, my - 4, mmW + 8, mmH + 8, 8);
+    this.hudTile(mx - 4, my - 4, mmW + 8, mmH + 8);
     if (this.minimap) ctx.drawImage(this.minimap, mx, my, mmW, mmH);
     const sc = mmW / g.map.w;
-    if (g.training && !p.backpack.length) {
-      const box = g.containers[0];
+    const lesson = g.training ? trainingCue(g, touch, getLocale() === 'en') : undefined;
+    if (lesson?.point) {
+      const target = lesson.point;
       ctx.fillStyle = '#ffd23f';
-      ctx.fillRect(mx + box.x * sc - 3, my + box.y * sc - 3, 6, 6);
+      ctx.fillRect(mx + target.x * sc - 3, my + target.y * sc - 3, 6, 6);
     }
     const stages = g.map.gauntlet;
     const objective = stages?.[g.gauntletStage];
@@ -2814,7 +2919,7 @@ export class Renderer {
       const pr = 4 + Math.sin(t * 4) * 1.5;
       ctx.fillStyle = '#6dff9e';
       ctx.beginPath(); ctx.arc(mx + e.x * sc, my + e.y * sc, pr, 0, TAU); ctx.fill();
-      this.txt(e.id, mx + e.x * sc, my + e.y * sc - 10, 10 * u, '#b8ffd4', 'center', 800, FONT_NUM);
+      this.txt(e.id, mx + Math.max(6, Math.min(mmW-6, e.x * sc)), my + e.y * sc + (e.y * sc < 16 ? 11 : -10), 11*u, '#b8ffd4', 'center', 800, FONT_NUM);
     }
     ctx.fillStyle = '#ff4a3a';
     for (const e of g.enemies) {
@@ -2838,7 +2943,7 @@ export class Renderer {
     }
     const airbaseGuns = g.airbaseGunsRemaining;
     if (airbaseGuns) {
-      this.txt(`剩余高射炮 ${airbaseGuns}`, mx + mmW, my + mmH + 15 * u, 12 * u, '#ffcb7a', 'right', 800);
+      this.txt(`剩余高射炮 ${airbaseGuns}`, mx + mmW, my + mmH + 42 * u, 12 * u, '#ffcb7a', 'right', 800);
     }
     const vw = W / g.cam.zoom, vh = H / g.cam.zoom;
     ctx.save();
@@ -2859,42 +2964,55 @@ export class Renderer {
     ctx.restore();
 
     // --- boss bar
-    const narrow = W < 640 || H > W;
-    let topY = narrow ? 12 + ph + 30 * u : 14;
+    const navY = my + mmH + 9;
+    let topY = narrow ? navY + (airbaseGuns ? 51 : 26) * u : top;
     if (stages) {
-      const label = objective ? `${g.gauntletStage + 1} / ${stages.length} · ${objective.name}` : '王家封印已解除';
-      this.txt(label, W / 2, topY, 14 * u, '#f9d675', 'center', 800);
-      topY += 23 * u;
-      if (objective) {
-        this.txt(objective.direction, W / 2, topY - 4 * u, 12 * u, '#f8e7ae', 'center', 700);
-        topY += 16 * u;
-      }
+      const label = objective ? `${g.gauntletStage + 1} / ${stages.length} · ${objective.name}  ${objective.direction}` : '王家封印已解除';
+      const badgeW = Math.min(laneWidth, 394*u);
+      this.hudTile(mid - badgeW / 2, topY, badgeW, 22 * u);
+      this.txt(label, mid, topY + 11*u, 13*u, '#ffe799', 'center', 800, FONT_CN, badgeW - 16*u);
+      topY += 27 * u;
     }
-    let msgY = topY;
-    // Dual-boss encounters show every surviving boss, stacked after each other.
-    const activeBosses = g.enemies.filter((e) => e.def.boss && !e.dead).slice(0, 3);
-    // Keep enough vertical room between stacked boss bars so the next boss name
-    // never collides with the previous boss's HP/armor bar.
-    const barStep = (narrow ? 40 : 46) * u;
+    const activeBosses = g.enemies.filter(e => e.def.boss && !e.dead).slice(0, 3);
+    const cols = Math.min(Math.max(1, activeBosses.length), Math.max(1, Math.floor(laneWidth / (218 * u))));
+    const cardWidth = Math.min(412*u, (laneWidth - (cols - 1) * 8*u) / cols);
+    const barStep = 51*u;
     const skillLabels: Record<string, string> = { charge: '冲撞', slam: '震地', pulse: '冲击', summon: '召唤', strafe: '扫射', napalm: '燃烧', scan: '锁定', icewall: '冰墙', mines: '地雷' };
     for (const [i, b] of activeBosses.entries()) {
-      const bw = Math.min(420 * u, W * (narrow ? 0.8 : 0.5)), bx = W / 2 - bw / 2, by = topY + 4 + i * barStep;
+      const n = Math.min(cols, activeBosses.length - Math.floor(i / cols) * cols);
+      const x0 = mid - (n * cardWidth + (n - 1) * 8*u) / 2 + (i % cols) * (cardWidth + 8*u);
+      const y0 = topY + Math.floor(i / cols) * barStep;
+      const bx = x0 + 46*u, bw = cardWidth - 55*u, by = y0 + 14*u;
+      this.hudTile(x0, y0, cardWidth, 45*u);
       const enc = b.def.encounter;
       const cycle = enc?.phaseCycles?.[b.phase] ?? enc?.skillCycle, skill = b.castSkill ?? cycle?.[b.castCount % cycle.length] ?? enc?.skill;
       const skillTag = skill ? skillLabels[skill] : '';
-      const shownSkill = skill ? enc?.skillLabels?.[skill] ?? skillTag : '';
+      const shownSkill = b.link ? BOSS_LINKS[b.link.id][0] : skill ? enc?.skillLabels?.[skill] ?? skillTag : '';
+      paintBossPortrait(ctx, b.type, x0 + 5*u, y0 + 5*u, 35*u);
       const rage = b.type==='teddyBear' && b.phase===1;
-      const bossTint = rage ? '#ff8480' : enc?.ringColor ?? '#ffb37a';
-      const phaseLabel = enc ? rage ? ' · 红眼狂暴' : ` · 阶段 ${b.phase + 1}` : '';
-      this.txt(`👑 ${b.def.name}${shownSkill ? ` · ${shownSkill}` : ''}${phaseLabel}`, W / 2, by + 1,
-        (narrow ? 12 : 14) * u, bossTint, 'center', 800, FONT_CN, bw + 15 * u);
-      const healthY = by + 14 * u + 2;
-      ctx.fillStyle = 'rgba(96,64,40,0.92)';
-      rr(ctx, bx - 4, by + 12 * u, bw + 8, 16 * u + 4, 10 * u);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,246,226,0.9)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      const bossTint = rage ? '#ff9791' : enc?.ringColor ?? '#ffd59b';
+      const guard = b.rangeGuard && b.rangeGuard.until > g.t ? b.rangeGuard : undefined;
+      const tight = bw < 230*u;
+      const chip = guard ? (tight ? 57 : 86) * u : 0;
+      if (guard) {
+        ctx.save();
+        const right = bx + bw, x = right - chip;
+        ctx.globalAlpha = Math.min(1, (guard.until - g.t) / .18);
+        rr(ctx, x, by - 9*u, chip, 18*u, 9*u);
+        ctx.fillStyle = '#123e51'; ctx.fill();
+        ctx.strokeStyle = '#99ebdf'; ctx.lineWidth = 1.2*u; ctx.stroke();
+        ctx.save(); ctx.translate(x + 10*u, by); ctx.scale(u, u);
+        ctx.beginPath(); ctx.moveTo(0, -5.7); ctx.lineTo(5, -4); ctx.lineTo(4.6, .4);
+        ctx.quadraticCurveTo(4, 3.8, 0, 6); ctx.quadraticCurveTo(-4, 3.8, -4.6, .4);
+        ctx.lineTo(-5, -4); ctx.closePath(); ctx.fillStyle = '#a4f8e5'; ctx.fill();
+        ctx.restore();
+        this.txt(`${tight ? '' : '远盾 '}−${guard.percent}%`, x+18*u, by, 12*u, '#c1fff3', 'left', 800, FONT_CN, chip - 22*u);
+        ctx.restore();
+      }
+      const phase = !enc ? '' : rage ? '狂暴' : tight ? (b.phase ? 'Ⅱ' : 'Ⅰ') : '阶段 ' + (b.phase + 1);
+      const name = [b.def.name, shownSkill, phase].filter(Boolean).join(tight ? ' ' : ' · ');
+      this.txt(name, bx, by, (tight ? 13 : 15)*u, bossTint, 'left', 800, FONT_CN, bw - chip - 3*u);
+      const healthY = y0 + 25*u;
       const hp = Math.max(0,Math.min(1,b.hp/b.maxHp));
       const threshold=enc?.phaseAt??0, gap=threshold?Math.max(3,5*u):0, inner=bw-gap;
       const ranges=threshold ? [[0,threshold],[threshold,1]] : [[0,1]];
@@ -2915,222 +3033,134 @@ export class Renderer {
       if(b.armorMax>0 && b.armor>0) {
         ctx.fillStyle='#86c8e8';
         const w=bw*Math.min(1,b.armor/b.armorMax);
-        rr(ctx,bx,by+22*u+2,w,4*u,2*u);ctx.fill();
+        rr(ctx,bx,y0+35*u,w,4*u,2*u);ctx.fill();
       }
     }
-    if (activeBosses.length) msgY = topY + 4 + activeBosses.length * barStep + 4 * u;
-    // --- messages
-    // 战报不再从屏幕正上方往下堆（会一路压到主角和敌人头上）：
-    // 宽屏放进左上信息面板下方的侧栏，窄屏只在顶部居中留最新 2 条。
-    const msgSide = !narrow;
-    const shownMsgs = g.msgs.slice(msgSide ? -4 : -2);
-    const msgLeft = 12, msgTop = 12 + ph + 8 * u, msgStep = 21 * u;
-    const msgMaxW = Math.max(120 * u, Math.min(300 * u, W / 2 - 160 * u));
-    for (let i = 0; i < shownMsgs.length; i++) {
-      const m = shownMsgs[i];
-      const a = Math.min(1, m.t * 6) * Math.min(1, (3.4 - m.t) * 2);
-      ctx.globalAlpha = Math.max(0, a) * 0.92;
-      ctx.font = `700 ${12 * u}px ${FONT_CN}`;
-      const tw = Math.min(msgSide ? msgMaxW : W - 24, ctx.measureText(m.text).width + 18);
-      const y = msgSide ? msgTop + i * msgStep : msgY + i * msgStep;
-      const x = msgSide ? msgLeft : W / 2 - tw / 2;
-      ctx.fillStyle = 'rgba(96,64,40,0.88)';
-      rr(ctx, x, y, tw, 18 * u, 9 * u);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,246,226,0.75)';
-      ctx.lineWidth = 1.5;
-      rr(ctx, x, y, tw, 18 * u, 9 * u);
-      ctx.stroke();
-      if (msgSide) this.txt(m.text, x + 9, y + 9 * u + 1, 12 * u, m.color, 'left', 700, FONT_CN, tw - 18);
-      else this.txt(m.text, W / 2, y + 9 * u + 1, 12 * u, m.color, 'center', 700, FONT_CN, tw - 18);
-    }
-    ctx.globalAlpha = 1;
-    const msgColBottom = msgSide ? msgTop + shownMsgs.length * msgStep : 12 + ph;
-    const centerMsgBottom = msgSide ? msgY : msgY + shownMsgs.length * msgStep;
-    // 横幅统一放在顶部这一条“横幅道”里，离主角越远越好；撤离环在场时让到它下面。
-    const ringBottom = g.exZone && !g.ended ? H * 0.24 + 34 * u + 34 * u : 0;
-    const laneTop = Math.max(centerMsgBottom + 6 * u, ringBottom, narrow ? 0 : 14);
-
-    // --- extraction progress
-    if (g.exZone && !g.ended) {
-      const cx = W / 2, cy = H * 0.24, R = 34 * u;
-      ctx.fillStyle = 'rgba(96,64,40,0.9)';
-      ctx.beginPath(); ctx.arc(cx, cy, R + 6, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,246,226,0.35)';
-      ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = '#6dff9e';
-      ctx.beginPath(); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + (g.exProg / EXTRACT_TIME) * TAU); ctx.stroke();
-      this.txt((EXTRACT_TIME - g.exProg).toFixed(1), cx, cy + 1, 20 * u, '#eafff1', 'center', 700, FONT_NUM);
-      this.txt('撤离中 · 保持在区域内', cx, cy + R + 22 * u, 14 * u, '#8dffbb', 'center', 800);
-    }
-
-    // --- off-screen extraction arrows
-    if (!g.ended) {
-      const c = g.cam;
-      for (const e of g.extracts) {
-        const sx = W / 2 + (e.x - c.x - c.kx) * c.zoom, sy = H / 2 + (e.y - c.y - c.ky) * c.zoom;
-        const m = 40 * u;
-        if (sx > m && sx < W - m && sy > m && sy < H - m) continue;
-        const ang = Math.atan2(sy - H / 2, sx - W / 2);
-        const top = 12 + ph + 48 * u, bot = H - (touch ? 130 : 150) * u;
-        const ax = Math.max(m, Math.min(W - m, sx));
-        const topB = ax > W - mmW - 40 ? Math.max(top, mmH + 44 * u) : top;
-        const botB = touch && ax > W * 0.55 ? Math.max(topB + 10, H - 300 * u) : bot;
-        const ay = Math.max(topB, Math.min(botB, sy));
+    // Route indicators live with the map instead of drifting over controls or text.
+    if (!g.ended && g.extracts.length && (!g.training || g.tutorialStage >= Drill.Dismount)) {
+      const cell = (mmW + 8) / g.extracts.length;
+      this.hudTile(mx - 4, navY, mmW + 8, 22*u, '#244539');
+      for (const [i, e] of g.extracts.entries()) {
+        const x = mx - 4 + cell * i, y = navY + 11*u;
+        const angle = Math.atan2(e.y - p.y, e.x - p.x);
         const dist = Math.round(Math.hypot(e.x - p.x, e.y - p.y) / 10);
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.rotate(ang);
-        ctx.fillStyle = 'rgba(30,60,40,0.85)';
-        ctx.beginPath(); ctx.arc(0, 0, 15 * u, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#6dff9e';
-        ctx.beginPath(); ctx.moveTo(22 * u, 0); ctx.lineTo(10 * u, -8 * u); ctx.lineTo(10 * u, 8 * u); ctx.closePath(); ctx.fill();
-        ctx.restore();
-        this.txt(e.id, ax, ay + 1, 13 * u, '#b8ffd4', 'center', 800, FONT_NUM);
-        this.txt(`${dist}m`, ax, ay + 24 * u, 11 * u, '#b8ffd4', 'center', 700, FONT_NUM);
+        ctx.save(); ctx.translate(x + 10*u, y); ctx.rotate(angle);
+        ctx.fillStyle = '#94ffc9'; ctx.beginPath(); ctx.moveTo(6*u, 0); ctx.lineTo(-5*u, -5*u);
+        ctx.lineTo(-3*u, 0); ctx.lineTo(-5*u, 5*u); ctx.closePath(); ctx.fill(); ctx.restore();
+        this.txt(`${e.id} ${dist}m`, x + 18*u, y + .5, 12*u, '#dcffea', 'left', 800, FONT_NUM, cell - 21*u);
       }
     }
 
-    // --- bottom HUD
-    if (!touch) this.drawBars(20, H - 66 * u, 292 * u, u, false);
-    const mounted = g.activeVehicle;
-    if (mounted) {
-      const def = VEHICLES[mounted.kind];
-      const width = 176 * u, height = 46 * u;
-      const x = touch ? (W - width) / 2 : W - width - 20;
-      const y = H - height - 14;
-      this.panel(x, y, width, height);
-      this.txt(def.name, x + 10 * u, y + 14 * u, 13 * u, '#ffe9a0', 'left', 800);
-      this.txt(def.movement === 'air' ? `${def.weapon} · 高度 ${Math.round(mounted.altitude)}` : def.weapon,
-        x + 10 * u, y + 32 * u, 11 * u, '#f3ead8', 'left', 700);
-    } else {
-      this.drawWeapon(W - 20, H - 20, u, touch);
-    }
-
-    // --- loot panel
-    this.drawLoot(g, u, touch);
-
-    const combat = !g.ended ? g.combatBanner : undefined;
-    // The same Canvas HUD serves the 2D world and the overlay on the Three.js canvas.
-    const dialogue = !g.bagOpen ? g.dialogue.line : undefined;
-    const dialogueTop = narrow
-      ? Math.max(12 + ph + 25*u, my + mmH + 8, laneTop + (g.banner ? 72*u : g.killBanner ? 40*u : 6))
-      : Math.max(12 + ph + (g.zoneT > 0 ? 27*u : 8), msgColBottom + 6) + (combat ? 28*u : 0);
-    const dialogueBounds = dialogue ? dialogueHudBounds(W, u, dialogueTop, narrow) : undefined;
-
-    // --- banner
-    if (g.banner) {
+    // One horizontal event lane. Extraction gets priority and shares a row with a
+    // payout on landscape; only one reward ever paints, even after a multi-kill.
+    const bossRows = Math.ceil(activeBosses.length / cols);
+    const laneTop = topY + bossRows * barStep;
+    const reward = !g.ended && g.hudReward;
+    const combat = reward && t - reward.at < (reward.rank === 'boss' ? 2.2 : reward.rank === 'normal' ? 1.28 : 1.75);
+    const extracting = Boolean(g.exZone && !g.ended && (!g.training || g.tutorialStage === Drill.Extract));
+    const split = Boolean(combat && (extracting || g.banner) && laneWidth >= 402 * u);
+    const barW = Math.min(split ? 190*u : 300*u, laneWidth);
+    const eventX = split ? mid - 108*u : mid;
+    if (extracting) {
+      const y = laneTop + 3*u;
+      this.hudTile(eventX - barW/2, y, barW, 36*u, '#244539');
+      this.txt(g.training ? (getLocale() === 'en' ? '11/11 · Stay in the ring' : '11/11 · 留在绿圈内') : '撤离中 · 保持在区域内', eventX - barW/2 + 10*u, y + 13*u, 13*u, '#c0ffdc', 'left', 800, FONT_CN, barW - 72*u);
+      this.txt(Math.max(0, EXTRACT_TIME - g.exProg).toFixed(1)+'s', eventX + barW/2 - 10*u, y + 13*u, 17*u, '#fff', 'right', 900, FONT_NUM, 47*u);
+      ctx.fillStyle = '#122e28';
+      ctx.fillRect(eventX - barW/2 + 10*u, y + 24*u, barW - 20*u, 5*u);
+      ctx.fillStyle = '#81f8b5';
+      ctx.fillRect(eventX - barW/2 + 10*u, y + 24*u, (barW - 20*u) * Math.min(1, g.exProg / EXTRACT_TIME), 5*u);
+    } else if (g.banner) {
       const b = g.banner;
-      const a = Math.min(1, b.t * 5) * Math.min(1, (b.dur - b.t) * 2.5);
-      const s = b.t < 0.25 ? 1 + (0.25 - b.t) * 2.2 : 1;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, a);
-      // 原先在 H*0.36、主角正上方，会挡住迎面来的敌人；现在收进顶部横幅道并缩小。
-      const bandW = Math.min(W * 0.56, 540 * u), half = bandW / 2;
-      ctx.translate(W / 2, laneTop + 29 * u);
-      ctx.scale(s, s);
-      const grd = ctx.createLinearGradient(-half, 0, half, 0);
-      grd.addColorStop(0, 'rgba(96,64,40,0)');
-      grd.addColorStop(0.5, 'rgba(96,64,40,0.78)');
-      grd.addColorStop(1, 'rgba(96,64,40,0)');
-      ctx.fillStyle = grd;
-      ctx.fillRect(-half, -27 * u, bandW, 56 * u);
-      ctx.font = `900 ${28 * u}px ${FONT_CN}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(58,36,20,0.8)';
-      ctx.strokeText(b.text, 0, -6 * u, bandW * 0.9);
-      ctx.fillStyle = b.color;
-      ctx.fillText(b.text, 0, -6 * u, bandW * 0.9);
-      this.txt(b.sub, 0, 17 * u, 12.5 * u, '#f2efe6', 'center', 600, FONT_CN, bandW * 0.9);
+      ctx.globalAlpha = Math.max(0, Math.min(1, b.t * 7, (b.dur - b.t) * 3));
+      this.hudTile(eventX - barW/2, laneTop, barW, 43*u);
+      this.txt(b.text, eventX, laneTop + 14*u, 19*u, b.color, 'center', 900, FONT_CN, barW - 18*u);
+      this.txt(b.sub, eventX, laneTop + 32*u, 12*u, '#fff2d5', 'center', 700, FONT_CN, barW - 18*u);
       ctx.restore();
     }
-
-    // --- 大尺度击杀横幅
-    // 只承载高价值事件（三杀以上 / 一枪一雷多杀 / 首领击倒 / 载具摧毁）。
-    // 位置规则：固定在顶部横幅道（首领血条/撤离环下方），不再贴着主角头顶——
-    // 主角上方正是迎面敌人出现的地方。横幅道离主角太近时缩字号，再不够就降级成小条。
-    if (g.killBanner && !g.ended && !g.banner && !(g.tutorialT > 0 && g.tutorialT < 7.6)) {
-      const kb = g.killBanner;
-      const ps = project?.(p.x, p.y, p.r) ?? {
-        x: W / 2 + (p.x - g.cam.x - g.cam.kx) * g.cam.zoom,
-        y: H / 2 + (p.y - g.cam.y - g.cam.ky) * g.cam.zoom,
-      };
-      const hasSub = !!kb.sub;
-      const factor = hasSub ? 2.35 : 1.78;
-      const clearance = Math.max(H * 0.16, p.r * 4 * g.cam.zoom);
-      const topSafe = laneTop;
-      const avail = ps.y - clearance - topSafe;
-      const target = Math.min(H * 0.06, W * 0.036);
-      const fs = Math.min(target, avail / factor);
-      const accent = kb.kind === 'boss' ? '#ffd565' : kb.kind === 'vehicle' ? '#a9e6f2'
-        : kb.kind === 'source' ? '#8fe0ff' : '#ffa15c';
-      if (fs >= target * 0.6) {
-        const hBand = fs * factor;
-        const bw = Math.min(W * 0.56, fs * 9.5);
-        const cy = topSafe + hBand / 2;
-        const tin = Math.min(1, kb.t / 0.14);
-        const alpha = Math.max(0, Math.min(tin, Math.min(1, (kb.dur - kb.t) / 0.34)));
-        if (alpha > 0.01) {
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.translate(W / 2, cy - (1 - tin) * 10 * u);
-          const pop = 1 + (1 - tin) * (1 - tin) * 0.3;
-          ctx.scale(pop, pop);
-          const bg = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0);
-          bg.addColorStop(0, 'rgba(96,64,40,0)');
-          bg.addColorStop(0.26, 'rgba(96,64,40,0.82)');
-          bg.addColorStop(0.74, 'rgba(96,64,40,0.82)');
-          bg.addColorStop(1, 'rgba(96,64,40,0)');
-          ctx.fillStyle = bg;
-          ctx.fillRect(-bw / 2, -hBand / 2, bw, hBand);
-          ctx.fillStyle = accent;
-          ctx.globalAlpha = alpha * 0.85;
-          const lw = bw * 0.34 * Math.min(1, tin * 1.5);
-          ctx.fillRect(-lw / 2, hBand / 2 - 2 * u, lw, 2.2 * u);
-          ctx.globalAlpha = alpha;
-          if (hasSub) this.txt(kb.sub, 0, -hBand / 2 + fs * 0.38, fs * 0.34, '#e8dcc0', 'center', 800);
-          const ty = hasSub ? 0 : -fs * 0.08;
-          ctx.font = `900 ${fs}px ${FONT_CN}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.lineJoin = 'round';
-          ctx.lineWidth = fs * 0.17;
-          ctx.strokeStyle = 'rgba(58,36,20,0.85)';
-          ctx.strokeText(kb.text, 0, ty);
-          ctx.fillStyle = accent;
-          ctx.fillText(kb.text, 0, ty);
-          if (kb.points > 0) this.txt(`+${fmtMoney(kb.points)}`, 0, hBand / 2 - fs * 0.28, fs * 0.33, '#ffd86a', 'center', 800, FONT_NUM);
-          ctx.restore();
-        }
-      } else {
-        // 空间实在不够：降级成顶部小条，至少不丢反馈
-        const sH = 26 * u, sW = Math.min(205 * u, W - 24);
-        this.drawCombatBanner(kb, (W - sW) / 2, narrow ? Math.max(topSafe, 14 + ph + 6 * u) : topSafe, sW, sH, u);
-      }
+    const stack = combat && (extracting || g.banner) && !split;
+    if (combat && reward) {
+      paintReward(ctx, reward, t - reward.at, split ? mid + 98*u : mid, laneTop + (stack ? 48*u : 1),
+        Math.min(laneWidth, (split ? 205 : 243)*u), u, FONT_CN, FONT_NUM);
     }
 
-    if (g.training && mode === 'playing' && !g.ended && !g.search && !g.bagOpen && !mounted) {
-      const controls: { id: Action & ('reload' | 'heal' | 'throwableNext' | 'roll'); label: string; key: string; ready: boolean }[] = [
-        { id: 'heal', label: '治疗', key: 'H', ready: p.hp < p.maxHp && inp.hasHealing },
-        { id: 'reload', label: '换弹', key: 'R', ready: Boolean(p.weapons[p.cur] && p.weapons[p.cur]!.ammo < p.weapons[p.cur]!.def.mag) },
-        { id: 'throwableNext', label: '切雷', key: 'T', ready: inp.hasThrowableNext },
-        { id: 'roll', label: '翻滚', key: 'Space', ready: true },
-      ];
-      const cue = controls.find(({ id, ready }) => ready && !g.tutorialMoves.has(id));
-      if (cue) {
-        const button = touch ? inp.layout.btns.find(({ id }) => id === cue.id) : undefined;
-        if (button) {
-          ctx.strokeStyle = '#fff0a6';
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(button.x, button.y, button.r + 5, 0, TAU); ctx.stroke();
-        } else {
-          const x = W / 2, y = 19 * u;
-          this.panel(x - 58 * u, y - 10 * u, 116 * u, 23 * u);
-          this.txt(`[${cue.key}] ${cue.label}`, x, y + 1, 12 * u, '#fff0a6', 'center');
-        }
+    // Keep tactical notices above chatter; never duplicate the score feed.
+    const dialogue = !g.bagOpen ? g.dialogue.line : undefined;
+    const buddy = g.rescueBuddy;
+    const side = Math.min(span * .30, 265*u, Math.max(142*u, bossLeft + (laneWidth - 243*u)/2 - leftX - 10));
+    const sidebarWidth = narrow ? span : side;
+    const msgStep = 24*u;
+    const msgTop = narrow ? laneTop + (stack ? 96 : (combat || extracting || g.banner || lesson) ? 50 : 0)*u : top + ph + 7*u;
+    const notices = g.msgs.filter(m => !m.text.startsWith('击杀 '));
+    const cap = (touch && H < 490 || narrow) && (dialogue || buddy?.rescued) ? 1 : 2;
+    if (g.zoneT > 0 && notices.length < cap && !narrow) {
+      notices.unshift({ text: g.zoneName, color: '#ffe1a6', t: Math.min(1, g.zoneT) });
+    }
+    const shownMsgs = notices.slice(-cap);
+    for (const [i, m] of shownMsgs.entries()) {
+      const y = msgTop + i * msgStep;
+      ctx.save(); ctx.globalAlpha = Math.min(1, m.t * 5, (3.4 - m.t)*3);
+      ctx.font = `700 ${13*u}px ${FONT_CN}`;
+      const width = Math.min(sidebarWidth, ctx.measureText(m.text).width + 20*u);
+      this.hudTile(leftX, y, width, 20*u);
+      this.txt(m.text, leftX + 10*u, y + 10*u, 13*u, m.color, 'left', 700, FONT_CN, width - 20*u);
+      ctx.restore();
+    }
+    const msgColBottom = msgTop + shownMsgs.length * msgStep;
+    const dialogueBounds = dialogue ? { ...dialogueHudBounds(span + 24, u, msgColBottom + 2, narrow), x: leftX } : undefined;
+
+    // --- bottom HUD
+    const mounted = g.activeVehicle;
+    const freeW = touch ? L.interact.x - L.interact.r - (2*centerX - L.interact.x + L.interact.r) - 16 : span;
+    const raised = touch && freeW < 310*u;
+    const dockBottom = H - safe.bottom - (raised ? 10 + L.stickR * 4.15 : 12);
+    const dockSpace = raised ? span : freeW;
+    const ammoW = Math.min(176*u, dockSpace * .50);
+    const vitalsW = Math.min(174*u, dockSpace - ammoW - 8*u);
+    const ammoX = touch ? centerX + 4*u : rightX - ammoW;
+    const healthX = touch ? centerX - 4*u - vitalsW : leftX;
+    if (mounted) {
+      const def = VEHICLES[mounted.kind];
+      const width = ammoW, height = 51*u, y = dockBottom - height;
+      const x = ammoX;
+      this.hudTile(healthX, y, vitalsW, height);
+      this.drawBars(healthX + 9*u, y + 6*u, vitalsW - 18*u, u, true);
+      this.hudTile(x, y, width, height);
+      this.txt(g.isPostPlane(mounted) ? '空邮救援机' : def.name, x + 10*u, y + 15*u, 14*u, '#ffe9a0', 'left', 800, FONT_CN, width - 20*u);
+      const carHint = getLocale() === 'en' ? (touch ? 'Drag to fire · Tap to exit' : 'Click to fire · E to exit')
+        : (touch ? '右侧拖动射击 · 点键下车' : '左键射击 · E 下车');
+      this.txt(g.drivingSidearm ? carHint : g.isPostPlane(mounted) ? (mounted.flying ? (touch ? '松开摇杆悬停' : 'WASD 移动 · 松开悬停') : '停靠中 · 寻找开阔空地')
+        : def.movement === 'air' ? `${def.weapon} · 高度 ${Math.round(mounted.altitude)}` : def.weapon,
+        x + 10*u, y + 34*u, 12*u, '#f3ead8', 'left', 700, FONT_CN, width - 20*u);
+    } else {
+      this.drawBars(healthX, dockBottom, touch ? vitalsW : Math.min(277*u, span*.45), u, touch);
+      this.drawWeapon(touch ? ammoX + ammoW / 2 : rightX, dockBottom, u, touch, ammoW);
+    }
+    this.drawLoot(g, u, touch, dockSpace, centerX, dockBottom);
+    this.drawConfirmation(g, inp, u, project);
+
+    // A single stitched lesson card follows the world marker, even in the car.
+    if (lesson && mode === 'playing' && !g.ended && !g.bagOpen && !combat && !g.banner && !extracting) {
+      const width = Math.min(laneWidth, 316*u), height = 46*u;
+      const left = mid - width/2, y = laneTop;
+      this.hudTile(left, y, width, height, '#214d52');
+      const done = g.tutorialStage - 1;
+      const badge = String(g.tutorialStage).padStart(2,'0') + '/' + Drill.Extract;
+      this.txt(badge, left+12*u, y+13*u, 12*u, '#fff1bb', 'left', 900, FONT_NUM, 43*u);
+      this.txt(lesson.title, left+63*u, y+13*u, 14*u, '#ffdc78', 'left', 900, FONT_CN, width-73*u);
+      this.txt(lesson.hint, mid, y+30*u, 13*u, '#fff6e2', 'center', 700, FONT_CN, width-16*u);
+      const stitch = (width-24*u)/Drill.Extract;
+      for (let i=0;i<Drill.Extract;i++) {
+        ctx.fillStyle = i < done ? '#88e3b4' : i === done ? '#ffdc78' : '#547679';
+        ctx.fillRect(left+12*u+stitch*i, y+39*u, stitch-3*u, 2.5*u);
+      }
+      if (lesson.interact && touch && inp.interactVisible) {
+        const b = L.interact;
+        ctx.save();
+        ctx.strokeStyle = '#fff3ad'; ctx.lineWidth = 3*u;
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 6*u, 0, TAU); ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -3152,44 +3182,33 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    if (combat) {
-      const player = project?.(p.x,p.y,p.r) ?? {
-        x: W/2 + (p.x-g.cam.x-g.cam.kx)*g.cam.zoom,
-        y: H/2 + (p.y-g.cam.y-g.cam.ky)*g.cam.zoom,
-      };
-      const height = 26*u, clearance = Math.max(34*u,p.r*3*g.cam.zoom);
-      const width = Math.min(205*u, W-24);
-      const noticesBottom = centerMsgBottom + 5*u;
-      const gap = touch ? 52*u : 6;
-      const spaces = [
-        { left: 20+pw, right: mx-gap, top: noticesBottom },
-        { left: 12, right: Math.min(mx-8,W/2-140*u), top: msgColBottom + 6*u },
-      ];
-      for (const space of spaces) {
-        const w = Math.min(width,space.right-space.left);
-        if (w < 105*u || space.top+height > H*.43) continue;
-        const x = space.left + (space.right-space.left-w)/2;
-        const y = space.top;
-        if (x < player.x+clearance && x+w > player.x-clearance &&
-          y < player.y+clearance && y+height > player.y-clearance) continue;
-        this.drawCombatBanner(combat,x,y,w,height,u);
-        break;
-      }
-    }
-
     // --- controls
     if (!touch) {
-      if (!g.ended && inp.mouseX > -100) this.drawCrosshair(g, inp);
+      if (!g.ended && inp.mouseX > -100 && !g.isPostPlane(g.activeVehicle)) this.drawCrosshair(g, inp);
     } else if (!g.ended) this.drawTouch(g, inp, u);
     if (dialogue && dialogueBounds) this.drawDialogueHUD(dialogue, dialogueBounds);
-    const buddy=g.rescueBuddy;
+    if (g.squad && !g.ended && !g.bagOpen) {
+      const y = dialogueBounds ? dialogueBounds.y + dialogueBounds.height + 6 : msgColBottom + 2;
+      const width = Math.min(88*u, pw/2 - 2);
+      if (y + 31*u < dockBottom - (touch ? 104 : 77)*u) for (const m of g.squad.members) {
+        const x = leftX + (width+4)*m.slot;
+        this.hudTile(x, y, width, 29*u);
+        paintOperatorPortrait(ctx,m.id,x+3*u,y+3*u,22*u);
+        const en = getLocale()==='en';
+        const status = m.hp <= 0 ? (en ? 'OUT' : '退场') : mounted ? (en ? 'Aboard' : '乘车')
+          : m.flash > 0 ? (en ? 'Guard' : '挡击') : m.linkedUntil > g.t ? (en ? 'Link' : '联击')
+          : Math.ceil(m.hp) + ' HP';
+        this.txt(translate(getCharacter(m.id).name), x+28*u,y+8*u,11*u,'#fff0cc','left',800,FONT_CN,width-32*u);
+        this.txt(status, x+28*u,y+21*u,10*u,m.hp <= 0 ? '#ffb6a2' : m.tint,'left',700,FONT_CN,width-32*u);
+      }
+    }
     if (buddy?.rescued && !g.ended) {
-      const x=12*u, y=Math.max(this.H*.47, dialogueBounds ? dialogueBounds.y+dialogueBounds.height+7 : 0), w=133*u;
+      const x = leftX, y = dialogueBounds ? dialogueBounds.y + dialogueBounds.height + 6 : msgColBottom + 2, w = 146*u;
       this.panel(x,y,w,32*u);
       paintOperatorPortrait(ctx,buddy.characterId,x+4*u,y+4*u,24*u);
       this.txt('小队 · '+getCharacter(buddy.characterId).name,x+33*u,y+9*u,11*u,'#b7ebc3','left',800);
       const kit=RESCUE_KITS[buddy.characterId];
-      this.txt(kit.title??WEAPONS[kit.weapon].name,x+33*u,y+23*u,10*u,'#fff0ca','left',700);
+      this.txt(g.isPostPlane(g.activeVehicle) ? '已登机 · 同行中' : kit.title??WEAPONS[kit.weapon].name,x+33*u,y+23*u,10*u,'#fff0ca','left',700);
     }
   }
 
@@ -3239,19 +3258,32 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawCombatBanner(b: CombatBanner, x: number, y: number, width: number, height: number, u: number) {
-    const ctx = this.ctx;
-    const accent = b.kind === 'boss' ? '#ffd565' : b.kind === 'vehicle' ? '#a3e3ed' : '#ff9e58';
+  private hudTile(x: number, y: number, width: number, height: number, fill = 'rgba(65,43,36,.91)') {
+    const ctx = this.ctx, radius = Math.min(13, height / 2);
     ctx.save();
-    ctx.globalAlpha = .82 * Math.max(0, Math.min(1, b.t/.12, (b.dur-b.t)/.36));
-    ctx.fillStyle = 'rgba(14,18,20,.76)';
-    ctx.fillRect(x,y,width,height);
-    ctx.fillStyle = accent;
-    ctx.fillRect(x,y,2*u,height);
-    const title = b.kind !== 'streak' && b.sub ? b.text + ' · ' + b.sub : b.text;
-    this.txt(title,x+8*u,y+height/2,15*u,accent,'left',800,FONT_CN,width*.56);
-    this.txt(`+${fmtMoney(b.points)}`,x+width-8*u,y+height/2,14*u,'#f4ede1','right',800,FONT_NUM,width*.34);
+    rr(ctx, x, y + 2, width, height, radius);
+    ctx.fillStyle = 'rgba(46,26,18,.27)'; ctx.fill();
+    rr(ctx, x, y, width, height, radius);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = '#ffe4b9'; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.restore();
+  }
+
+  private drawConfirmation(g: Game, inp: Input, u: number, project?: (x:number, y:number, height?:number) => {x:number; y:number}) {
+    const h = g.hudImpact;
+    if (!h || g.ended || g.bagOpen || g.realT - h.at > .36) return;
+    const x = this.W / 2, y = this.H / 2;
+    const p = project?.(h.x, h.y, 16) ?? {
+      x: x + (h.x - g.cam.x - g.cam.kx) * g.cam.zoom,
+      y: y + (h.y - g.cam.y - g.cam.ky) * g.cam.zoom,
+    };
+    // Do not disclose an offscreen/hidden enemy. Fall back to the pointer or
+    // the lower edge of the centre lane on a touch device.
+    const visible = h.visible && p.x > 24 && p.x < this.W-24 && p.y > 24 && p.y < this.H-24;
+    const pointer = !inp.touchMode && inp.mouseX >= 0;
+    const px = visible ? p.x : pointer ? inp.mouseX : x;
+    const py = visible ? p.y : pointer ? inp.mouseY : this.H * .67;
+    paintImpact(this.ctx, h, g.realT - h.at, px, py, Math.max(.84, u));
   }
 
   private drawVehicleHealth(x: number, y: number, width: number, height: number, ratio: number, hostile = false) {
@@ -3339,52 +3371,46 @@ export class Renderer {
       this.drawVehicleHealth(x, y + 16 * u, w, (compact ? 10 : 15) * u, mounted.hp / mounted.maxHp);
       if (isCivilianVehicle(mounted.kind)) {
         const sidearm = g.drivingSidearm;
-        const label = sidearm ? `随身手枪 ${sidearm.def.short} · ${sidearm.ammo}/${sidearm.def.mag}` : '未装备手枪';
-        this.txt(label, x, y + (compact ? 35 : 41) * u, 11 * u, '#f3ead8', 'left', 700);
+        const label = sidearm ? `${getLocale() === 'en' ? 'Pistol' : '随身手枪'} ${sidearm.def.short} · ${sidearm.ammo}/${sidearm.def.mag}` : '未装备手枪';
+        this.txt(label, x, y + (compact ? 35 : 41) * u, 11 * u, '#f3ead8', 'left', 700, FONT_CN, w);
       }
       return;
     }
-    const hpH = (compact ? 10 : 14) * u;
-    const hpR = Math.max(0, p.hp / p.maxHp);
+    const height = (compact ? 51 : 79) * u;
+    y -= height;
+    this.hudTile(x, y, w, height);
     if (!compact) {
-      this.panel(x - 8, y - 30 * u, w + 16, 82 * u);
-      const t = THROWABLES[p.selectedThrowable];
-      const items: [string, number, string][] = [['🩹', p.bandages, 'H·治疗'], ['💉', p.medkits, 'H·治疗'], [t.icon, p.throwables[p.selectedThrowable], 'G/T·投掷']];
-      let ix = x;
-      for (const [ic, n, k] of items) {
-        ctx.globalAlpha = n > 0 ? 1 : 0.35;
-        this.drawIcon(ic, ix + 9 * u, y - 15 * u, 18 * u);
-        this.txt(`×${n}`, ix + 21 * u, y - 14 * u, 13 * u, '#f2efe6', 'left', 700, FONT_NUM);
-        this.txt(k, ix + 42 * u, y - 14 * u, 10 * u, 'rgba(255,255,255,0.55)', 'left', 700, FONT_NUM);
-        ix += 80 * u;
-        ctx.globalAlpha = 1;
+      const count = p.throwables[p.selectedThrowable];
+      this.drawIcon('bandages', x + 20*u, y + 16*u, 21*u);
+      this.drawIcon('medkits', x + 68*u, y + 16*u, 21*u);
+      this.drawIcon(p.selectedThrowable, x + 162*u, y + 16*u, 21*u);
+      this.txt('×'+p.bandages, x + 32*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
+      this.txt('×'+p.medkits, x + 80*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
+      this.txt('H 治疗', x + 106*u, y + 16*u, 12*u, '#f7d6b2', 'left', 700);
+      this.txt('×'+count, x + 175*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
+      this.txt('G/T 投掷', x + 206*u, y + 16*u, 12*u, '#f7d6b2', 'left', 700);
+      y += 28*u;
+    }
+    const bar = (cy: number, value: number, max: number, color: string, label: string) => {
+      const origin = x + 41*u, width = w - (compact ? 86 : 118)*u;
+      this.txt(label, x + 10*u, cy, 12*u, '#f8ecd5', 'left', 800, FONT_CN, 28*u);
+      const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+      ctx.fillStyle = '#291b1a'; rr(ctx, origin, cy - 5*u, width, 10*u, 5*u); ctx.fill();
+      if (ratio > 0) {
+        ctx.fillStyle = color;
+        rr(ctx, origin, cy - 5*u, width * ratio, 10*u, Math.min(5*u, width * ratio / 2)); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.26)';
+        ctx.fillRect(origin + 4*u, cy - 3*u, Math.max(0, width*ratio - 8*u), 2*u);
       }
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    rr(ctx, x, y, w, hpH, hpH / 2);
-    ctx.fill();
-    const col = hpR > 0.5 ? '#5fd36a' : hpR > 0.25 ? '#ffb93b' : '#ff4f4f';
-    if (hpR > 0) {
-      ctx.fillStyle = col;
-      rr(ctx, x, y, Math.max(hpH, w * hpR), hpH, hpH / 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(x + hpH / 2, y + 2, Math.max(0, w * hpR - hpH), hpH * 0.25);
-    }
-    this.txt(`${Math.ceil(p.hp)}`, x + 8, y + hpH / 2 + 1, (compact ? 10 : 12) * u, '#0e1a0f', 'left', 800, FONT_NUM);
-    const ay = y + hpH + 5 * u, aH = (compact ? 6 : 8) * u;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    rr(ctx, x, ay, w, aH, aH / 2);
-    ctx.fill();
-    if (p.armorMax > 0 && p.armor > 0) {
-      ctx.fillStyle = '#5aa8ff';
-      rr(ctx, x, ay, Math.max(aH, (w * p.armor) / p.armorMax), aH, aH / 2);
-      ctx.fill();
-    }
-    if (!compact) this.txt(p.armorMax > 0 ? `护甲 ${Math.ceil(p.armor)}/${p.armorMax}` : '无护甲', x, ay + aH + 10 * u, 11 * u, 'rgba(200,220,255,0.75)', 'left', 600);
+      const text = max > 0 ? Math.ceil(Math.max(0, value)) + (compact ? '' : '/' + max) : '—';
+      this.txt(text, x + w - 10*u, cy, 15*u, color, 'right', 900, FONT_NUM, (compact ? 32 : 65)*u);
+    };
+    const ratio = p.hp / p.maxHp;
+    bar(y + 16*u, p.hp, p.maxHp, ratio > .5 ? '#86ed9c' : ratio > .25 ? '#ffca70' : '#ff8579', '生命');
+    bar(y + 35*u, p.armor, p.armorMax, '#94d3ff', '护甲');
   }
 
-  private drawWeapon(x: number, y: number, u: number, touch: boolean) {
+  private drawWeapon(x: number, y: number, u: number, touch: boolean, maxWidth?: number) {
     const g = (this as unknown as { _g: Game })._g;
     const p = g.player;
     const w = p.weapons[p.cur];
@@ -3398,58 +3424,48 @@ export class Renderer {
       this.ctx.fillStyle = '#624534'; this.ctx.fillRect(left, top + 7 * u, 42 * u, 3 * u);
       this.ctx.fillStyle = '#f2ab67'; this.ctx.fillRect(left, top + 7 * u, 42 * u * heat, 3 * u);
     };
-    if (!touch) {
-      const pw = 254 * u, ph = 83 * u;
-      this.panel(x - pw, y - ph, pw, ph);
-      this.drawIcon(`gear:w_${w.def.id}`, x - pw + 36 * u, y - ph + 21 * u, 57 * u);
-      this.txt(w.def.name, x - 14, y - ph + 21 * u, 15 * u, RARITY_COLORS[w.def.rarity], 'right', 850);
-      const ammoCol = w.ammo === 0 ? '#ff5a4a' : w.ammo <= w.def.mag * 0.25 ? '#ffb93b' : '#f2efe6';
-      this.txt(`/${w.def.mag}`, x - 14, y - 26 * u, 16 * u, 'rgba(242,239,230,0.55)', 'right', 700, FONT_NUM);
-      this.ctx.font = `700 ${16 * u}px ${FONT_NUM}`;
-      const sw = this.ctx.measureText(`/${w.def.mag}`).width;
-      this.txt(`${w.ammo}`, x - 18 - sw, y - 30 * u, 34 * u, ammoCol, 'right', 700, FONT_NUM);
-      if (w.reloadT > 0) {
-        this.ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        this.ctx.fillRect(x - pw + 14, y - 12 * u, pw - 28, 4 * u);
-        this.ctx.fillStyle = '#ffd23f';
-        this.ctx.fillRect(x - pw + 14, y - 12 * u, (pw - 28) * (1 - w.reloadT / (w.reloadDuration ?? w.def.reload)), 4 * u);
-        this.txt('换弹中…', x - pw + 14, y - 26 * u, 12 * u, '#ffd23f', 'left', 700);
-      } else if (other) {
-        this.txt(`Q ⇄ ${other.def.short}`, x - pw + 14, y - 26 * u, 12 * u, 'rgba(242,239,230,0.55)', 'left', 700, FONT_NUM);
+    const width = touch ? (maxWidth ?? Math.min(176*u, this.W * .41)) : Math.min(247*u, this.W * .45);
+    const left = touch ? x - width/2 : x - width, top = y - (touch ? 51 : 79)*u;
+    this.hudTile(left, top, width, y - top);
+    const id = 'gear:w_' + w.def.id;
+    const color = w.ammo === 0 ? '#ff8174' : w.ammo <= w.def.mag * .25 ? '#ffcb70' : '#fff6e6';
+    const right = left + width - 12*u;
+    this.drawIcon(id, left + (touch ? 25 : 40)*u, top + (touch ? 24 : 23)*u, (touch ? 36 : 58)*u);
+    if (touch) {
+      const swap = !g.bagOpen && !g.ended && g.canTouchSwap;
+      if (swap) {
+        g.input.weaponPanel = { x:left, y:top, w:width, h:y-top };
+        this.txt('切枪', right, top + 14*u, 10*u, '#ffdb79', 'right', 800, FONT_CN, 36*u);
       }
-      heatBadge(x - pw + 88 * u, y - 25 * u);
-      if (w.reloadT <= 0) this.txt('C 背包武器', x - pw + 14, y - 10 * u, 10 * u, '#c2d5c4', 'left', 700);
-      return;
+      this.txt(swap ? w.def.short : w.def.name, left + 49*u, top + 14*u, 12*u, RARITY_COLORS[w.def.rarity], 'left', 800, FONT_CN, Math.max(1,width - (swap ? 96 : 58)*u));
+      this.txt(w.ammo + '/' + w.def.mag, left + 49*u, y - 17*u, 18*u, color, 'left', 900, FONT_NUM, width - (w.def.warmup ? 106 : 62)*u);
+      if (width > 140*u) heatBadge(right - 42*u, y - 18*u);
+    } else {
+      this.txt(w.def.name, right, top + 18*u, 15*u, RARITY_COLORS[w.def.rarity], 'right', 850, FONT_CN, width - 86*u);
+      this.txt(String(w.ammo), right - 37*u, top + 49*u, 34*u, color, 'right', 900, FONT_NUM, 61*u);
+      this.txt('/' + w.def.mag, right, top + 54*u, 15*u, '#f1d9ba', 'right', 800, FONT_NUM, 34*u);
+      const option = w.reloadT > 0 ? '换弹中…' : (other ? 'Q ⇄ ' + other.def.short : 'C 背包武器');
+      this.txt(option, left + 13*u, top + 51*u, 13*u, '#fbe4c8', 'left', 800, FONT_CN, 79*u);
+      heatBadge(left + 96*u, top + 48*u);
+      if (other && !w.reloadT) this.txt('C 背包武器', left + 13*u, top + 66*u, 11*u, '#f2dab9', 'left', 700);
     }
-    const { x: tx, y: top, w: tw, h: th } = g.input.layout.weaponPanel;
-    const swap = !g.bagOpen && !g.ended && g.canTouchSwap;
-    this.panel(tx, top, tw, th, 8 * u);
-    this.drawIcon(`gear:w_${w.def.id}`, tx + 24 * u, top + 21 * u, 38 * u);
-    this.ctx.font = `800 ${12 * u}px sans-serif`;
-    const titleWidth = Math.max(1, tw - (swap ? 95 : 48) * u);
-    const title = this.ctx.measureText(w.def.name).width <= titleWidth ? w.def.name : w.def.short;
-    this.txt(title, tx + 45 * u, top + 12 * u, 12 * u, RARITY_COLORS[w.def.rarity], 'left', 800, FONT_CN, titleWidth);
-    if (swap) this.txt('切枪', tx + tw - 6 * u, top + 12 * u, 10 * u,
-      g.input.held.has('touchSwap') ? '#ffd23f' : '#f3ead8', 'right', 800, FONT_CN, 41 * u);
-    this.txt(`${w.ammo}/${w.def.mag}`, tx + 45 * u, top + 27 * u, 14 * u, w.ammo === 0 ? '#ff5a4a' : '#f2efe6', 'left', 700, FONT_NUM);
-    if (tw >= 135 * u) heatBadge(tx + tw - 52 * u, top + 25 * u);
     if (w.reloadT > 0) {
       this.ctx.fillStyle = '#ffd23f';
-      this.ctx.fillRect(tx + 10, top + 36 * u, (tw - 20) * (1 - w.reloadT / (w.reloadDuration ?? w.def.reload)), 3 * u);
+      this.ctx.fillRect(left + 10*u, y - 7*u, (width - 20*u) * (1 - w.reloadT / (w.reloadDuration ?? w.def.reload)), 3*u);
     }
   }
 
-  private drawLoot(g: Game, u: number, touch: boolean) {
+  private drawLoot(g: Game, u: number, touch: boolean, slotWidth: number, centerX: number, dockBottom: number) {
     const s = g.search;
     if (!s) return;
-    const ctx = this.ctx, W = this.W, H = this.H;
+    const ctx = this.ctx;
     const c = s.c;
     const n = Math.max(1, c.items.length);
-    const slot = Math.min(72 * u, (W - 60) / Math.max(n, 3) - 8);
+    const slot = Math.min(72*u, (slotWidth - 24*u) / Math.max(n, 3) - 8*u);
     const gap = 8 * u, pad = 12 * u;
     const need = n * slot + (n - 1) * gap;
     const pw = Math.max(240 * u, need + pad * 2), ph = slot + 48 * u;
-    const px = W / 2 - pw / 2, py = touch ? H - 56 * u - ph : H - 104 * u - ph;
+    const px = centerX - pw/2, py = dockBottom - (touch ? 61 : 89)*u - ph;
     this.panel(px, py, pw, ph, 12);
     ctx.fillStyle = '#ffd23f';
     ctx.fillRect(px + 12, py, 40 * u, 3);
@@ -3457,14 +3473,14 @@ export class Renderer {
     const done = c.revealed >= c.items.length;
     this.txt(done ? (c.items.length ? '已搜完' : '空空如也') : '搜索中…', px + pw - pad, py + 18 * u, 12 * u, done ? '#8dffbb' : '#ffd23f', 'right', 700);
     if (!c.items.length) return;
-    const sx0 = W / 2 - need / 2;
+    const sx0 = centerX - need/2;
     for (let i = 0; i < c.items.length; i++) {
       const it = c.items[i];
       const x = sx0 + i * (slot + gap), y = py + 34 * u;
       if (i < c.revealed) {
         const r = it.def.rarity;
         const age = g.realT - it.at;
-        const pop = age < 0.25 ? 1 + (0.25 - age) * 1.3 : 1;
+        const pop = !quietMotion() && age < .25 ? 1 + (.25 - age) * .36 : 1;
         ctx.save();
         ctx.translate(x + slot / 2, y + slot / 2);
         ctx.scale(pop, pop);
@@ -3521,7 +3537,7 @@ export class Renderer {
         } else this.txt('?', x + slot / 2, y + slot / 2, 22 * u, 'rgba(255,255,255,0.25)', 'center', 800, FONT_NUM);
       }
     }
-    if (!touch) this.txt('[E] 关闭 · 离开自动关闭', W / 2, py + ph + 12 * u, 11 * u, 'rgba(255,255,255,0.45)', 'center', 600);
+    if (!touch) this.txt('[E] 关闭 · 离开自动关闭', centerX, py + ph + 12 * u, 11 * u, 'rgba(255,255,255,0.45)', 'center', 600);
   }
 
   private drawCrosshair(g: Game, inp: Input) {
@@ -3544,20 +3560,6 @@ export class Renderer {
     }
     ctx.fillStyle = '#fff';
     ctx.fillRect(x - 1, y - 1, 2, 2);
-    if (g.hitmark.t > 0) {
-      const k = g.hitmark.kill;
-      ctx.strokeStyle = k ? '#ff4a3a' : '#ffffff';
-      ctx.globalAlpha = Math.min(1, g.hitmark.t * 7);
-      ctx.lineWidth = k ? 3 : 2;
-      const a = 6, b = k ? 14 : 11;
-      ctx.beginPath();
-      ctx.moveTo(x - a, y - a); ctx.lineTo(x - b, y - b);
-      ctx.moveTo(x + a, y - a); ctx.lineTo(x + b, y - b);
-      ctx.moveTo(x - a, y + a); ctx.lineTo(x - b, y + b);
-      ctx.moveTo(x + a, y + a); ctx.lineTo(x + b, y + b);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
     if (w && w.reloadT > 0) {
       ctx.strokeStyle = '#ffd23f';
       ctx.lineWidth = 3;
@@ -3581,16 +3583,18 @@ export class Renderer {
         ctx.fillStyle = firing ? 'rgba(255,140,60,0.75)' : 'rgba(255,255,255,0.45)';
         ctx.beginPath(); ctx.arc(s.ox + dx, s.oy + dy, R * 0.42, 0, TAU); ctx.fill();
       } else {
-        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillStyle = 'rgba(56,35,31,.30)';
+        ctx.beginPath(); ctx.arc(hint.x, hint.y, R, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,237,204,.64)';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
         ctx.beginPath(); ctx.arc(hint.x, hint.y, R, 0, TAU); ctx.stroke();
         ctx.setLineDash([]);
-        this.txt(label, hint.x, hint.y, 12 * u, 'rgba(255,255,255,0.3)', 'center', 700);
+        this.txt(label, hint.x, hint.y, 13 * u, 'rgba(255,251,224,.91)', 'center', 800);
       }
     };
     stick(inp.moveS, L.moveHint, false, '移动');
-    stick(inp.aimS, L.aimHint, inp.firing(), '瞄准射击');
+    if (!g.isPostPlane(g.activeVehicle)) stick(inp.aimS, L.aimHint, inp.firing(), '瞄准射击');
     const w = g.activeVehicle ? g.drivingSidearm : p.weapons[p.cur];
     for (const b of L.btns) {
       const held = inp.held.has(b.id);
@@ -3607,15 +3611,16 @@ export class Renderer {
       if (b.id === 'roll' && p.rollCd > 0) ring = 1 - p.rollCd / 0.72;
       if (b.id === 'reload' && w && w.reloadT > 0) ring = 1 - w.reloadT / (w.reloadDuration ?? w.def.reload);
       if (!inp.buttonAvailable(b.id)) continue;
-      if (g.activeVehicle && inp.vehicleControls === 'air') {
+      if (g.activeVehicle && (inp.vehicleControls === 'air' || inp.vehicleControls === 'postal')) {
         if (b.id === 'roll') { label = g.activeVehicle.flying ? '降落' : '起飞'; ring = -1; }
         if (b.id === 'grenade') { label = '投弹'; badge = ''; dis = g.activeVehicle.altitude <= 28; }
       }
       if (b.id === 'laser') label = g.playerLaser ? '红外开' : '红外关';
+
       ctx.globalAlpha = dis ? 0.4 : 1;
-      ctx.fillStyle = held ? 'rgba(255,210,63,0.4)' : 'rgba(16,18,24,0.55)';
+      ctx.fillStyle = held ? '#ac6c23' : 'rgba(59,39,35,.79)';
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
-      ctx.strokeStyle = held || (b.id === 'heal' && p.hp < p.maxHp) ? '#ffd23f' : 'rgba(255,255,255,0.32)';
+      ctx.strokeStyle = held || (b.id === 'heal' && p.hp < p.maxHp) ? '#ffd23f' : 'rgba(255,232,190,0.83)';
       ctx.lineWidth = 2;
       ctx.stroke();
       if (ring >= 0) {
@@ -3637,9 +3642,9 @@ export class Renderer {
     }
     if (inp.interactVisible && (g.nearRescue || g.nearC || g.nearVehicle || g.activeVehicle)) {
       const b = L.interact;
-      const s = 1 + Math.sin(t * 6) * 0.05;
+      const s = quietMotion() ? 1 : 1 + Math.sin(t * 6) * .04;
       const v=g.activeVehicle;
-      const radius=v ? b.r*.66 : b.r*s;
+      const radius = b.r*s;
       ctx.fillStyle = inp.held.has('interact') ? 'rgba(255,230,120,0.95)' : 'rgba(255,210,63,0.88)';
       ctx.beginPath(); ctx.arc(b.x, b.y, radius, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
@@ -3654,8 +3659,11 @@ export class Renderer {
         ctx.moveTo(b.x-5*u,b.y+7*u); ctx.lineTo(b.x+5*u,b.y+7*u);
         ctx.stroke();
       } else {
-        this.txt(g.nearRescue ? '营救' : g.nearVehicle ? '进入' : '搜索', b.x, b.y + 1, 15 * u, '#2a1d00', 'center', 900, FONT_CN, b.r * 1.8);
-        this.txt(g.nearRescue && g.rescueBuddy ? getCharacter(g.rescueBuddy.characterId).name : g.nearVehicle ? VEHICLES[g.nearVehicle.kind].name : g.nearC?.name ?? '', b.x, b.y - b.r - 10*u, 11*u, '#ffe9a0','center',700);
+        this.txt(g.nearRescue ? '营救' : g.nearVehicle ? '进入' : '搜索', b.x, b.y + (g.nearC && !g.search ? 5 : 1), 15 * u, '#2a1d00', 'center', 900, FONT_CN, b.r * 1.8);
+        // Name stays inside the button, clear of reload and swap.
+        if (!g.nearRescue && !g.nearVehicle && g.nearC && !g.search) {
+          this.txt(g.nearC.name, b.x, b.y - 12*u, 10*u, '#543113', 'center', 700, FONT_CN, b.r * 1.5);
+        }
       }
     }
     const pb = L.pause;

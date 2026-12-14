@@ -14,7 +14,7 @@ import { purchaseTalent } from './src/game/talent-purchases';
 import { bossLootPlan, raidStage } from './src/game/raid-loot';
 import { RAID_MAPS, F_SIGHT } from './src/game/map';
 import { armorModsOf, changeStock, gearMods, gearDef, modSlots, modWeapon, tunesForWeapon, tuningPrice, WAREHOUSE_KIT } from './src/game/warehouse';
-import { weaponIconUrl } from './src/game/gear-icons';
+import { weaponIconDataUrl } from './src/game/gear-icons';
 import { traceSightShadows } from './src/game/fog3d';
 
 let seed=7159;
@@ -29,7 +29,7 @@ check('talentPurchases',()=>{
   let personal=0, signature=0, shared=0;
   assert.equal(purchaseTalent({...save,unlockedCharacters:['duck']},{type:'talent',character:'rabbit',id:'rabbit_hop'}),undefined);
   for (const {id} of CHARACTERS) {
-    const starter=TALENTS[id].find(n=>n.requires);
+    const starter=TALENTS[id].find(n=>n.requires) ?? TALENTS[id].find(n=>n.tier===1);
     assert.equal(purchaseTalent(save,{type:'talent',character:id,id:starter.id}),undefined);
     for(const node of TALENTS[id]) {
       const prev=save;
@@ -100,7 +100,7 @@ check('weaponMastery',()=>{
 
   const takeShot=(masteries,id,training=false)=>{
     const g=new Game(sfx,input);
-    g.startRaid('assault',training,'island','rabbit',undefined,NO_UPGRADES,[],[],masteries);
+    g.startRaid('assault',training,'island','rabbit',undefined,NO_UPGRADES,[],[],undefined,{masteries});
     const w=ready(g,id);
     g.player.aim=0;
     g.player.vx=g.player.vy=g.player.bloom=0;
@@ -123,8 +123,8 @@ check('tuningDamageBounds',()=>{
   const icons=new Set();
   let combinations=0;
   for (const base of Object.values(WEAPONS)) {
-    const icon=weaponIconUrl(base.id);
-    assert.ok(icon.startsWith('data:image/webp;base64,'),base.id);
+    const icon=weaponIconDataUrl(base.id);
+    assert.ok(icon.startsWith('data:image/svg+xml,'),base.id);
     icons.add(icon);
     const available=tunesForWeapon(base.id);
     for (let mask=0;mask<2**available.length;mask++) {
@@ -257,15 +257,19 @@ check('lootCurve',()=>{
       count+=drops.length;
       rare+=drops.filter(item=>item.def.rarity>=4).length;
     }
-    assert.equal(count/samples,plan.count);
+    // The captain also drops the chart and rescue key.
+    assert.equal(count/samples,plan.count + (boss.id==='blackSail' ? 2 : 0));
     const variants=(map.bosses??[map.boss]).map(id=>bossLootPlan(ENEMIES[id],stage).expectedValue);
     return {stage,map:map.id,count:plan.count,expectedValue:Math.round(plan.expectedValue),sampleValue:Math.round(value/samples),
       highRarityMean:+(rare/samples).toFixed(2),min:Math.min(...variants),max:Math.max(...variants)};
   });
-  for (let i=1;i<rows.length;i++) {
-    assert.ok(rows[i].min>rows[i-1].max);
-    assert.ok(Math.abs(rows[i].expectedValue-rows[i-1].expectedValue-300000)<2);
-    assert.ok(rows[i].count>rows[i-1].count && rows[i].sampleValue>rows[i-1].sampleValue);
+  // Side missions share the reward curve of their assigned stage.
+  for (const row of rows) assert.ok(Math.abs(row.expectedValue-(325000+(row.stage-1)*300000))<2);
+  const campaign=rows.filter(row=>!['skerries','spool'].includes(row.map));
+  for (let i=1;i<campaign.length;i++) {
+    assert.ok(campaign[i].min>campaign[i-1].max);
+    assert.ok(Math.abs(campaign[i].expectedValue-campaign[i-1].expectedValue-300000)<2);
+    assert.ok(campaign[i].count>campaign[i-1].count && campaign[i].sampleValue>campaign[i-1].sampleValue);
   }
   return rows;
 });

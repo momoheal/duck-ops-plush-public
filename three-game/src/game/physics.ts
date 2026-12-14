@@ -59,7 +59,7 @@ export class Grid {
   stamp = 1;
   private tmp: Solid[] = [];
 
-  constructor(w: number, h: number, readonly solids: readonly Solid[]) {
+  constructor(w: number, h: number, solids: Solid[]) {
     this.cols = Math.ceil((w - OX * 2) / this.cs);
     this.rows = Math.ceil((h - OY * 2) / this.cs);
     this.cells = [];
@@ -201,7 +201,6 @@ export class Nav {
   private hi: Int32Array;
   private hv: Float32Array;
   private hn = 0;
-  private targetCell = -1;
 
   constructor(w: number, h: number, grid: Grid) {
     this.cols = Math.ceil(w / this.cs);
@@ -211,31 +210,21 @@ export class Nav {
     this.dist = new Float32Array(N).fill(1e9);
     this.hi = new Int32Array(N * 8);
     this.hv = new Float32Array(N * 8);
-    const { cs, cols, rows, blocked } = this;
-    const clearance = 13;
-    // Rasterize the cells each collider can reach. The distance tests are the
-    // same ones used by the point-by-point navigation queries.
-    for (const s of grid.solids) {
-      if (s.dead || !(s.f & F_MOVE)) continue;
-      const circle = s.t === 1;
-      const left = circle ? s.x - s.r : s.x, top = circle ? s.y - s.r : s.y;
-      const right = circle ? s.x + s.r : s.x + s.w, bottom = circle ? s.y + s.r : s.y + s.h;
-      const firstCol = Math.max(0, Math.ceil((left - clearance) / cs - .5));
-      const lastCol = Math.min(cols - 1, Math.floor((right + clearance) / cs - .5));
-      const firstRow = Math.max(0, Math.ceil((top - clearance) / cs - .5));
-      const lastRow = Math.min(rows - 1, Math.floor((bottom + clearance) / cs - .5));
-      for (let row = firstRow; row <= lastRow; row++) {
-        const y = (row + .5) * cs;
-        const dy = y - (circle ? s.y : Math.max(top, Math.min(y, bottom)));
-        for (let col = firstCol; col <= lastCol; col++) {
-          const index = row * cols + col;
-          if (blocked[index]) continue;
-          const x = (col + .5) * cs;
-          const dx = x - (circle ? s.x : Math.max(left, Math.min(x, right)));
-          if (circle ? Math.hypot(dx, dy) < s.r + clearance : dx ** 2 + dy ** 2 < clearance ** 2) {
-            blocked[index] = 1;
-          }
+    const tmp: Solid[] = [];
+    const inf = 13;
+    for (let cy = 0; cy < this.rows; cy++) {
+      for (let cx = 0; cx < this.cols; cx++) {
+        const x = (cx + 0.5) * this.cs, y = (cy + 0.5) * this.cs;
+        const n = grid.query(x - inf, y - inf, x + inf, y + inf, F_MOVE, tmp);
+        let b = 0;
+        for (let i = 0; i < n && !b; i++) {
+          const s = tmp[i];
+          if (s.t === 0) {
+            const qx = Math.max(s.x, Math.min(x, s.x + s.w)), qy = Math.max(s.y, Math.min(y, s.y + s.h));
+            if ((x - qx) ** 2 + (y - qy) ** 2 < inf * inf) b = 1;
+          } else if (Math.hypot(x - s.x, y - s.y) < s.r + inf) b = 1;
         }
+        this.blocked[cy * this.cols + cx] = b;
       }
     }
   }
@@ -300,13 +289,9 @@ export class Nav {
 
   compute(tx: number, ty: number) {
     const { cols, rows, blocked, dist } = this;
+    dist.fill(1e9);
     const t = this.nearestOpen(tx, ty);
     const s = this.idx(t.x, t.y);
-    // Topology changes create a new Nav, so this field remains valid until
-    // the target resolves to another cell.
-    if (s === this.targetCell) return;
-    this.targetCell = s;
-    dist.fill(1e9);
     dist[s] = 0;
     this.hn = 0;
     this.push(s, 0);

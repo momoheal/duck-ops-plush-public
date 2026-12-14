@@ -1,4 +1,5 @@
-import { LASER_WEAPONS, THROWABLE_IDS } from '../game/data';
+import { frameLimit, frames } from '../game/frameBudget';
+import { LASER_WEAPONS } from '../game/data';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Game, type RaidResult } from '../game/game';
 import { Renderer } from '../game/render';
@@ -6,15 +7,16 @@ import { WorldRenderer3D } from '../game/render3d';
 import { Input } from '../game/input';
 import type { Sfx } from '../game/audio';
 import { trackFor, type Music } from '../game/music';
-import { RAID_TIME, type CharacterId, type CharacterUpgrades, type WeaponMasteries } from '../game/data';
+import { RAID_TIME, type CharacterId, type CharacterUpgrades } from '../game/data';
 import type { RaidMapId } from '../game/map';
+import type { XpDeployment } from '../game/character-xp';
 import type { RaidGear } from '../game/warehouse';
 import { VEHICLES } from '../game/vehicles';
 
 export type Screen = 'menu' | 'deploying' | 'playing' | 'paused' | 'gameover';
 
 export interface GameHandle {
-  startRaid(kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], masteries?: WeaponMasteries): void;
+  startRaid(kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], deployment?: XpDeployment, setup?: { masteries?: import('../game/data').WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero' }): void;
   startRange(characterId: CharacterId, weapon?: RaidGear['weapon']): void;
   addRangeEnemies(): void;
   toMenu(): void;
@@ -80,7 +82,9 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     input.onPause = () => propsRef.current.onPause();
     input.onMute = () => propsRef.current.onMute();
 
+    let dirty=true;
     const resize = () => {
+      dirty=true;
       const { width: w, height: h } = canvas.getBoundingClientRect();
       if (!w || !h) return;
       renderer.resize(w, h, game);
@@ -107,13 +111,26 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     let combatHold = 0;
     const perf = { update: 0, render: 0, q: 2 };
     (window as unknown as { __duckPerf?: typeof perf }).__duckPerf = perf;
+    let previous:Screen|undefined, due=0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      const scr=screenRef.current;
+      if(document.hidden){last=now;dirty=true;return;}
+      const changed=previous!==scr;
+      previous=scr;
+      // Static menu backdrop and pause frame. React and previews animate independently.
+      if(!changed && !dirty && !firstFrame && (scr==='menu'||scr==='paused')){last=now;return;}
+      if(scr==='playing'||scr==='gameover'){
+        const interval=1000/(scr==='playing'?frameLimit:30);
+        if(!changed && !dirty && now+.75<due)return;
+        due=(changed||dirty||now-due>interval?now:due)+interval;
+      }
+      dirty=false;
       let dt = (now - last) / 1000;
       last = now;
       if (dt > 0.25) dt = 0.25;
       if (dt <= 0) dt = 0.001;
-      const scr = screenRef.current;
+
       if (scr === 'deploying') {
         // Prepaint the prepared map once, leaving the splash free to animate.
         if (needsDeployFrame.current) {
@@ -130,6 +147,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
         }
         return;
       }
+      if(scr==='playing'&&!changed)world.samplePacing(dt,frameLimit);
       const step = Math.min(dt, 1 / 30);
       const t0 = performance.now();
       if (scr === 'playing' || scr === 'gameover') game.update(step);
@@ -141,8 +159,8 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       music.update(dt);
       if (scr === 'playing' || scr === 'gameover') {
         const p = game.player;
-        const nearbyThreat = game.enemies.some((e) => !e.dead && e.state !== 'idle' && e.state !== 'search'
-          && (e.canSee || e.alertT > 0) && Math.hypot(e.x - p.x, e.y - p.y) < 1100);
+        const liveEnemies = game.enemies.filter((e) => !e.dead && e.state !== 'idle' && e.state !== 'search');
+        const nearbyThreat = liveEnemies.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1100 && (e.canSee || e.alertT > 0));
         if (nearbyThreat) combatHold = 3.2;
         else combatHold = Math.max(0, combatHold - dt);
         const extracting = (!!game.exZone && game.exProg > 0) || (game.ended && game.outcome === 'extract');
@@ -154,22 +172,20 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
       const player = game.player;
       input.vehicleControls = game.activeVehicle
-        ? (game.drivingSidearm ? 'sidearm' : VEHICLES[game.activeVehicle.kind].movement === 'air' ? 'air' : 'ground') : null;
+        ? (game.isPostPlane(game.activeVehicle) ? 'postal' : game.drivingSidearm ? 'sidearm' : VEHICLES[game.activeVehicle.kind].movement === 'air' ? 'air' : 'ground') : null;
       input.hasHealing = player.bandages + player.medkits > 0;
-      let throwableKinds = 0;
-      for (const id of THROWABLE_IDS) {
-        if (player.throwables[id] > 0) throwableKinds++;
-      }
-      input.hasGrenade = throwableKinds > 0;
-      input.hasThrowableNext = throwableKinds > 1;
+      const carried = Object.values(player.throwables);
+      input.hasGrenade = carried.some((n) => n > 0);
+      input.hasThrowableNext = carried.filter((n) => n > 0).length > 1;
       const equipped = player.weapons[player.cur];
       input.hasLaser = !game.activeVehicle && !!equipped && LASER_WEAPONS.has(equipped.def.id);
-      input.canTouchSwap = game.canTouchSwap;
       input.hasSidearm = game.sidearmSlot >= 0;
+      input.weaponPanel = undefined;
       input.dropLowestEnabled = player.backpack.length > 0;
       input.bagOpen = scr === 'playing' && game.bagOpen && !game.player.dead && !game.ended;
       world.render(game);
       renderer.renderOverlay(game, input, scr, dt, project);
+      frames.drawn++;
       if (firstFrame) {
         firstFrame = false;
         propsRef.current.onReady();
@@ -182,6 +198,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     raf = requestAnimationFrame(loop);
 
     const onVis = () => {
+      dirty=true;
       if (document.hidden && screenRef.current === 'playing') propsRef.current.onPause();
     };
     document.addEventListener('visibilitychange', onVis);
@@ -207,11 +224,11 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
   }, []);
 
   useImperativeHandle(ref, () => ({
-    startRaid: (kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], masteries?: WeaponMasteries) => {
+    startRaid: (kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], deployment?: XpDeployment, setup?: { masteries?: import('../game/data').WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero' }) => {
       inputRef.current?.reset();
       const game = gameRef.current;
       if (!game) throw new Error('Raid engine is unavailable');
-      game.startRaid(kit, training, mapId, characterId, gear, upgrades, talents, unlocked, masteries);
+      game.startRaid(kit, training, mapId, characterId, gear, upgrades, talents, unlocked, deployment, setup);
       needsDeployFrame.current = true;
     },
     startRange: (characterId, weapon) => {

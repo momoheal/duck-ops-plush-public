@@ -7,6 +7,7 @@ const server = await createServer({ server: { middlewareMode: true }, appType: '
 try {
   const mod = await server.ssrLoadModule('/src/game/map.ts');
   const { VEHICLES } = await server.ssrLoadModule('/src/game/vehicles.ts');
+  const {CONTAINER_DEFS} = await server.ssrLoadModule('/src/game/data.ts');
   const wanted = process.argv[2];
   const entries = mod.RAID_MAPS.filter((m) => !wanted || m.id === wanted);
   if (!entries.length) throw new Error(`unknown map id: ${wanted}`);
@@ -67,6 +68,16 @@ try {
         if (Math.hypot(p.x - t.x, p.y - t.y) < Math.max(hw, hh) + t.r) problems.push(`prop ${tag(p)} overlaps tree@${t.x},${t.y}`);
       }
       for (const c of map.containers) {
+        // A removable chamber roof encloses loot. Test the actual walls and doorway instead.
+        const room = mod.pyramidChamberAt(map,c.x,c.y);
+        if(p.kind==='pyramid_plush' && mod.belongsToPyramidChamber(p,room)){
+          const {w,h}=CONTAINER_DEFS[c.type];
+          if(map.solids.some(s=>s.kind==='wall' && hit(c.x,c.y,w/2,h/2,s.x+s.w/2,s.y+s.h/2,s.w/2,s.h/2)) ||
+             map.containers.some(o=>o!==c && hit(c.x,c.y,w/2,h/2,o.x,o.y,CONTAINER_DEFS[o.type].w/2,CONTAINER_DEFS[o.type].h/2)) ||
+             (Math.abs(c.x-p.x)<w/2+16 && c.y+h/2>room.y+room.h-48))
+            problems.push('Blocked chamber loot '+c.x+','+c.y);
+          continue;
+        }
         if (Math.hypot(p.x - c.x, p.y - c.y) < Math.max(hw, hh) + 30) problems.push(`prop ${tag(p)} overlaps container ${c.type}@${c.x},${c.y}`);
       }
       for (const sp of map.spawns) {

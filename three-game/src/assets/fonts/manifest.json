@@ -1,7 +1,7 @@
 {
   "license": "SIL Open Font License 1.1",
   "extraction": "TypeScript literal/template/JSX text, excluding comments",
-  "requested_characters": 1108,
+  "requested_characters": 1520,
   "fonts": [
     {
       "family": "DuckOps Numbers",
@@ -24,10 +24,10 @@
       "output": "duckops-display.woff2",
       "weight": "400",
       "source_sha256": "54f0c0df4308cd74cd0f2fd3494ae054dbc4a1fd6fa7d71f4807eb4cdd8b4136",
-      "sha256": "4f84f43137abff765a82843f46297ec42d9290f4f0700c7b2d9bd5b2c706b470",
-      "characters": 734,
-      "bytes": 103892,
-      "base64_bytes": 138524
+      "sha256": "113aa33a470fcb446faeee8be9e33c982e7a5c0e8e8fc80c9eeab195b926403c",
+      "characters": 1404,
+      "bytes": 204936,
+      "base64_bytes": 273248
     },
     {
       "family": "DuckOps Text SC",
@@ -37,12 +37,12 @@
       "output": "duckops-text-sc.woff2",
       "weight": "400",
       "source_sha256": "e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4",
-      "sha256": "0a21048e8bf86a0569275e654e635cd55cbbf9723419aa7450aa6b9cc01a14f7",
-      "characters": 1046,
-      "bytes": 164400,
-      "base64_bytes": 219200
+      "sha256": "628a04159846d8c230f41bbb2494692afd2916a0974eac5a325642b3843867b1",
+      "characters": 131,
+      "bytes": 13784,
+      "base64_bytes": 18380
     }
   ],
-  "total_bytes": 275556,
-  "total_base64_bytes": 367412
+  "total_bytes": 225984,
+  "total_base64_bytes": 301316
 }

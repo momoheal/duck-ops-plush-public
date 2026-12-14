@@ -10,6 +10,7 @@ export interface RescueBuddy extends RescueSpot {
 export const RESCUE_SECONDS = 1.85;
 export const RESCUE_RANGE = 72;
 export const RESCUE_KITS: Record<RescueId, { weapon: string; title?: string; buckshot?: boolean }> = {
+  pilot: { weapon:'mp9' },
   tank: { weapon:'s12k' },
   scout: { weapon:'revolver' },
   hamster: { weapon:'mp9' },
@@ -17,3 +18,8 @@ export const RESCUE_KITS: Record<RescueId, { weapon: string; title?: string; buc
   gull: { weapon:'sniper' },
   chick: { weapon:'lmg' },
 };
+
+// The live map supplies one buddy. Normalize completed results without a second roster.
+export function rescuedIds(record?: RescueId | RescueId[]): RescueId[] {
+  return Array.isArray(record) ? [...new Set(record)] : record ? [record] : [];
+}

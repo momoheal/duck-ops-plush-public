@@ -1,3 +1,11 @@
+import { paintWetlands, paintWaterlilies } from './hatchery-wetlands';
+import { paintPromenade, paintQueenCourt } from './queen-promenade';
+import { paintPlushRoomFloor } from './plush-room-interiors';
+import { paintMeadow } from './meadow-fields';
+import { paintWinterGround } from './winter-ground';
+import { paintRoyalWings, paintTrialRoom } from './palace-trail';
+import { paintHauntFloor } from './playland-haunt';
+import { paintSeascape } from './seascape';
 import * as THREE from 'three';
 import type { Game } from './game';
 import { FIELD_INSET, ROAD_EDGE_WIDTH, ROYAL_PLAZA_BORDER_WIDTH, fieldRows } from './map';
@@ -46,16 +54,19 @@ function waterMesh(outline: ReturnType<typeof waterOutlines>[number], map: Game[
 }
 
 function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderingContext2D,
-  width: number, height: number) {
+  width: number, height: number, marsh: boolean) {
   const outlines=waterOutlines(map.water);
   ground.save();
-  ground.globalCompositeOperation='destination-out';
+  // The last terrain brush can be a transparent radial glow. Cut with a solid mask.
+  ground.globalAlpha=1;
+  ground.fillStyle='#000';
   ground.beginPath();
   for (const points of outlines) {
     ground.moveTo(points[0].x,points[0].y);
     for (const point of points.slice(1)) ground.lineTo(point.x,point.y);
     ground.closePath();
   }
+  ground.globalCompositeOperation='destination-out';
   ground.fill();
   ground.restore();
 
@@ -66,6 +77,7 @@ function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderin
   ctx.fillRect(0,0,width,height); // Matching color in the filter gutter at the water's edge.
   ctx.scale(width/map.w,height/map.h);
   paintFeltWater(ctx,map.water,map.w,map.h);
+  if(marsh) paintWaterlilies(ctx);
   const mapTexture=new THREE.CanvasTexture(canvas);
   mapTexture.colorSpace=THREE.SRGBColorSpace;
   const surface=new THREE.MeshBasicMaterial({map:mapTexture,toneMapped:false});
@@ -178,6 +190,92 @@ function paintLavaGround(c: CanvasRenderingContext2D, floor: Game['map']['floors
   }
 }
 
+/** A sewn nest mat, open to the two walkways. Keep the queen's floor quiet for attack cues. */
+function paintBroodNest(c: CanvasRenderingContext2D, p: {x: number; y: number; w: number; h: number}) {
+  const rx = p.w / 2, ry = p.h / 2, tau = Math.PI * 2;
+  c.save();
+  c.translate(p.x + rx, p.y + ry);
+  c.lineCap = 'round';
+  const radius = (a: number) => 1 + .023 * Math.sin(7*a) + .016 * Math.sin(13*a + 1);
+  function arc(start: number, end: number, scale: number) {
+    const steps = Math.ceil((end-start) * 32);
+    c.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const a = start + (end-start)*i/steps, r = radius(a)*scale;
+      c.lineTo(rx*r*Math.cos(a), ry*r*Math.sin(a));
+    }
+  }
+  function thread(color: string, width: number) {
+    c.lineWidth = width;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+  arc(0, tau, .98);
+  c.closePath();
+  const felt = c.createRadialGradient(0, -40, 20, 0, 0, rx);
+  felt.addColorStop(0, '#96724c');
+  felt.addColorStop(.68, '#78573e');
+  felt.addColorStop(1, '#523e32');
+  c.fillStyle = felt;
+  c.fill();
+  thread('#554235', 8);
+  // A short stitched tongue meets each path at y=760 in hatchery authoring space.
+  const lane = -62.5;
+  for (const sign of [-1, 1]) {
+    c.save();
+    c.scale(sign, 1);
+    const fade = c.createLinearGradient(rx*.42, 0, rx, 0);
+    fade.addColorStop(0, 'rgba(210,180,130,0)');
+    fade.addColorStop(1, '#d2b482');
+    c.fillStyle = fade;
+    c.fillRect(rx*.42, lane-31, rx*.58+30, 62);
+    c.setLineDash([6, 5]);
+    for (const y of [lane-27, lane+27]) {
+      c.beginPath(); c.moveTo(rx+30, y); c.lineTo(rx*.72, y);
+      thread('#f1dfb6', 2);
+    }
+    c.restore();
+  }
+  // Broken straw braids and tucked felt leaves frame the sides, not the entrances.
+  for (const [start, end] of [[-.056, Math.PI+.056], [Math.PI+.57, tau-.57]]) {
+    arc(start, end, .9);
+    thread('#453a30', 62);
+    thread('#997043', 54);
+    c.setLineDash([8, 8]);
+    arc(start, end, .985);
+    thread('#f4cf85', 3);
+    c.setLineDash([]);
+    const count = Math.floor((end-start)*8);
+    for (let i = 0; i < count; i++) {
+      const a = start + (end-start)*(i+.5)/count;
+      const r = radius(a)*.89;
+      c.save();
+      c.translate(rx*r*Math.cos(a), ry*r*Math.sin(a));
+      c.rotate(Math.atan2(ry*Math.cos(a), -rx*Math.sin(a)));
+      for (const side of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(-20, side*16);
+        c.quadraticCurveTo(0, side*16, 20, 0);
+        thread('#66462f', 14);
+        thread(side > 0 ? '#c68d4b' : '#deb267', 10);
+      }
+      if (i%4 === 1) {
+        c.rotate(.6 * Math.cos(i*4));
+        c.beginPath();
+        c.moveTo(-32, 0);
+        c.quadraticCurveTo(0, -35, 32, 0);
+        c.quadraticCurveTo(0, 35, -32, 0);
+        c.fillStyle = i%8 === 1 ? '#6e803e' : '#948748';
+        c.fill(); thread('#51482e', 3);
+        c.beginPath(); c.moveTo(-24, 0); c.lineTo(22, 0);
+        thread('#dac37c', 3);
+      }
+      c.restore();
+    }
+  }
+  c.restore();
+}
+
 /** Bake stationary ground markings once per map. The moving world stays geometric. */
 export function createTerrain(game: Game) {
   const map = game.map;
@@ -187,19 +285,26 @@ export function createTerrain(game: Game) {
   canvas.height = Math.ceil(map.h * density);
   const c = canvas.getContext('2d')!;
   c.scale(canvas.width / map.w, canvas.height / map.h);
-  const [grass, road] = biome[game.mapId];
+  const winter = game.mapId === 'outpost';
+  const [grass, baseRoad] = biome[game.mapId];
+  const road = winter ? '#abcadb' : baseRoad;
   c.fillStyle = game.training ? '#93a074' : grass;
   c.fillRect(0, 0, map.w, map.h);
   // 毛毡地面：整片短绒纤维，亮暗两遍叠出方向感。
   const desert = game.mapId === 'desert';
-  paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 26),
+  if (winter) paintWinterGround(c, map, false);
+  else paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 26),
     desert ? 'rgba(255,230,179,.19)' : 'rgba(214,232,150,.16)',
     desert ? 'rgba(126,83,47,.15)' : 'rgba(38,66,30,.17)');
+  if(game.mapId==='spool') paintMeadow(c);
+  if(map.gauntlet) paintRoyalWings(c);
+  if(game.mapId==='hatchery') paintWetlands(c,map);
   // Repeatable grain independent of the simulation random stream.
   let seed = 951;
   const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (const p of map.pads) {
-    if (p.type === 'nest_ground') continue;
+    if (p.type === 'nest_ground' || (winter && ['base','platform','frozen_soil'].includes(p.type))) continue;
+    if (p.type === 'royal_parterre') continue; // Already baked into the trial landscape.
     if (p.type === 'royal_plaza') {
       const x = p.x + p.w / 2, y = p.y + p.h / 2;
       c.beginPath(); c.ellipse(x, y, p.w / 2, p.h / 2, 0, 0, Math.PI * 2);
@@ -300,7 +405,7 @@ export function createTerrain(game: Game) {
       if (f.name === '熔岩焦土') {
         paintLavaGround(c, f, noise);
       } else if (f.name === '冰霜雪原') {
-        c.fillStyle = '#cfdde2'; c.fillRect(f.x, f.y, f.w, f.h);
+        paintWinterGround(c, map, true);
       }
     }
     for (let i = 0; i < 220; i++) {
@@ -359,7 +464,7 @@ export function createTerrain(game: Game) {
   };
   // Outdoor squares are the base layer so street exits remain visible on the paving.
   for (const f of map.floors) {
-    if (f.roofed || (game.mapId === 'airbase' && (f.name === '熔岩焦土' || f.name === '冰霜雪原'))) continue;
+    if (winter || f.roofed || (game.mapId === 'airbase' && (f.name === '熔岩焦土' || f.name === '冰霜雪原'))) continue;
     paintFloor(f);
   }
   const approaches = map.doorPaving ?? [];
@@ -372,7 +477,7 @@ export function createTerrain(game: Game) {
   };
   const paintRoads = (edge: boolean) => {
     // 毛毡路：路缘是同色系的深一档布边，不是硬描边。
-    c.strokeStyle = edge ? '#c4a273' : road;
+    c.strokeStyle = edge ? (winter ? '#6f93ad' : '#c4a273') : road;
     c.fillStyle = c.strokeStyle;
     for (const [i, path] of map.roads.entries()) {
       c.lineCap = i < mainCount ? 'round' : 'butt';
@@ -385,10 +490,20 @@ export function createTerrain(game: Game) {
       c.fillRect(p.x + inset, p.y + inset, p.w - inset * 2, p.h - inset * 2);
     }
   };
+  if (winter) {
+    c.save(); c.lineJoin='round'; c.lineCap='round'; c.strokeStyle='#f8fcff';
+    for (const [i,path] of map.roads.entries()) {
+      if(i>=mainCount) break;
+      c.lineWidth=(map.roadWidths?.[i]??ROAD_EDGE_WIDTH)+15;
+      traceRoad(path); c.stroke();
+    }
+    c.restore();
+  }
   paintRoads(true);
   paintRoads(false);
   // 路毡上再撒一层暖色短绒，让它和草地是同一种材质。
-  paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 60), 'rgba(255,238,206,.14)', 'rgba(150,112,72,.13)');
+  if (winter) paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 36), 'rgba(255,255,255,.35)', 'rgba(63,111,159,.13)');
+  else paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 60), 'rgba(255,238,206,.14)', 'rgba(150,112,72,.13)');
   // 路缘的手工缝线：路毡是“缝”到草地上的。
   for (const [i, path] of map.roads.entries()) {
     const half = (map.roadWidths?.[i] ?? ROAD_EDGE_WIDTH) / 2 - 3.5;
@@ -402,7 +517,7 @@ export function createTerrain(game: Game) {
           if (k === 0) c.moveTo(ax + nx, ay + ny); else c.lineTo(ax + nx, ay + ny);
           c.lineTo(path[k + 2] + nx, path[k + 3] + ny);
         }
-      }, 'rgba(255,244,220,.62)');
+      }, winter ? 'rgba(247,255,255,.98)' : 'rgba(255,244,220,.62)');
     }
   }
   const junctions: {x:number;y:number}[] = [];
@@ -434,9 +549,18 @@ export function createTerrain(game: Game) {
       const ux = dx / length, uy = dy / length;
       c.save();
       c.transform(ux, uy, -uy, ux, ax, ay);
+      // Two ranks of tiny woven loops, cut back at junctions.
+      c.lineWidth=1.45;
+      c.strokeStyle='rgba(255,240,197,.33)';
+      c.beginPath();
+      for(const sign of [-1,1])for(let along=half;along<length-half;along+=12){
+        c.moveTo(along,sign*(half-10));
+        c.lineTo(along+3,sign*(half-13));
+      }
+      c.stroke();
       for (let j = 0; j < length * half / 420; j++) {
         const x = noise() * length, y = (noise() * 2 - 1) * (half - 8);
-        c.fillStyle = j % 3 ? 'rgba(140,104,66,.09)' : 'rgba(255,244,220,.13)';
+        c.fillStyle = j % 3 ? (winter ? 'rgba(65,98,133,.09)' : 'rgba(140,104,66,.09)') : 'rgba(255,244,220,.13)';
         c.beginPath();
         c.ellipse(x, y, 9 + noise() * 14, 3 + noise() * 3.5, 0, 0, Math.PI * 2);
         c.fill();
@@ -490,22 +614,22 @@ export function createTerrain(game: Game) {
       c.fillRect(cx - halfWidth, cy - stroke / 2, halfWidth * 2, stroke);
     }
   }
+  if (game.mapId === 'hatchery') paintPromenade(c, map);
   for (const f of map.floors) if (f.roofed) {
     paintFloor(f);
+    if (f.name === '鸭后别墅') paintQueenCourt(c, f);
+    paintPlushRoomFloor(c,f,game.mapId);
+    if(map.gauntlet) paintTrialRoom(c,f);
     drawStorageFloorMarks(c, f);
+    if (f.name === '缝影鬼屋') paintHauntFloor(c, f);
   }
   for (const p of map.pads) {
     if (p.type !== 'nest_ground') continue;
+    paintBroodNest(c, p);
     const rx = p.w / 2, ry = p.h / 2;
     c.save();
     c.translate(p.x + rx, p.y + ry);
     c.scale(rx, ry);
-    const mud = c.createRadialGradient(0, 0, .16, 0, 0, 1);
-    mud.addColorStop(0, '#4b3e32');
-    mud.addColorStop(.68, '#63513d');
-    mud.addColorStop(1, 'rgba(97,83,60,0)');
-    c.fillStyle = mud;
-    c.beginPath(); c.arc(0, 0, 1, 0, Math.PI * 2); c.fill();
     for (let i = 0; i < 410; i++) {
       const angle = noise() * Math.PI * 2;
       const distance = Math.sqrt(noise()) * .96;
@@ -518,12 +642,49 @@ export function createTerrain(game: Game) {
     }
     c.restore();
   }
+  // Bake the morning light, contact patches and long soft shadows into the terrain once.
+  c.save();
+  const light=c.createLinearGradient(0,0,map.w,map.h);
+  light.addColorStop(0,winter?'rgba(255,236,208,.06)':'rgba(255,221,141,.15)');
+  light.addColorStop(.53,'rgba(255,232,189,.028)');
+  light.addColorStop(1,'rgba(69,78,136,.12)');
+  c.fillStyle=light;
+  c.fillRect(0,0,map.w,map.h);
+  for(const tree of map.trees){
+    c.save();
+    c.translate(tree.x+tree.r*.83,tree.y-tree.r*.42);
+    c.rotate(-.46);
+    c.scale(tree.r*2.18,tree.r*1.13);
+    const shadow=c.createRadialGradient(0,0,.09,0,0,1);
+    shadow.addColorStop(0,'rgba(65,51,49,.26)');
+    shadow.addColorStop(.68,'rgba(69,53,55,.16)');
+    shadow.addColorStop(1,'rgba(64,46,48,0)');
+    c.fillStyle=shadow;
+    c.fillRect(-1,-1,2,2);
+    c.restore();
+  }
+  c.restore();
+  if(game.mapId==='skerries'){
+    const light=c.createLinearGradient(0,0,map.w,0);
+    light.addColorStop(0,'rgba(118,78,156,.15)');
+    light.addColorStop(1,'rgba(255,176,76,.23)');
+    c.fillStyle=light;c.fillRect(0,0,map.w,map.h);
+    // Warm pools around the lanterns are baked into the cloth.
+    for(const p of map.props)if(p.kind==='harbor_beacon'){
+      const glow=c.createRadialGradient(p.x,p.y,15,p.x,p.y,191);
+      glow.addColorStop(0,'rgba(255,229,150,.75)');glow.addColorStop(1,'rgba(255,204,126,0)');
+      c.fillStyle=glow;c.fillRect(p.x-194,p.y-194,388,388);
+    }
+  }
   const terrain=new THREE.Group();
-  if (map.water.length) addWater(terrain,map,c,canvas.width,canvas.height);
+  if(map.seascape){
+    paintSeascape(c,map);
+    paintFeltGround(c,map.w,map.h,94000,'rgba(255,253,212,.23)','rgba(22,47,62,.17)');
+  } else if (map.water.length) addWater(terrain,map,c,canvas.width,canvas.height,game.mapId==='hatchery');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(map.w,map.h),new THREE.MeshBasicMaterial({
-    map:texture,alphaTest:map.water.length ? .5 : 0,toneMapped:false,
+    map:texture,alphaTest:!map.seascape && map.water.length ? .5 : 0,toneMapped:false,
   }));
   mesh.name='terrain-ground';
   mesh.rotation.x = -Math.PI/2; mesh.position.set(map.w/2,0,map.h/2);

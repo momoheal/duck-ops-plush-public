@@ -1,8 +1,14 @@
 import { LOOT_DAMAGE_CAP, type WeaponDef } from '../game/data';
+import { useLocale } from '../i18n';
 import { cn } from '../utils/cn';
 
 /** Compact stat grid; values changed by a mod are highlighted. */
 export default function WeaponStats({ base, tuned }: { base: WeaponDef; tuned: WeaponDef }) {
+  const en = useLocale() === 'en';
+  const labels: Record<string, string> = {
+    伤害: 'Damage', 射速: 'Rate', 弹匣: 'Capacity', 射程: 'Range', 散布: 'Spread',
+    装填: 'Reload', 穿透: 'Pierce', 爆炸: 'Blast', 爆炸半径: 'Radius', 卡壳: 'Jam',
+  };
   const cells: { label: string; value: string; changed: boolean }[] = [
     { label: '伤害', value: tuned.lootAmmo ? `≤${LOOT_DAMAGE_CAP}` : `${Math.round(tuned.dmg)}`, changed: tuned.dmg !== base.dmg },
     { label: '射速', value: `${Math.round(tuned.rate * 60)} RPM`, changed: tuned.rate !== base.rate },
@@ -16,9 +22,6 @@ export default function WeaponStats({ base, tuned }: { base: WeaponDef; tuned: W
     { label: '爆炸', value: String(Math.round(tuned.blast.dmg)), changed: tuned.blast.dmg !== base.blast.dmg },
     { label: '爆炸半径', value: String(Math.round(tuned.blast.radius)), changed: tuned.blast.radius !== base.blast.radius },
   );
-  if (tuned.antiArmor) cells.push({
-    label: '直击破甲', value: Math.round(tuned.antiArmor * 100) + '%', changed: tuned.antiArmor !== base.antiArmor,
-  });
   if (tuned.jamChance) cells.push({ label: '卡壳', value: `${Math.round(tuned.jamChance * 100)}%`, changed: true });
   const compare: Record<string,string> = {
     伤害: base.lootAmmo ? `≤${LOOT_DAMAGE_CAP}` : String(Math.round(base.dmg)),
@@ -27,10 +30,10 @@ export default function WeaponStats({ base, tuned }: { base: WeaponDef; tuned: W
     爆炸: String(Math.round(base.blast?.dmg ?? 0)), 爆炸半径: String(Math.round(base.blast?.radius ?? 0)),
   };
   return (
-    <dl className="grid grid-cols-3 gap-1" aria-label="武器属性">
+    <dl className="grid grid-cols-3 gap-1" aria-label={en ? 'Item stats' : '武器属性'}>
       {cells.map((cell) => (
         <div key={cell.label} className="rounded bg-white/5 px-1.5 py-1">
-          <dt className="text-[11px] leading-tight text-white/50">{cell.label}</dt>
+          <dt className="text-[11px] leading-tight text-white/50">{en ? labels[cell.label] ?? cell.label : cell.label}</dt>
           <dd data-changed={cell.changed} className={cn('font-num text-[12px] font-bold leading-tight', cell.changed ? 'text-[#9fe6ff]' : 'text-white/85')}>{cell.changed && compare[cell.label] !== cell.value ? compare[cell.label] + ' → ' : ''}{cell.value}</dd>
         </div>
       ))}

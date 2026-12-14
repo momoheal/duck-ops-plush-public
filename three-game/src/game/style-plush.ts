@@ -7,8 +7,8 @@ import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.j
  * 形体：所有东西都是“塞了棉花的布艺件”——没有硬棱角。
  * ------------------------------------------------------------------ */
 
-function pearSphere() {
-  const sphere = new THREE.SphereGeometry(.5, 22, 16);
+function pearSphere(low=false) {
+  const sphere = new THREE.SphereGeometry(.5, low?12:22, low?9:16);
   const position = sphere.attributes.position, normal = sphere.attributes.normal;
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
@@ -29,6 +29,10 @@ function softCone() {
 
 export function plushShapes() {
   return {
+    distantRound:new THREE.SphereGeometry(.5,10,7),
+    distantCanopy:pearSphere(true),
+    distantBlock:new RoundedBoxGeometry(1,1,1,1,.12),
+    distantPanel:new RoundedBoxGeometry(1,1,1,1,.33),
     plushBlock: new RoundedBoxGeometry(1, 1, 1, 2, .12),
     /** 屋顶绒条：圆角半径取到三分之一，截面接近胶囊。 */
     plushPanel: new RoundedBoxGeometry(1, 1, 1, 3, .33),
@@ -60,7 +64,8 @@ export function createPileTexture() {
   ctx.lineCap = 'round';
   for (let i = 0; i < 4200; i++) {
     const x = hash(i * 5 + 1) * size, y = hash(i * 5 + 2) * size;
-    const angle = hash(i * 5 + 3) * Math.PI * 2;
+    // Lay the nap in soft waves instead of isolated cross-hatched strokes.
+    const angle = .96 + .51*Math.sin(x*Math.PI/32)+.32*Math.cos(y*Math.PI/16)+(hash(i*5+3)-.5)*1.33;
     const length = 5 + hash(i * 5 + 4) * 11;
     const dx = Math.cos(angle) * length, dy = Math.sin(angle) * length;
     const light = hash(i * 5 + 5) > .5;
@@ -75,6 +80,15 @@ export function createPileTexture() {
       ctx.stroke();
     }
   }
+  // Pack the quilt padding and weave in the unused channels of the fibre tile.
+  const pixels=ctx.getImageData(0,0,size,size);
+  const wave=Array.from({length:size},(_,i)=>Math.sin(i*Math.PI/128));
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const offset=(y*size+x)*4;
+    pixels.data[offset+1]=128+51*wave[(x*2+y)&255]+38*wave[(y*3-x)&255]+30*wave[(4*x+4*y)&255];
+    pixels.data[offset+2]=128+62*wave[(x*32+y*4)&255]+49*wave[(y*32-x*4)&255];
+  }
+  ctx.putImageData(pixels,0,0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -134,22 +148,7 @@ export function makeFeltMaterial(opacity: number, pile: THREE.Texture, stitch: S
         varying vec3 vFeltLocal;
         varying vec3 vFeltNormal;
         uniform sampler2D uPile;
-        float feltHash(vec3 p) {
-          p = fract(p * .1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
-        }
-        // 低频的“填充起伏”：棉花塞得不匀造成的柔和明暗。
-        float feltLump(vec3 p) {
-          vec3 cell = floor(p);
-          vec3 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          float a = mix(mix(feltHash(cell), feltHash(cell + vec3(1,0,0)), f.x),
-                        mix(feltHash(cell + vec3(0,1,0)), feltHash(cell + vec3(1,1,0)), f.x), f.y);
-          float b = mix(mix(feltHash(cell + vec3(0,0,1)), feltHash(cell + vec3(1,0,1)), f.x),
-                        mix(feltHash(cell + vec3(0,1,1)), feltHash(cell + vec3(1,1,1)), f.x), f.y);
-          return mix(a, b, f.z);
-        }`)
+`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 fp = vFeltWorld;
         vec3 fw = pow(abs(normalize(vFeltNormal)), vec3(4.0));
@@ -157,12 +156,14 @@ export function makeFeltMaterial(opacity: number, pile: THREE.Texture, stitch: S
         // 一张 256² 的绒面贴图铺 54 个世界单位：单根纤维约 1~3 个世界单位。
         // 铺得太密会被 mipmap 抹平，铺得太疏会像揉皱的纸。
         vec3 fuv = fp / 54.0;
-        float fibre = dot(fw, vec3(texture2D(uPile, fuv.zy, -0.4).r,
-          texture2D(uPile, fuv.xz + .27, -0.4).r, texture2D(uPile, fuv.xy + .51, -0.4).r));
-        float lump = feltLump(fp / 19.0);
-        float relief = fibre - .5;
-        diffuseColor.rgb *= 1.0 + relief * 1.22 + (lump - .5) * .26;
-        diffuseColor.rgb += vec3(.07, .058, .038) * max(0.0, relief);
+        vec3 cloth = texture2D(uPile, fuv.zy, -0.3).rgb*fw.x
+                   + texture2D(uPile, fuv.xz + .27, -0.3).rgb*fw.y
+                   + texture2D(uPile, fuv.xy + .51, -0.3).rgb*fw.z;
+        float fibre=cloth.r;
+        float relief=fibre-.5;
+        float cushion=clamp(.91+.18*vFeltLocal.y+.08*abs(vFeltNormal.y),.79,1.06);
+        diffuseColor.rgb *= cushion*(1.0+relief*1.13+(cloth.g-.5)*.19+(cloth.b-.5)*.13);
+        diffuseColor.rgb += vec3(.085,.059,.037)*max(0.,relief);
         ${stitch === 'edge' ? `
           // 沿盒体棱边走一圈手工缝线：断续的浅色线迹。
           vec3 q = abs(vFeltLocal);
@@ -183,7 +184,7 @@ export function makeFeltMaterial(opacity: number, pile: THREE.Texture, stitch: S
       .replace('#include <opaque_fragment>', `
         // 掠射角：绒毛在轮廓处被逆光打亮，这是“毛绒”读感的关键。
         float nap = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.2);
-        outgoingLight += (diffuseColor.rgb * .42 + vec3(.1, .088, .06)) * nap * (.55 + fibre * .95);
+        outgoingLight += (diffuseColor.rgb * .50 + vec3(.13, .092, .055)) * nap * (.55 + fibre * .95);
         #include <opaque_fragment>`);
   };
   return material;
@@ -193,24 +194,24 @@ export function makeFeltMaterial(opacity: number, pile: THREE.Texture, stitch: S
  * 绒毛卡片：在形体表面撒一批朝外的小毛簇，让轮廓真正“炸毛”。
  * ------------------------------------------------------------------ */
 
-export function makeFurBrush() {
+export function makeFurBrush(fluffy = false) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 96;
   const ctx = canvas.getContext('2d')!;
   let seed = 8751;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   ctx.lineCap = 'round';
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < (fluffy ? 240 : 1500); i++) {
     const root = 6 + random() * 84;
     const direction = (root - 48) * .16 + (random() - .5) * 8;
-    const end = 24 + random() * 58;
+    const end = fluffy ? 3 + random() * 54 : 24 + random() * 58;
     const gradient = ctx.createLinearGradient(0, 94, 0, end);
     gradient.addColorStop(0, 'rgba(255,255,255,.36)');
     gradient.addColorStop(.22, 'rgba(255,255,255,.78)');
     gradient.addColorStop(.74, 'rgba(255,255,255,.9)');
     gradient.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.strokeStyle = gradient;
-    ctx.lineWidth = .34 + random() * .42;
+    ctx.lineWidth = fluffy ? .65 + random() * .75 : .34 + random() * .42;
     ctx.beginPath();
     ctx.moveTo(root, 96);
     ctx.bezierCurveTo(root + direction * .2, 78, root + direction * .76, end + 22, root + direction, end);
@@ -221,12 +222,13 @@ export function makeFurBrush() {
   return texture;
 }
 
-export function makeFurCards(surface: THREE.BufferGeometry, count: number) {
+export function makeFurCards(surface: THREE.BufferGeometry, count: number, underHat = false) {
   const sampler = new MeshSurfaceSampler(new THREE.Mesh(surface)).build();
   const positions: number[] = [], normals: number[] = [], corners: number[] = [], uvs: number[] = [], indices: number[] = [];
   const anchor = new THREE.Vector3(), normal = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     sampler.sample(anchor, normal);
+    if (underHat && anchor.y > .105) continue;
     const turn = (i * .618033989) % 1;
     for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       positions.push(anchor.x, anchor.y, anchor.z);
@@ -234,7 +236,7 @@ export function makeFurCards(surface: THREE.BufferGeometry, count: number) {
       corners.push(u - .5, v, turn);
       uvs.push(u, v);
     }
-    const j = i * 4;
+    const j = positions.length / 3 - 4;
     indices.push(j, j + 1, j + 2, j + 1, j + 3, j + 2);
   }
   const geometry = new THREE.BufferGeometry();
@@ -246,11 +248,12 @@ export function makeFurCards(surface: THREE.BufferGeometry, count: number) {
   return geometry;
 }
 
-export function makeFurMaterial(brush: THREE.Texture) {
+export function makeFurMaterial(brush: THREE.Texture, fluffy = false) {
   const material = new THREE.MeshBasicMaterial({
     map: brush, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: .95,
   });
   material.forceSinglePass = true;
+  if (fluffy) material.defines = { ...material.defines, HERO_PILE: 1 };
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 furCorner;\nvarying float furLight;\nvarying float furCoverage;')
@@ -265,11 +268,20 @@ export function makeFurMaterial(brush: THREE.Texture) {
         furCoverage = .34 + .62 * grazing * grazing;
         float lengthFur = clamp(sqrt(min(size.x, min(size.y, size.z))) * .56, 1.1, 5.2)
           * (.72 + .28 * grazing) * (.86 + .24 * furCorner.z);
+        #ifdef HERO_PILE
+          float span = min(size.x, min(size.y, size.z));
+          lengthFur = clamp(span * .175, 1.45, 7.2) * (.72 + .47 * furCorner.z) * (.56 + .54 * grazing);
+          furCoverage = .22 + .76 * smoothstep(.14, .84, grazing);
+        #endif
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
         mvPosition.xyz += viewN * ((furCorner.y - .14) * lengthFur);
         mvPosition.xy += across * lengthFur * (furCorner.x * .93 + furCorner.y * .10);
         mvPosition.xy += vec2(cos(furCorner.z * 6.283), sin(furCorner.z * 6.283)) * furCorner.y * lengthFur * .12;
         furLight = .84 + .16 * dot(n, normalize(vec3(-.45, .85, .42))) + .12 * furCorner.y;
+        #ifdef HERO_PILE
+          mvPosition.xy += lengthFur * furCorner.y * (across * (furCorner.z - .5) * .55 - vec2(0., .13));
+          furLight += .29 * furCorner.y + .13 * (furCorner.z - .5) - .09;
+        #endif
         gl_Position = projectionMatrix * mvPosition;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float furLight;\nvarying float furCoverage;')
@@ -303,13 +315,14 @@ export const PLUSH_ART: Record<string, {
 /** 毛毡地面：草绿毡 + 暖沙色路毡。 */
 export const PLUSH_BIOME: Record<string, [string, string]> = {
   desert: ['#d7af6d','#ad744d'], playland: ['#b8a7bb','#bc7896'],
-  island: ['#8faa52', '#d9b888'], harbor: ['#8fa397', '#d2cab6'],
+  skerries:['#8cb86a','#ebba84'], spool:['#98b951','#edbe92'], island: ['#8faa52', '#d9b888'], harbor: ['#8fa397', '#d2cab6'],
   foundry: ['#a39678', '#cdbb9a'], hatchery: ['#93a55c', '#d2ba88'],
   outpost: ['#cfe0e2', '#bfcdd0'], mausoleum: ['#a39f86', '#d5c8aa'],
   airbase: ['#948f82', '#bcbcb2'], vehicleRange: ['#98a374', '#c6c6ae'],
 };
 
 export const PLUSH_TREE: Record<string, { canopy: string; canopyLight: string; trunk: string }> = {
+  skerries: { canopy:'#528660',canopyLight:'#98bf58',trunk:'#9b6241' },
   island: { canopy: '#93ad4c', canopyLight: '#a9c05c', trunk: '#a8784a' },
   harbor: { canopy: '#7d9a80', canopyLight: '#93b096', trunk: '#8a7462' },
   foundry: { canopy: '#a58856', canopyLight: '#b99b6b', trunk: '#8a6558' },
@@ -331,12 +344,12 @@ export function paintFeltGround(ctx: CanvasRenderingContext2D, width: number, he
   ctx.lineCap = 'round';
   for (let pass = 0; pass < 2; pass++) {
     ctx.strokeStyle = pass === 0 ? light : dark;
-    ctx.lineWidth = .8;
+    ctx.lineWidth = pass ? .92 : 1.2;
     ctx.beginPath();
     for (let i = pass; i < count; i += 2) {
       const x = hash(i * 4 + 1) * width, y = hash(i * 4 + 2) * height;
-      const angle = hash(i * 4 + 3) * Math.PI * 2;
-      const length = .9 + hash(i * 4 + 4) * 2.3;
+      const angle = .74+.7*Math.sin(y*.042+x*.021)+(hash(i*4+3)-.5)*1.95;
+      const length = 1.6 + hash(i * 4 + 4) * 3.4;
       const dx = Math.cos(angle) * length, dy = Math.sin(angle) * length;
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x + dx * .55 - dy * .42, y + dy * .55 + dx * .42, x + dx, y + dy);
@@ -379,8 +392,6 @@ export function paintFeltWater(ctx: CanvasRenderingContext2D, pieces: readonly W
   const { width: w, height: h } = layer;
   const brush = layer.getContext('2d')!;
   const depth = new Uint16Array(w * h);
-  const rowStart = new Int32Array(h).fill(w);
-  const rowEnd = new Int32Array(h);
 
   for (const piece of pieces) {
     const rectangular = !!(piece.w && piece.h);
@@ -391,17 +402,14 @@ export function paintFeltWater(ctx: CanvasRenderingContext2D, pieces: readonly W
       const span = rectangular ? rx : Math.sqrt(Math.max(0, rx * rx - dy * dy));
       const start = Math.max(0, Math.ceil((piece.x - span) * scale - .5));
       const end = Math.min(w, Math.ceil((piece.x + span) * scale - .5));
-      if (end <= start) continue;
-      depth.fill(1024, y * w + start, y * w + end);
-      rowStart[y] = Math.min(rowStart[y], start);
-      rowEnd[y] = Math.max(rowEnd[y], end);
+      if (end>start) depth.fill(1024, y * w + start, y * w + end);
     }
   }
-  for (let y = 1; y < h - 1; y++) for (let x = Math.max(1, rowStart[y]); x < Math.min(w - 1, rowEnd[y]); x++) {
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x;
     if (depth[i]) depth[i] = Math.min(depth[i], depth[i - 1] + 3, depth[i - w] + 3, depth[i - w - 1] + 4, depth[i - w + 1] + 4);
   }
-  for (let y = h - 2; y > 0; y--) for (let x = Math.min(w - 2, rowEnd[y] - 1); x >= Math.max(1, rowStart[y]); x--) {
+  for (let y = h - 2; y > 0; y--) for (let x = w - 2; x > 0; x--) {
     const i = y * w + x;
     if (depth[i]) depth[i] = Math.min(depth[i], depth[i + 1] + 3, depth[i + w] + 3, depth[i + w - 1] + 4, depth[i + w + 1] + 4);
   }
@@ -411,45 +419,38 @@ export function paintFeltWater(ctx: CanvasRenderingContext2D, pieces: readonly W
   const palette = frozen
     ? [[126,164,174], [115,155,168], [95,138,153], [77,119,139], [61,99,124]]
     : [[107,168,157], [84,151,150], [68,137,143], [52,116,134], [32,78,106]];
-  // Depths are integer weights from the distance transform. Color, absorbance
-  // and stitch width depend only on that weight and the current texture scale.
-  const depthStyle = Array.from({ length: 1025 }, (_, value) => {
-    const d = value / (3 * scale);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!depth[i]) continue;
+    const edge = Math.min(w-2,Math.max(1,x))+Math.min(h-2,Math.max(1,y))*w;
+    const d = depth[edge] / (3 * scale);
     // Beer-Lambert：光穿过越厚的绒层被吸收得越多，得到真实水深的色调。
     // 再把连续深度量化成等高线色带——参考图里水就是一圈圈不同颜色的布拼出来的。
     const absorption = -Math.expm1(-d * WATER_ABSORPTION);
     const contour = absorption * palette.length;
     const band = Math.min(palette.length - 1, Math.floor(contour));
     const phase = contour - band;
+    // Express the fine stitches in world units, independent of depth.
+    const gx = depth[edge + 1] - depth[edge - 1], gy = depth[edge + w] - depth[edge - w];
     const seamDist = Math.min(
       band > 0 ? Math.abs(d-CONTOURS[band-1]) : Infinity,
       band < CONTOURS.length ? Math.abs(d-CONTOURS[band]) : Infinity,
     );
-    const [r0,g0,b0] = palette[band];
-    const [r1,g1,b1] = palette[Math.min(palette.length - 1,band+1)];
-    const mix = phase * .36;
-    return {
-      seam: strokeCoverage(seamDist, .86, 1 / scale),
-      trim: 16 * strokeCoverage(seamDist, .54, 1 / scale),
-      bank: Math.max(0, 1 - d / 7) * 16,
-      r: r0 + (r1 - r0) * mix,
-      g: g0 + (g1 - g0) * mix,
-      b: b0 + (b1 - b0) * mix,
-    };
-  });
-  for (let y = 0; y < h; y++) for (let x = rowStart[y]; x < rowEnd[y]; x++) {
-    const i = y * w + x;
-    if (!depth[i]) continue;
-    const edge = Math.min(w-2,Math.max(1,x))+Math.min(h-2,Math.max(1,y))*w;
-    const { seam, trim, bank, r, g, b } = depthStyle[depth[edge]];
-    const gx = depth[edge + 1] - depth[edge - 1], gy = depth[edge + w] - depth[edge - w];
+    const seam = strokeCoverage(seamDist,.86,1/scale);
+    const trim = 16*strokeCoverage(seamDist,.54,1/scale);
     // 针脚沿等高线的切线走（梯度转 90°），不再按 x/y 轴切，转弯处才不会互相交叉。
     const length = Math.hypot(gx, gy);
     const tx = length > .001 ? -gy / length : 1, ty = length > .001 ? gx / length : 0;
     const along = (((x * tx + y * ty) / scale) % 11.5 + 11.5) % 11.5;
     const thread = along < 4.8;
     const grain = (Math.sin(x * .47 + y * .23) + Math.cos(y * .39 - x * .17)) * 1.8;
+    // Keep the bank shade inside the water and enough contrast between bands.
+    const [r0,g0,b0] = palette[band];
+    const [r1,g1,b1] = palette[Math.min(palette.length - 1,band+1)];
+    const mix = phase * .36;
+    const bank = Math.max(0,1-d/7)*16;
     const stitch = seam * (thread ? .38 : -.16);
+    const r = r0+(r1-r0)*mix, g = g0+(g1-g0)*mix, b = b0+(b1-b0)*mix;
     const pixel = i * 4;
     image.data[pixel] = r + grain - bank - trim + (174-r)*stitch;
     image.data[pixel + 1] = g + grain - bank - trim + (206-g)*stitch;

@@ -1,34 +1,38 @@
-import EquipmentRack from './EquipmentRack';
-import VictoryReport from './VictoryReport';
+import { frameLimit, setFrameLimit } from '../game/frameBudget';
+import { rescuedIds } from '../game/rescue';
 import Talents from './Talents';
 import { ENEMIES, type EnemyType } from '../game/data';
 import Portrait from './Portrait';
 import { operatorArt } from './operator-art';
 import { version } from '../../package.json';
 import { supplyIcon } from '../game/supply-icons';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../utils/cn';
-import { ARMORS, KIT_STYLES, LOOT_DAMAGE_CAP, THROWABLE_IDS, THROWABLES, WEAPONS, budgetLoadout, findLoadout, RARITY_COLORS, RARITY_NAMES, characterArmor, characterWeaponBonus, weaponCategory, weaponPassiveLabel, weaponTrait, fmtMoney, fmtTime, getCharacter, type CharacterId, type Loadout } from '../game/data';
+import { KIT_STYLES, budgetLoadout, findLoadout, RARITY_COLORS, RARITY_NAMES, fmtMoney, fmtTime, getCharacter, type CharacterId, type Loadout } from '../game/data';
 import { getRaidMap, type RaidMapId } from '../game/map';
-import { availableGear, gearDef, gearMods, gunWithMods, hasWarehouseLoadout, WAREHOUSE_KIT, type GearItem } from '../game/warehouse';
+import { availableGear, gearDef, hasWarehouseLoadout, WAREHOUSE_KIT, type GearItem } from '../game/warehouse';
+import type { XpReceipt } from '../game/character-xp';
 import type { ScoreEntry, SaveData } from '../game/storage';
 import type { RaidResult } from '../game/game';
 import type { AchievementId } from '../game/achievements';
 import type { Sfx } from '../game/audio';
 import Armory, { type WarehouseAction } from './Armory';
 import WeaponMuseum from './WeaponMuseum';
+import SquadPicker from './SquadPicker';
 import LevelPicker from './LevelPicker';
-import FlipCard from './FlipCard';
+import { RaidGrade } from './RaidGrade';
+import type { RaidDifficulty } from '../game/raid-difficulty';
+import VictoryReport from './VictoryReport';
+import PlushEquipmentRoom from './PlushEquipmentRoom';
 import settingsGear from '../assets/settings-gear-plush.webp';
 import LobbyDialog from './LobbyDialog';
 import PageControls from './PageControls';
 import { AchievementPanel, NewAchievements } from './Achievements';
 import GearIcon from './GearIcon';
-import GunPreview3D from './GunPreview3D';
 import WeaponTuning from './WeaponTuning';
 import { OperatorCarousel, tacticalClick } from './TacticalLobby';
-import { weaponIconUrl } from '../game/gear-icons';
-import { getLocale, setLocale, translate, useLocale } from '../i18n';
+import { useLocale } from '../i18n';
+import { DebugOptions, LanguagePicker } from './SettingsTools';
 import privacyPolicy from '../../../docs/release/taptap-privacy/index.html?raw';
 
 const gamePrivacyPolicy = privacyPolicy
@@ -109,22 +113,6 @@ function MuteButton({ muted, onMute }: { muted: boolean; onMute: () => void }) {
   );
 }
 
-function LanguageButton() {
-  const locale = useLocale();
-  return (
-    <button
-      type="button"
-      onClick={() => setLocale(getLocale() === 'en' ? 'zh' : 'en')}
-      className="lobby-button settings-language"
-      aria-label={locale === 'en' ? 'Switch language' : '切换语言'}
-      title={locale === 'en' ? 'Switch language' : '切换语言'}
-      lang={locale === 'en' ? 'zh-CN' : 'en'}
-    >
-      {locale === 'en' ? '简中' : 'EN'}
-    </button>
-  );
-}
-
 export function ScoreTable({ scores, highlight = -1, compact = false }: { scores: ScoreEntry[]; highlight?: number; compact?: boolean }) {
   if (!scores.length) return <div className="pl-empty">还没有记录<br />完成一次撤离就能登上排行榜！</div>;
   const list = compact ? scores.slice(0, 5) : scores;
@@ -183,7 +171,7 @@ function Help() {
       </section>
       <section>
         <h3>触屏操作</h3>
-        <p>左半屏拖动移动；右半屏拖动瞄准并<b>自动开火</b>（带吸附、预判和子弹微调）；右下按钮翻滚 / 换弹 / 投掷 / 切雷 / 背包 / 治疗；靠近容器点击「搜索」。点底部弹药栏切枪，点右侧「手枪」切到已装备的手枪。</p>
+        <p>左半屏拖动移动；右半屏拖动瞄准并<b>自动开火</b>（带吸附、预判和子弹微调）；右下按钮翻滚 / 换弹 / 投掷 / 切雷 / 背包 / 治疗；靠近容器点击「搜索」。点另一把武器的名称切换已装备武器。点「切枪」轮换背包武器。</p>
       </section>
       <section>
         <h3>规则</h3>
@@ -201,16 +189,19 @@ function Help() {
   );
 }
 
-export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse, onUseWarehouse, onCharacter, onKit, onDeploy, onTraining, onRange, onDebugMode, onAddStash, muted, onMute, onVolume, onShowFps, sfx }: {
+export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, difficulty, onDifficulty, onWarehouse, onUseWarehouse, onCharacter, onSquad, onKit, onDeploy, onTraining, onRange, onDebugMode, onAddStash, muted, onMute, onVolume, onShowFps, sfx }: {
   save: SaveData; kit: Loadout; mapId: RaidMapId; onMap: (id: RaidMapId) => void;
+  difficulty: RaidDifficulty; onDifficulty: (mode: RaidDifficulty) => void;
   account?: ReactNode;
   onWarehouse: (action: WarehouseAction) => GearItem | undefined; onUseWarehouse: () => void;
+  onSquad: (ids: CharacterId[]) => void;
   onCharacter: (id: CharacterId) => void; onKit: (k: string) => void;
   onDeploy: (withoutGear: boolean) => void; onTraining: () => void; onRange: () => void; onDebugMode: (enabled: boolean) => void; onAddStash: (amount: number) => void; muted: boolean; onMute: () => void;
   onVolume: (volume: number) => void; onShowFps: (showFps: boolean) => void;
+  redeploy?: { withoutGear: boolean } | null;
   sfx: Sfx;
 }) {
-  const [step, setStep] = useState<'home' | 'character' | 'equipment' | 'map'>('home');
+  const [step, setStep] = useState<'home' | 'character' | 'equipment' | 'map'>(redeploy ? 'map' : 'home');
   const [direction, setDirection] = useState<'forward' | 'back'>('forward');
   const steps = ['home', 'character', 'equipment', 'map'] as const;
   const goToStep = (next: typeof step) => {
@@ -222,7 +213,7 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
   const [debugError, setDebugError] = useState(false);
   const [stashInput, setStashInput] = useState('');
   const [training, setTraining] = useState(false);
-  const [withoutGear, setWithoutGear] = useState(false);
+  const [withoutGear, setWithoutGear] = useState(redeploy?.withoutGear ?? false);
   const english = useLocale() === 'en';
   const titleTaps = useRef({ count: 0, lastAt: 0 });
   const stepBody = useRef<HTMLDivElement>(null);
@@ -248,6 +239,11 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
     taps.lastAt = now;
     if (++taps.count === 5) { taps.count = 0; openDebug(); }
   };
+  const [loadoutTab, setLoadoutTab] = useState<'owned' | 'supplies' | 'shop'>('owned');
+  const openLoadout = (tab: typeof loadoutTab = 'owned') => {
+    setLoadoutTab(tab);
+    setPanel('loadout');
+  };
   const closePanel = () => setPanel(null);
   const canStartRaid = save.trainingCompleted || save.debugMode;
   const character = getCharacter(save.unlockedCharacters.includes(save.characterId) ? save.characterId : 'duck');
@@ -255,16 +251,11 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
   const hasCustom = hasWarehouseLoadout(gear);
   const equippedWeapon = sel.id === WAREHOUSE_KIT ? gear.weapon : undefined;
   const weaponId = (equippedWeapon && gearDef(equippedWeapon.id)?.weapon) || sel.primary || 'pistol';
-  const weapon = WEAPONS[weaponId];
   const tunableWeapon = equippedWeapon ?? save.warehouse.items.find((item) => gearDef(item.id)?.weapon === weaponId);
-  const trait = weaponTrait(weaponId);
-  const passive = weaponPassiveLabel(weaponId);
-  const previewMods = useMemo(() => equippedWeapon ? gearMods(equippedWeapon) : undefined, [equippedWeapon]);
-  const previewWeapon = previewMods ? gunWithMods(weaponId, previewMods) ?? weapon : weapon;
+  // 拖动预算时武器会快速切换：3D 预览延迟 180ms 再换模，避免连续重建几何体导致掉帧/黑屏。
   const [previewWeaponId, setPreviewWeaponId] = useState(weaponId);
   useEffect(() => {
     if (previewWeaponId === weaponId) return;
-    // Avoid building intermediate models on every budget slider step.
     const timer = window.setTimeout(() => setPreviewWeaponId(weaponId), 180);
     return () => window.clearTimeout(timer);
   }, [weaponId, previewWeaponId]);
@@ -273,51 +264,25 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
     setWithoutGear(false);
     goToStep('character');
   };
-  const legacyStyle = sel.id === 'knife' ? 'armor' : sel.id === 'assault' ? 'balanced' : sel.id === 'heavy' ? 'breach' : undefined;
-  const [kitStyle, setKitStyle] = useState(() => KIT_STYLES.find(style => sel.id.startsWith(`budget-${style.id}-`))?.id ?? legacyStyle ?? 'balanced');
-  const [budget, setBudget] = useState(() => Math.ceil(Math.max(35000, sel.cost) / 500) * 500);
-  const maxKitCost = Math.max(...KIT_STYLES.map(style => budgetLoadout(style.id, Infinity).cost));
-  const sliderMax = Math.min(Math.floor(save.stash / 500), Math.ceil(maxKitCost / 500)) * 500;
+  const [kitStyle, setKitStyle] = useState(() => KIT_STYLES.find((style) => sel.id.startsWith(`budget-${style.id}-`))?.id ?? 'balanced');
+  const [budget, setBudget] = useState(() => Math.max(35000, sel.cost));
+  const sliderMax = Math.min(Math.floor(save.stash / 500) * 500, budgetLoadout(kitStyle, Infinity).cost);
   const shownBudget = Math.min(sliderMax, budget);
+  const doctrines = [...KIT_STYLES].sort((a,b) => budgetLoadout(a.id,Infinity).cost - budgetLoadout(b.id,Infinity).cost);
+  const doctrine = doctrines.find((style) => style.id === kitStyle) ?? doctrines[1];
   const chooseBudget = (style: string, amount: number) => {
     setKitStyle(style);
     setBudget(amount);
     const nextKit = budgetLoadout(style, Math.min(save.stash, amount));
     if (nextKit.id !== sel.id) onKit(nextKit.id);
   };
-  const loadoutTools = (
-    <div className="plan-f-loadout-tools">
-      <div className="kit-price-row">
-        <label className="pl-switch kit-empty-toggle">
-          <input type="checkbox" role="switch" checked={withoutGear}
-            onChange={(event) => setWithoutGear(event.currentTarget.checked)} />
-          <span>零装备出击</span>
-        </label>
-      </div>
-      <div className="lobby-custom">
-        <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('loadout')}>自定义配装</button>
-        {hasCustom && (
-          <button type="button" className="lobby-button" aria-pressed={sel.id === WAREHOUSE_KIT} onClick={onUseWarehouse}>
-            {sel.id === WAREHOUSE_KIT ? '已选自定义配装' : '使用自定义配装'}
-          </button>
-        )}
-      </div>
-    </div>
-  );
   const stepTitle = { character: '选择角色', equipment: '选择装备', map: '选择战区' } as const;
-
-  const weaponStats = (
-    <dl className="kit-stats">
-      <div><dt>单发伤害</dt><dd>{weapon.lootAmmo ? `≤${LOOT_DAMAGE_CAP}` : Math.round(previewWeapon.dmg * characterWeaponBonus(character, weaponId).damage)}</dd></div>
-      <div><dt>射速</dt><dd>{Math.round(previewWeapon.rate * 60)} <small>RPM</small></dd></div>
-      <div><dt>护甲</dt><dd>{characterArmor(character, sel.armor)}</dd></div>
-    </dl>
-  );
 
   return (
     <main className="lobby tactical-lobby" data-stage={step} onClickCapture={tacticalClick}>
       <div className="lobby-layout">
         <header className="lobby-header">
+          {step === 'map' && <RaidGrade value={difficulty} onChange={onDifficulty} english={english} />}
           {step === 'home' && <h1 onClick={onTitleTap} className="title-font lobby-wordmark">小鸭特攻</h1>}
           <nav className="lobby-tools" aria-label="大厅功能">
             {step !== 'home' && !training && (
@@ -343,15 +308,15 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
             {!panel && account}
             <div className="lobby-home-actions">
               <button type="button" className="lobby-button lobby-primary" onClick={() => startPreparation(!canStartRaid)}>
-                {canStartRaid ? '准备出击' : '新手行动'}
+                {canStartRaid ? (english ? 'Prepare' : '准备出击') : (english ? 'Training' : '新手行动')}
               </button>
               <button type="button" className="lobby-button" onClick={() => startPreparation(canStartRaid)}>
-                {canStartRaid ? (save.trainingCompleted ? '重玩新手行动' : '新手行动') : '正式行动'}
+                {canStartRaid ? (save.trainingCompleted ? (english ? 'Replay training' : '重玩新手行动') : (english ? 'Training' : '新手行动')) : (english ? 'Full Raid' : '正式行动')}
               </button>
               <button type="button" className="lobby-button" onClick={onRange}>靶场</button>
               <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('achievements')}>{english ? 'Achievements' : '成就'}</button>
-              <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('museum')}>武器博物馆</button>
-              <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('talents')}>天赋改造</button>
+              <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('museum')}>{english ? 'Museum' : '武器博物馆'}</button>
+              <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('talents')}>{english ? 'Talents' : '天赋改造'}</button>
             </div>
           </div>
         ) : (
@@ -360,87 +325,12 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
               {step === 'character' && <OperatorCarousel character={character} unlocked={save.unlockedCharacters} onSelect={onCharacter} />}
 
               {step === 'equipment' && (
-                <div className="plan-f-loadout plush-rig">
-                  <section className="kit-preview" aria-label="武器预览">
-                    <FlipCard mode="fade" className="kit-inspection" frontLabel="翻回武器预览" backLabel="查看武器属性"
-                      front={(visible) => <>
-                        <header className="pl-flip-heading">
-                          <h3 title={weapon.name}>{weapon.name}</h3>
-                          <p className="kit-specialty">{weaponCategory(weaponId)}</p>
-                        </header>
-                        <div className="kit-weapon-stage">
-                          <img className="kit-weapon-fallback" alt="" src={weaponIconUrl(weapon.id)} draggable={false} />
-                          <GunPreview3D weaponId={previewWeaponId} mods={previewWeaponId === weaponId ? previewMods : undefined}
-                            className="kit-weapon-3d" visible={visible && !panel && !tuning} weaponFocus rackView />
-                          <span className="kit-weapon-drag-hint" aria-hidden="true">拖动旋转</span>
-                        </div>
-                        {weaponStats}
-                      </>}
-                      back={<>
-                        <header className="pl-flip-heading">
-                          <h3 title={weapon.name}>{weapon.name}</h3>
-                          <p className="kit-specialty">{weaponCategory(weaponId)}</p>
-                        </header>
-                        {weaponStats}
-                        <div className="kit-traits">
-                          <header>
-                            <strong>武器特性</strong>
-                            <button type="button" className="lobby-button" aria-haspopup="dialog"
-                              onClick={() => tunableWeapon ? setTuning(tunableWeapon) : setPanel('loadout')}>
-                              {tunableWeapon ? '武器改装' : '打开军械库'}
-                            </button>
-                          </header>
-                          <p>{trait}{passive && passive !== trait ? ' · ' + passive : ''}</p>
-                          <p>{character.specialty.categories.includes(weaponCategory(weaponId)) ? character.specialty.description : character.trait.description}</p>
-                        </div>
-                      </>} />
-                  </section>
-                  <EquipmentRack warehouse={save.warehouse} custom={!withoutGear && sel.id === WAREHOUSE_KIT}
-                    edit={action => { setWithoutGear(false); onWarehouse(action); }}
-                    open={() => setPanel('loadout')}
-                    presets={<>{KIT_STYLES.map(style => {
-                        const affordable = budgetLoadout(style.id, shownBudget);
-                        const overBudget = affordable.id === 'knife' && style.id !== legacyStyle;
-                        const kit = style.id === legacyStyle ? sel
-                          : overBudget ? findLoadout(`budget-${style.id}-0`) ?? affordable : affordable;
-                        const active = sel.id !== WAREHOUSE_KIT && !withoutGear &&
-                          (style.id === legacyStyle || style.id === kitStyle && sel.id === kit.id);
-                        const armorName = ARMORS.find(armor => armor.armor === kit.armor)?.name;
-                        const kitWeapon = WEAPONS[kit.primary ?? 'pistol'];
-                        const supplies = [
-                          { id: 'bandages', name: '绷带', count: kit.bandages },
-                          { id: 'medkits', name: '急救针', count: kit.medkits },
-                          ...THROWABLE_IDS.map(id => ({ id, name: THROWABLES[id].name, count: kit.throwables[id] ?? 0 })),
-                        ].filter(item => item.count > 0);
-                        return (
-                          <button key={style.id} type="button" className="rack-row" aria-pressed={active}
-                            disabled={overBudget} onClick={() => {
-                              setWithoutGear(false);
-                              if (style.id === legacyStyle) setKitStyle(style.id);
-                              else chooseBudget(style.id, shownBudget);
-                            }}>
-                            <GearIcon id={kitWeapon.id} />
-                            <span><b>{style.name} · {kitWeapon.short}</b>
-                              <small>{armorName ? armorName + ' ' + characterArmor(character, kit.armor) : '无护甲'}
-                                {supplies.map(({id,name,count}) => <span key={id} title={name}><img src={supplyIcon(id)} alt={name} />{count}</span>)}
-                              </small>
-                            </span>
-                            <strong>{overBudget ? '预算不足' : '¥'+fmtMoney(kit.cost)}</strong>
-                          </button>
-                        );
-                      })}
-                    </>}
-                    budget={<div className="plan-f-budget">
-                      <label htmlFor="plan-f-budget">出击预算</label>
-                      <output className="font-num" htmlFor="plan-f-budget">¥{fmtMoney(shownBudget)}</output>
-                      <input id="plan-f-budget" type="range" min={0} max={sliderMax} step={500} value={shownBudget}
-                        disabled={!sliderMax} onChange={event => {
-                          chooseBudget(kitStyle, Number(event.currentTarget.value));
-                          if (!muted) { sfx.unlock(); sfx.play('tick', undefined, undefined, .4); }
-                        }} />
-                      <small>可用余额 <b>¥{fmtMoney(save.stash)}</b> · 上限 <b>¥{fmtMoney(sliderMax)}</b></small>
-                    </div>} />
-                </div>
+                <PlushEquipmentRoom save={save} kit={sel} character={character} weaponId={weaponId} previewWeaponId={previewWeaponId}
+                  equipped={equippedWeapon} tunable={tunableWeapon} styles={doctrines} style={doctrine}
+                  budget={shownBudget} budgetMax={sliderMax} onBudget={(amount)=>chooseBudget(kitStyle,amount)}
+                  onStyle={(id)=>chooseBudget(id,shownBudget)} onVault={openLoadout} onUseSaved={hasCustom ? onUseWarehouse : undefined} onTune={setTuning}
+                  onWarehouse={onWarehouse} onCharacter={onCharacter}
+                  onDetent={()=>{if(!muted){sfx.unlock();sfx.play('tick',undefined,undefined,.4);}}}/>
               )}
 
               {step === 'map' && (
@@ -449,20 +339,35 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
             </div>
             <footer className="lobby-step-actions">
               <button type="button" className="lobby-button" onClick={() => goToStep(step === 'map' ? 'equipment' : step === 'equipment' ? 'character' : 'home')}>返回</button>
-              {step === 'equipment' && <div className="plan-f-tools-dock">{loadoutTools}</div>}
+              {!training && (step === 'character' || step === 'map') &&
+                <SquadPicker save={save} mapId={step === 'map' ? mapId : undefined} onConfirm={onSquad} />}
+              {step === 'equipment' && (
+                <div className="kit-custom glass-panel">
+                  <div className="kit-price-row">
+                    <label className="pl-switch kit-empty-toggle">
+                      <input type="checkbox" role="switch" checked={withoutGear}
+                        onChange={(event) => setWithoutGear(event.currentTarget.checked)} />
+                      <span>零装备出击</span>
+                    </label>
+                  </div>
+                  <div className="lobby-custom">
+                    <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => openLoadout()}>自定义配装</button>
+                  </div>
+                </div>
+              )}
               <button type="button" className="lobby-button lobby-primary" data-deploy={step === 'map' || (step === 'character' && training) || undefined} onClick={
                 step === 'map' ? () => onDeploy(withoutGear)
                   : step === 'equipment' ? () => goToStep('map')
                     : training ? onTraining : () => goToStep('equipment')
               }>
-                {step === 'map' ? '开始行动' : step === 'equipment' ? '下一步：选择战区' : training ? '进入新手行动' : '下一步：选择装备'}
+                {step === 'map' ? difficulty === 'hero' ? (english ? 'Deploy · Heroic' : '开始行动 · 英雄') : '开始行动' : step === 'equipment' ? '下一步：选择战区' : training ? '进入新手行动' : '下一步：选择装备'}
               </button>
             </footer>
           </section>
         )}
       </div>
       {(panel === 'warehouse' || panel === 'loadout') && (
-        <Armory key={panel} mode={panel === 'loadout' ? 'loadout' : 'inventory'} save={save} onAction={onWarehouse} onClose={closePanel} />
+        <Armory key={panel} initialTab={panel === 'loadout' ? loadoutTab : 'owned'} mode={panel === 'loadout' ? 'loadout' : 'inventory'} save={save} onAction={onWarehouse} onClose={closePanel} />
       )}
       {tuning && <WeaponTuning gear={tuning} save={save} onEdit={onWarehouse} onClose={() => setTuning(undefined)} />}
       {panel === 'talents' && <Talents save={save} onAction={onWarehouse} onClose={closePanel} />}
@@ -472,6 +377,13 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
         <LobbyDialog title="设置" onClose={closePanel}>
           <div className="lobby-settings">
             <div className="settings-controls glass-panel">
+              <details style={{maxHeight:'25dvh',overflow:'auto',fontSize:14}}>
+                <summary>{english ? 'Field guide · Special squads' : '敌人图鉴 · 特殊小队'}</summary>
+                <p>{english ? 'Straw Duck · Stand between the lit strips before the harvest sweep. Drops a Golden Ear.' : '麦穗稻草鸭 · 隔垄收割前，站进两条亮线框之间。击败可得丰收金麦穗。'}</p>
+                <p>{english ? 'Pop Duck · Leave the red ring when it flashes. A quick defeat interrupts the burst.' : '自爆鸭 · 红灯闪烁时离开红圈，提前击倒可打断。'}</p>
+                <p>{english ? 'Shield Duck · The blue shield covers the front. Circle around or break it.' : '护盾鸭 · 正面格挡，绕后或打碎蓝盾。'}</p>
+                <p>{english ? 'Slime Duck · Avoid the splash and sticky puddles.' : '粘液鸭 · 避开落点和持续减速的粘液。'}</p>
+              </details>
               <div className="settings-volume">
                 <label htmlFor="master-volume">总音量</label>
                 <output htmlFor="master-volume">{save.volume}%</output>
@@ -493,11 +405,19 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
               </div>
             </div>
             <div className="settings-links glass-panel">
-              <small className="settings-build">{english ? 'Version' : '版本'} {version} · 2026-12-07</small>
-              <div className="lobby-setting"><span>语言</span><LanguageButton /></div>
-              <button type="button" className="lobby-button" onClick={() => setPanel('help')}>操作与规则</button>
-              <button type="button" className="lobby-button" onClick={() => setPanel('rank')}>本地排行榜</button>
-              <button type="button" className="lobby-button" onClick={() => setPanel('privacy')}>隐私政策</button>
+              <label className="lobby-setting">{english ? 'Frame cap' : '对局帧率'}
+                <select aria-label={english ? 'Frame cap' : '对局帧率'} defaultValue={frameLimit} style={{background:'#fff4db',color:'#4b3323',borderRadius:8,padding:'2px 6px'}} onChange={e=>setFrameLimit(Number(e.target.value))}>
+                  <option value={30}>30 · {english ? 'Eco' : '省电'}</option>
+                  <option value={45}>45 · {english ? 'Balanced' : '均衡'}</option>
+                  <option value={60}>60 · {english ? 'Smooth' : '流畅'}</option>
+                </select>
+              </label>
+              <LanguagePicker />
+              <button type="button" className="lobby-button" onClick={() => setPanel('help')}>{english ? 'Controls' : '操作与规则'}</button>
+              <button type="button" className="lobby-button" onClick={() => setPanel('rank')}>{english ? 'Leaderboard' : '本地排行榜'}</button>
+              <button type="button" className="lobby-button" onClick={() => setPanel('privacy')}>{english ? 'Privacy' : '隐私政策'}</button>
+              <button type="button" className="lobby-button settings-debug" aria-haspopup="dialog" onClick={openDebug}>{english ? 'Diagnostics' : '调试选项'}</button>
+              <small className="settings-build">{english ? 'Version' : '版本'} {version}</small>
             </div>
           </div>
         </LobbyDialog>
@@ -508,45 +428,46 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
         </LobbyDialog>
       )}
       {panel === 'debug' && (
-        <LobbyDialog title="调试模式" onClose={() => setPanel(null)}>
+        <LobbyDialog title={english ? 'Diagnostics' : '调试模式'} onClose={() => setPanel(null)}>
           {save.debugMode ? (
-            <div className="pl-form">
-              <p className="pl-title pl-title-good" style={{ fontSize: '1.35rem' }}>调试模式已开启</p>
-              <p className="pl-sub" style={{ margin: 0 }}>全部正式战区可以进入。调试状态保存在本机。</p>
-              <div className="pl-stats" style={{ marginTop: 0 }}>
-                <div className="pl-stat"><small>账户余额</small><b>¥{fmtMoney(save.stash)}</b></div>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {[100000, 1000000, 10000000].map((amount) => (
-                  <button key={amount} type="button" className="lobby-button"
-                    onClick={() => { onAddStash(amount); sfx.play('ui'); }}>
-                    +{amount >= 10000000 ? '1000万' : amount >= 1000000 ? '100万' : '10万'}
-                  </button>
-                ))}
-              </div>
-              <form className="flex gap-2" onSubmit={(event) => {
-                event.preventDefault();
-                const amount = Number.parseInt(stashInput.trim(), 10);
-                if (!Number.isFinite(amount) || amount <= 0) return;
-                onAddStash(Math.min(amount, 999_999_999));
-                sfx.play('ui');
-                setStashInput('');
-              }}>
-                <input
-                  value={stashInput}
-                  onChange={(event) => setStashInput(event.target.value.replace(/[^\d]/g, ''))}
-                  inputMode="numeric"
-                  maxLength={9}
-                  placeholder="自定义金额"
-                  aria-label="自定义金额"
-                  className="pl-field"
-                />
-                <button type="submit" className="lobby-button lobby-primary shrink-0">增加</button>
-                <button type="button" onClick={() => { onAddStash(-save.stash); sfx.play('ui'); }}
-                  className="lobby-button pl-btn-danger shrink-0">清零</button>
-              </form>
-              <p className="pl-note" style={{ margin: 0 }}>仅调整余额，不影响战绩与库存。</p>
-              <button type="button" onClick={() => { onDebugMode(false); setPanel(null); }} className="lobby-button">关闭调试模式</button>
+            <div className="pl-form debug-panel">
+              <DebugOptions />
+              <p className="pl-title pl-title-good" style={{ fontSize: '1.35rem' }}>{english ? 'Debug mode on' : '调试模式已开启'}</p>
+              <p className="pl-sub" style={{ margin: 0 }}>{english ? 'All zones unlocked locally.' : '全部正式战区可以进入。调试状态保存在本机。'}</p>
+              <details className="debug-wallet">
+                <summary>{english ? 'Balance tools' : '余额调整'} · <b>¥{fmtMoney(save.stash)}</b></summary>
+                <div className="grid grid-cols-3 gap-2">
+                  {[100000, 1000000, 10000000].map((amount) => (
+                    <button key={amount} type="button" className="lobby-button"
+                      onClick={() => { onAddStash(amount); sfx.play('ui'); }}>
+                      +{english ? fmtMoney(amount) : amount >= 10000000 ? '1000万' : amount >= 1000000 ? '100万' : '10万'}
+                    </button>
+                  ))}
+                </div>
+                <form className="flex gap-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  const amount = Number.parseInt(stashInput.trim(), 10);
+                  if (!Number.isFinite(amount) || amount <= 0) return;
+                  onAddStash(Math.min(amount, 999_999_999));
+                  sfx.play('ui');
+                  setStashInput('');
+                }}>
+                  <input
+                    value={stashInput}
+                    onChange={(event) => setStashInput(event.target.value.replace(/[^\d]/g, ''))}
+                    inputMode="numeric"
+                    maxLength={9}
+                    placeholder={english ? 'Amount' : '自定义金额'}
+                    aria-label={english ? 'Amount' : '自定义金额'}
+                    className="pl-field"
+                  />
+                  <button type="submit" className="lobby-button lobby-primary shrink-0">{english ? 'Add' : '增加'}</button>
+                  <button type="button" onClick={() => { onAddStash(-save.stash); sfx.play('ui'); }}
+                    className="lobby-button pl-btn-danger shrink-0">{english ? 'Reset' : '清零'}</button>
+                </form>
+                <p className="pl-note" style={{ margin: 0 }}>{english ? 'Balance only. Records and inventory are unchanged.' : '仅调整余额，不影响战绩与库存。'}</p>
+              </details>
+              <button type="button" onClick={() => { onDebugMode(false); setPanel(null); }} className="lobby-button">{english ? 'Turn off debug mode' : '关闭调试模式'}</button>
             </div>
           ) : (
             <form className="pl-form" onSubmit={(event) => {
@@ -559,10 +480,10 @@ export function StartScreen({ save, account, kit: sel, mapId, onMap, onWarehouse
               setDebugError(false);
               onDebugMode(true);
             }}>
-              <label htmlFor="debug-password">输入调试密码</label>
+              <label htmlFor="debug-password">{english ? 'Debug password' : '输入调试密码'}</label>
               <input id="debug-password" name="password" type="password" autoComplete="off" maxLength={64} onChange={() => setDebugError(false)} className="pl-field" />
-              {debugError && <p role="alert" className="pl-sub" style={{ margin: 0, color: 'var(--pl-red-dark)' }}>密码不正确，请重试。</p>}
-              <button type="submit" className="lobby-button lobby-primary">进入调试模式</button>
+              {debugError && <p role="alert" className="pl-sub" style={{ margin: 0, color: 'var(--pl-red-dark)' }}>{english ? 'Incorrect password. Try again.' : '密码不正确，请重试。'}</p>}
+              <button type="submit" className="lobby-button lobby-primary">{english ? 'Enable debug mode' : '进入调试模式'}</button>
             </form>
           )}
         </LobbyDialog>
@@ -620,7 +541,25 @@ export function PauseMenu({ training, range, stats, onResume, onRestart, onQuit,
   );
 }
 
-export interface GameOverData { r: RaidResult; rank: number; stashBefore: number; stashAfter: number; newAchievements?: AchievementId[]; unlocked?: CharacterId }
+export interface GameOverData { r: RaidResult; rank: number; stashBefore: number; stashAfter: number; newAchievements?: AchievementId[]; xp?: XpReceipt; debugMode?: boolean; }
+
+function ResultXp({ receipt, id, english }: { receipt: XpReceipt; id: CharacterId; english: boolean }) {
+  const { progress: p, previousLevel, previousBonusHp, gained } = receipt;
+  const hp = p.bonusHp - previousBonusHp;
+  const detail = p.nextXp ? `${fmtMoney(p.currentXp)} / ${fmtMoney(p.nextXp)} XP` : english ? 'Max level' : '已满级';
+  return (
+    <div className="pl-sub settlement-stock character-xp" title={detail}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <strong>{getCharacter(id).name} +{fmtMoney(gained)} XP</strong>
+        <b>Lv.{previousLevel < p.level && <>{previousLevel} → </>}{p.level}{hp > 0 && ` · ${english ? 'Max HP' : '生命上限'} +${hp}`}</b>
+      </div>
+      <div role="progressbar" aria-label={english ? 'Character XP' : '角色经验'} aria-valuenow={p.nextXp ? p.currentXp : 1}
+        aria-valuemax={p.nextXp || 1} aria-valuetext={detail} className="mt-0.5 h-1 overflow-hidden rounded-full bg-[#69502c26]">
+        <div className="h-full rounded-full bg-[#538750]" style={{ width: p.nextXp ? `${100 * p.currentXp / p.nextXp}%` : '100%' }} />
+      </div>
+    </div>
+  );
+}
 
 function ResultActions({ primary, onPrimary, onMenu }: { primary: ReactNode; onPrimary: () => void; onMenu: () => void }) {
   return (
@@ -636,9 +575,12 @@ export function GameOverScreen({ data, scores, onRetry, onMenu, canRetryKit }: {
 }) {
   const { r, rank } = data;
   const [showScores, setShowScores] = useState(false);
-  const [returning, setReturning] = useState(false);
+  const [lootPage, setLootPage] = useState(0);
+  const lootPageSize = 10;
   const english = useLocale() === 'en';
   const ok = r.outcome === 'extract';
+  const score = useCountUp(r.score, 1.3, 0.35);
+  const value = useCountUp(r.value, 1.0, 0.2);
   if (r.mode === 'range') {
     return (
       <div onClickCapture={tacticalClick} className="pl-overlay scroll-y">
@@ -673,32 +615,20 @@ export function GameOverScreen({ data, scores, onRetry, onMenu, canRetryKit }: {
           <h2 className="pl-title">本地排行榜</h2>
           <ScoreTable scores={scores} highlight={rank} compact />
           <div className="pl-actions">
-            <button type="button" className="lobby-button" onClick={() => {setReturning(true);setShowScores(false);}}>{english ? 'Back to Results' : '返回结算'}</button>
+            <button type="button" className="lobby-button" onClick={() => setShowScores(false)}>{english ? 'Back to Results' : '返回结算'}</button>
           </div>
         </section>
       </div>
     );
   }
-  if (ok) return <VictoryReport returning={returning} data={data} scores={scores} onMenu={onMenu} onRetry={onRetry}
-    canRetryKit={canRetryKit} onScores={() => setShowScores(true)} />;
-  return <FailedRaid data={data} onMenu={onMenu} onRetry={onRetry} onScores={() => setShowScores(true)} canRetryKit={canRetryKit} />;
-}
-
-function FailedRaid({data,onMenu,onRetry,onScores,canRetryKit}: {
-  data: GameOverData; onMenu: () => void; onRetry: () => void; onScores: () => void; canRetryKit: boolean;
-}) {
-  const {r,rank} = data;
-  const english = useLocale() === 'en';
-  const [lootPage, setLootPage] = useState(0);
-  const lootPageSize = 10;
-  const score = useCountUp(r.score, 1.3, 0.35);
-  const title = r.outcome === 'dead' ? '行动失败 · 阵亡' : '行动失败 · 失踪';
+  if (ok) {
+    return <VictoryReport data={data} scores={scores} onMenu={onMenu} onRetry={onRetry} onScores={() => setShowScores(true)} />;
+  }
+  const rescued = ok ? rescuedIds(r.rescuedCharacter) : [];
+  const title = ok ? '撤离成功' : r.outcome === 'dead' ? '行动失败 · 阵亡' : '行动失败 · 失踪';
   const kitName = r.startedWithoutGear ? (english ? 'No gear' : '零装备') : r.kit === WAREHOUSE_KIT ? '仓库配装' : findLoadout(r.kit)?.name ?? '跑刀';
   const counts = [0, 0, 0, 0, 0, 0];
   for (const it of r.items) counts[it.rarity]++;
-  const defeatedBosses = Object.entries(r.killsBy)
-    .map(([id, count]) => ({ id: id as EnemyType, count, boss: ENEMIES[id as EnemyType] }))
-    .filter(({ boss, count }) => boss?.boss && count > 0);
   return (
     <div onClickCapture={tacticalClick} className="pl-overlay scroll-y">
       <div className="w-full max-w-4xl">
@@ -706,9 +636,9 @@ function FailedRaid({data,onMenu,onRetry,onScores,canRetryKit}: {
           <div className="pl-result-summary">
             <div className="pl-result-heading flex flex-wrap items-end justify-between gap-3">
               <div>
-                <span className="pl-tag">{r.outcome === 'dead' ? 'KILLED IN ACTION' : 'MISSING IN ACTION'}</span>
-                <h2 className="pl-title pl-title-bad">{title}</h2>
-                <p className="pl-sub">{`${getRaidMap(r.mapId).name} · ${getCharacter(r.characterId).name} · 存活 ${fmtTime(r.time)} · 击杀 ${r.kills} · 装备「${kitName}」${r.kitCost || r.usedGear.length ? '已丢失' : ''}`}</p>
+                <span className="pl-tag">{ok ? 'EXTRACTED' : r.outcome === 'dead' ? 'KILLED IN ACTION' : 'MISSING IN ACTION'}</span>
+                <h2 className={cn('pl-title', ok ? 'pl-title-good' : 'pl-title-bad')}>{title}</h2>
+                <p className="pl-sub">{r.difficulty === 'hero' ? '英雄行动 · ' : ''}{`${getRaidMap(r.mapId).name} · ${getCharacter(r.characterId).name} · 存活 ${fmtTime(r.time)} · 击杀 ${r.kills} · 装备「${kitName}」${ok ? '已带回' : r.kitCost || r.usedGear.length ? '已丢失' : ''}`}</p>
               </div>
               <div className="pl-score">
                 <small>本局得分</small>
@@ -718,42 +648,39 @@ function FailedRaid({data,onMenu,onRetry,onScores,canRetryKit}: {
               </div>
             </div>
 
-            {data.unlocked && <p className="pl-rescue-unlock"><img src={operatorArt[data.unlocked]} alt="" className="pl-rescue-avatar" draggable={false} />
-              <strong>营救成功 · 已解锁 {getCharacter(data.unlocked).name}</strong></p>}
+            {data.xp && <ResultXp receipt={data.xp} id={r.characterId} english={english} />}
+            {ok && data.debugMode && <p className="pl-sub">{english ? 'Debug run · No XP' : '调试行动不计角色经验'}</p>}
             <NewAchievements ids={data.newAchievements} />
-            {!!r.insuranceValue && <p className="pl-sub settlement-stock">撤离保险 +¥{fmtMoney(r.insuranceValue)}</p>}
+            {ok && r.foundGear.length > 0 && <p className="pl-sub settlement-stock">{r.foundGear.length} 件装备已入库 · 物资折现 ¥{fmtMoney(r.cashValue)}</p>}
+            {!ok && !!r.insuranceValue && <p className="pl-sub settlement-stock">撤离保险 +¥{fmtMoney(r.insuranceValue)}</p>}
 
             <div className="pl-stats">
-              <div className="pl-stat"><small>带出物资</small><b>¥0</b></div>
-              <div className="pl-stat"><small>战斗得分</small><b>{`+${fmtMoney(Math.floor(r.killScore * 0.3))}`}</b></div>
-              <div className="pl-stat pl-stat-bad"><small>损失物资</small><b>¥{fmtMoney(r.value)}</b></div>
+              <div className={cn('pl-stat', ok && 'pl-stat-good')}><small>带出物资</small><b>{ok ? `¥${fmtMoney(value)}` : '¥0'}</b></div>
+              <div className="pl-stat"><small>战斗得分</small><b>{`+${fmtMoney(ok ? r.killScore : Math.floor(r.killScore * 0.3))}`}</b></div>
+              <div className={cn('pl-stat', !ok && 'pl-stat-bad')}><small>损失物资</small><b>{ok ? '¥0' : `¥${fmtMoney(r.value)}`}</b></div>
               <div className="pl-stat pl-stat-good"><small>仓库余额</small><b>{`¥${fmtMoney(data.stashAfter)}`}</b></div>
             </div>
 
           </div>
 
           <div className="pl-result-inventory">
-            {defeatedBosses.length > 0 && (
-              <section className="result-bosses" aria-labelledby="result-boss-heading">
-                <h3 id="result-boss-heading">{english ? 'Defeated bosses' : '已击败首领'}</h3>
-                <ul className="result-boss-portraits">
-                  {defeatedBosses.map(({ id, count, boss }) => (
-                    <li key={id}>
-                      <Portrait id={id} className="size-9" />
-                      <span>{translate(boss.name)}{count > 1 && <small> ×{count}</small>}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+            {Object.keys(r.killsBy).some(id => ENEMIES[id as EnemyType]?.boss) && (
+              <ul className="result-boss-portraits" aria-label={english ? 'Defeated bosses' : '已击败首领'}>
+                {Object.keys(r.killsBy).filter(id => ENEMIES[id as EnemyType]?.boss).map(id => (
+                  <li key={id} title={ENEMIES[id as EnemyType].name}>
+                    <Portrait id={id as EnemyType} className="size-9" />
+                  </li>
+                ))}
+              </ul>
             )}
             <div className="mb-2 mt-3 flex flex-wrap items-center gap-2 text-xs font-bold">
-              <span className="tracking-widest">丢失物资 · {r.items.length} 件</span>
+              <span className="tracking-widest">{ok ? '带出物资' : '丢失物资'} · {r.items.length} 件</span>
               {counts.map((n, i) => n > 0 && i >= 2 ? <span key={i} className="pl-chip" style={{ color: RARITY_COLORS[i] }}>{RARITY_NAMES[i]}×{n}</span> : null)}
             </div>
             {r.items.length ? (
               <div className="pl-loot">
                 {r.items.slice(lootPage * lootPageSize, (lootPage + 1) * lootPageSize).map((it, i) => (
-                  <div key={i} className="pl-loot-item anim-pop" data-lost style={{ animationDelay: `${300 + i * 45}ms`, borderColor: RARITY_COLORS[it.rarity] }}>
+                  <div key={i} className="pl-loot-item anim-pop" data-lost={!ok || undefined} style={{ animationDelay: `${300 + i * 45}ms`, borderColor: RARITY_COLORS[it.rarity] }}>
                     {supplyIcon(it.icon) ? <img className="size-12" src={supplyIcon(it.icon)} alt="" /> : it.icon.startsWith('gear:') ? <GearIcon id={it.icon.slice(5)} className="size-12" /> : <span className="text-2xl leading-none">{it.icon === 'GUN' ? '🔫' : it.icon}</span>}
                     <span>{it.name}</span>
                     <b>{it.value >= 10000 ? `${(it.value / 10000).toFixed(1)}万` : fmtMoney(it.value)}</b>
@@ -764,12 +691,26 @@ function FailedRaid({data,onMenu,onRetry,onScores,canRetryKit}: {
             <PageControls page={lootPage} pages={Math.ceil(r.items.length / lootPageSize)} onPage={setLootPage} />
           </div>
 
+          {rescued.length > 0 && (
+            <section className="pl-rescue-unlock" aria-label={english ? 'Rescued' : '本局救出'}>
+              <h3>{english ? 'Rescued' : '本局救出'}</h3>
+              {rescued.map(id => {
+                const hero = getCharacter(id);
+                return <div className="rescue-member" key={id} title={hero.specialty.description}>
+                  <img src={operatorArt[id]} alt="" className="pl-rescue-avatar" draggable={false} />
+                  <div><strong>{hero.name}</strong> <span>{english ? 'Joined' : '已入队'}</span>
+                    <small>{hero.specialty.categories.join(' · ')}</small>
+                  </div>
+                </div>;
+              })}
+            </section>
+          )}
           <div className="pl-actions">
             <button type="button" onClick={onRetry} className="lobby-button lobby-primary">
               {`再次部署${!canRetryKit ? '（跑刀）' : ''}`} <span className="flex gap-1"><Key>Enter</Key><Key>R</Key></span>
             </button>
             <button type="button" onClick={onMenu} className="lobby-button">返回大厅 <Key>Esc</Key></button>
-            <button type="button" className="lobby-button" onClick={onScores}>本地排行榜</button>
+            <button type="button" className="lobby-button" onClick={() => setShowScores(true)}>本地排行榜</button>
           </div>
         </section>
       </div>

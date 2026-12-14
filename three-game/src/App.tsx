@@ -1,6 +1,13 @@
+import type { RaidDifficulty } from './game/raid-difficulty';
+import { squadRoster } from './game/squad';
+import { rescuedIds } from './game/rescue';
+import { awardExtractionXp, staleDeployment, xpDeployment } from './game/character-xp';
 import { purchaseTalent } from './game/talent-purchases';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import LoadingTip from './components/LoadingTip';
+import StoryOverlay from './components/StoryOverlay';
 import GameView, { type GameHandle, type Screen } from './components/GameView';
+import { DebugOverlay } from './components/SettingsTools';
 import { GameOverScreen, PauseMenu, StartScreen, type GameOverData } from './components/Menus';
 import RangeControls from './components/RangeControls';
 import FpsIndicator from './components/FpsIndicator';
@@ -19,6 +26,7 @@ import {
   supplySellPrice, tuningPrice, warehouseLoadout, type RaidGear, type SupplyKey, type SupplyStock,
 } from './game/warehouse';
 import type { WarehouseAction } from './components/Armory';
+import coverPortrait from './assets/plush-cover-portrait.webp';
 import loadingArt from './assets/plush-cover.webp';
 import deployArt from './assets/plush-deploy.webp';
 import deployPortraitArt from './assets/plush-deploy-portrait.webp';
@@ -49,7 +57,10 @@ export default function App() {
   const screenRef = useRef<Screen>('menu');
   const [kit, setKit] = useState(() => save.kit === WAREHOUSE_KIT ? save.kit : affordableLoadout(save.kit, save.stash).id);
   const [mapId, setMapId] = useState<RaidMapId>('island');
+  // Retain the choice on retry without writing a challenge flag into old saves.
+  const [difficulty, setDifficulty] = useState<RaidDifficulty>('normal');
   const [over, setOver] = useState<GameOverData | null>(null);
+  const [redeploy, setRedeploy] = useState<{ withoutGear: boolean } | null>(null);
   const [pauseStats, setPauseStats] = useState({ time: 0, value: 0, kills: 0, items: 0 });
   const gameRef = useRef<GameHandle>(null);
   const pendingRaid = useRef<(() => () => void) | null>(null);
@@ -321,7 +332,7 @@ export default function App() {
         gear = {};
         k = LOADOUTS[0];
       }
-      game.startRaid(k.id, training, mapId, s.characterId, gear, s.upgrades, s.talents[s.characterId], s.unlockedCharacters, s.weaponMasteries);
+      game.startRaid(k.id, training, mapId, s.characterId, gear, s.upgrades, s.talents[s.characterId], s.unlockedCharacters, training ? undefined : xpDeployment(s), { difficulty, squadIds: s.squadIds, masteries: s.weaponMasteries });
       return () => {
         sessionMode.current = training ? 'training' : 'raid';
         sessionWithoutGear.current = empty;
@@ -336,7 +347,7 @@ export default function App() {
       };
     };
     transition('deploying');
-  }, [commit, mapId, sfx, music, transition]);
+  }, [commit, mapId, difficulty, sfx, music, transition]);
 
   const startRange = useCallback(() => {
     const game = gameRef.current;
@@ -368,6 +379,7 @@ export default function App() {
   }, [sfx, music, transition]);
 
   const toMenu = useCallback(() => {
+    setRedeploy(null);
     gameRef.current?.toMenu();
     music.setPaused(false);
     setOver(null);
@@ -375,7 +387,7 @@ export default function App() {
   }, [music, transition]);
 
   const onGameOver = useCallback((r: RaidResult) => {
-    if (screenRef.current === 'gameover') return;
+    if (screenRef.current === 'gameover' || staleDeployment(saveRef.current, r)) return;
     transition('gameover');
     const s = saveRef.current;
     if (r.mode === 'range') {
@@ -391,8 +403,7 @@ export default function App() {
       overAt.current = performance.now();
       return;
     }
-    const unlocked = ok && r.rescuedCharacter && !s.unlockedCharacters.includes(r.rescuedCharacter) ? r.rescuedCharacter : undefined;
-    const unlockedCharacters = unlocked ? [...s.unlockedCharacters,unlocked] : s.unlockedCharacters;
+    const unlockedCharacters = ok ? [...new Set([...s.unlockedCharacters, ...rescuedIds(r.rescuedCharacter)])] : s.unlockedCharacters;
     const stash = s.stash + (ok ? r.cashValue : (r.insuranceValue ?? 0));
     const items = ok ? r.foundGear.reduce((stock, item) => changeStock(stock, item, 1), s.warehouse.items) : s.warehouse.items;
     let list = s.scores;
@@ -414,15 +425,21 @@ export default function App() {
     const defeatedBosses = [...new Set([...s.defeatedBosses,
       ...Object.keys(r.killsBy).filter((id) => r.killsBy[id] > 0 && ENEMIES[id as keyof typeof ENEMIES]?.boss),
     ])];
-    commit({ ...s, stash, scores: list, extracts: s.extracts + (ok ? 1 : 0), bestValue: Math.max(s.bestValue, ok ? r.value : 0), warehouse: { ...s.warehouse, items }, achievements, defeatedBosses, unlockedCharacters });
-    setOver({ r, rank, stashBefore: s.stash, stashAfter: stash, newAchievements, unlocked });
+    const { characterXp, lastXpRaid, receipt } = awardExtractionXp(s, r);
+    commit({ ...s, characterXp, lastXpRaid, stash, scores: list, extracts: s.extracts + (ok ? 1 : 0), bestValue: Math.max(s.bestValue, ok ? r.value : 0), warehouse: { ...s.warehouse, items }, achievements, defeatedBosses, unlockedCharacters });
+    setOver({ r, rank, stashBefore: s.stash, stashAfter: stash, newAchievements, xp: receipt, debugMode: s.debugMode || r.deployment?.debugMode });
     overAt.current = performance.now();
   }, [commit, transition]);
 
   const retry = useCallback(() => {
     if (over?.r.mode === 'range') startRange();
+    else if (over && !over.r.training && over.r.outcome === 'extract') {
+      // Open the existing picker. Spending still happens only on confirmed deployment.
+      toMenu();
+      setRedeploy({ withoutGear: over.r.startedWithoutGear });
+    }
     else deploy(kit, !!over?.r.training && over.r.outcome !== 'extract', over?.r.startedWithoutGear);
-  }, [deploy, kit, over, startRange]);
+  }, [deploy, kit, over, startRange, toMenu]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -451,15 +468,22 @@ export default function App() {
   return (
     <div className="plush-ui fixed inset-0 overflow-hidden bg-[#6b4a30] text-white">
       {screen === 'playing' && save.showFps && <FpsIndicator />}
+      {save.debugMode && <DebugOverlay playing={screen === 'playing'} />}
       {mountWorld && <GameView ref={gameRef} screen={screen} sfx={sfx} music={music} onGameOver={onGameOver} onPause={pause} onMute={toggleMute}
         onReady={() => setWorldReady(true)} onDeployFrame={(ready) => deployFrameReady.current?.(ready)} />}
       {!worldReady && (
         <div className="game-loading" role="status">
           <div className="game-loading-art">
-            <img src={loadingArt} alt="" onLoad={() => setLoadingArtReady(true)} onError={() => setLoadingArtReady(true)} />
+            <picture className="boot-picture">
+              <source media={DEPLOY_PORTRAIT_MEDIA} srcSet={coverPortrait} />
+              <img src={loadingArt} alt="" onLoad={() => setLoadingArtReady(true)} onError={() => setLoadingArtReady(true)} />
+            </picture>
             <span className="game-loading-wordmark" lang="en">DUCKOPS</span>
           </div>
-          <div className="game-loading-label">正在载入行动</div>
+          <div className="boot-status">
+            <div className="game-loading-label">正在载入行动</div>
+            <LoadingTip raid={save.raids} />
+          </div>
         </div>
       )}
       {screen === 'deploying' && (
@@ -477,6 +501,7 @@ export default function App() {
           </picture>
           <span className="game-loading-wordmark deploy-loading-wordmark" lang="en">DUCKOPS</span>
           <div className="deploy-loading-status">
+            {!deployFailure && <LoadingTip raid={save.raids} deploy />}
             <span role={deployFailure ? 'alert' : 'status'}>{deployFailure ?? '正在空降战区'}</span>
             {deployFailure
               ? <button type="button" className="lobby-button" onClick={toMenu}>返回大厅</button>
@@ -488,18 +513,26 @@ export default function App() {
       )}
       {worldReady && screen === 'menu' && (
         <StartScreen
+          redeploy={redeploy}
           save={save}
           account={TAPTAP_H5 ? <TapTapLogin login={tapTapLogin} /> : undefined}
           sfx={sfx}
           kit={kitObj}
           mapId={mapId}
           onMap={setMapId}
+          difficulty={difficulty} onDifficulty={setDifficulty}
           onWarehouse={changeWarehouse}
           onUseWarehouse={() => { setKit(WAREHOUSE_KIT); commit({ ...saveRef.current, kit: WAREHOUSE_KIT }); }}
+          onSquad={(ids) => {
+            const current = saveRef.current;
+            sfx.unlock(); sfx.play('ui');
+            commit({ ...current, squadIds: squadRoster(ids, current.characterId, current.unlockedCharacters) });
+          }}
           onCharacter={(characterId) => {
             const current = saveRef.current;
             if (characterId !== 'duck' && !current.unlockedCharacters.includes(characterId)) return;
-            sfx.unlock(); sfx.play('ui'); commit({ ...current, characterId });
+            sfx.unlock(); sfx.play('ui'); commit({ ...current, characterId,
+              squadIds: squadRoster(current.squadIds, characterId, current.unlockedCharacters) });
           }}
           onKit={(k) => { sfx.unlock(); sfx.play('ui'); setKit(k); commit({ ...saveRef.current, kit: k }); }}
           onDeploy={(withoutGear) => deploy(kit, false, withoutGear)}
@@ -538,6 +571,8 @@ export default function App() {
           onMute={toggleMute}
         />
       )}
+      {/* StoryOverlay slot: independent, non-blocking; settlement stays in onGameOver. */}
+      {screen === 'gameover' && over && !over.debugMode && <StoryOverlay result={over.r} />}
       {screen === 'gameover' && over && (
         <GameOverScreen data={over} scores={save.scores} onRetry={retry} onMenu={toMenu} canRetryKit={kitObj.id === kit} />
       )}
