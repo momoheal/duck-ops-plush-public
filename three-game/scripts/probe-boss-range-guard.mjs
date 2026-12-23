@@ -52,7 +52,8 @@ const hit = (e,b,damage=100,explosive=false) => {
   return hp-e.hp;
 };
 const bosses = Object.values(ENEMIES).filter(def=>def.boss);
-assert.equal(bosses.length,13);
+assert.equal(bosses.length,14);
+assert.ok(bosses.some(boss=>boss.id==='cookieCat'));
 for (const boss of bosses) {
   const e = fixture(1200,'duck',boss.id);
   near(hit(e,shoot('rifle')),4,boss.id+' fog');

@@ -1,3 +1,4 @@
+import FeltSelect from './FeltSelect';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import {
   WEAPONS, WEAPON_MASTERY_RANKS, CHARACTERS, TALENTS, UPGRADE_INFO, UPGRADE_KEYS, UPGRADE_MAX, fmtMoney,
@@ -7,7 +8,8 @@ import {
 import { characterProgress } from '../game/character-xp';
 import type { SaveData } from '../game/storage';
 import type { TalentPurchase } from '../game/talent-purchases';
-import { useLocale } from '../i18n';
+import { operatorEN, talentEN, upgradeEN, upgradeValueEN } from '../game/operator-en';
+import { translate, useLocale } from '../i18n';
 import { weaponIconDataUrl } from '../game/gear-icons';
 import LobbyDialog from './LobbyDialog';
 import { operatorArt } from './operator-art';
@@ -52,14 +54,15 @@ function StateStitch({ state }: { state: 'lit' | 'locked' | 'cost' | 'open' }) {
   </span>;
 }
 
-export default function Talents({ save, onAction, onClose }: {
+export default function Talents({ save, initialCharacter, onAction, onClose }: {
   save: SaveData;
+  initialCharacter?: CharacterId;
   onAction: (action: TalentPurchase) => void;
   onClose: () => void;
 }) {
   const english = useLocale() === 'en';
   const l = (zh:string, en:string) => english ? en : zh;
-  const [character, setCharacter] = useState(save.characterId);
+  const [character, setCharacter] = useState(initialCharacter ?? save.characterId);
   const [section, setSection] = useState<'personal' | 'shared' | 'mastery'>('personal');
   const shared = section === 'shared';
   const [gun, setGun] = useState('rifle');
@@ -71,6 +74,11 @@ export default function Talents({ save, onAction, onClose }: {
   const owned = save.talents[character] ?? [];
   const rescued = save.unlockedCharacters.includes(character);
   const operator = getCharacter(character);
+  const operatorName = english ? operatorEN(operator).name : operator.name;
+  const talent = (n: TalentNode) => english ? talentEN(n) : n;
+  const sharedInfo = english ? upgradeEN : UPGRADE_INFO;
+  const levelValue = english ? upgradeValueEN : upgradeValue;
+  const weaponName = translate(WEAPONS[gun].name);
   const xp = characterProgress(save, character);
   const { columns, points } = layout(character);
   const selected = points.find(p => p.node.id === focusId)
@@ -86,15 +94,16 @@ export default function Talents({ save, onAction, onClose }: {
   const price = (n:number) => (english ? '' : '¥') + fmtMoney(n);
   const unlocked = shared ? !maxed : !active && rescued && ready;
   const labels = english ? ['Tier I','Tier II','Tier III','Signature'] : ['一阶','二阶','三阶','专属'];
-  const info = shared ? UPGRADE_INFO[upgrade] : node;
+  const info = shared ? sharedInfo[upgrade] : talent(node);
+  const prevName = selected.prev ? talent(selected.prev).name : '';
   const reason = !shared && !rescued ? l('营救该角色并成功撤离后解锁','Rescue and extract to unlock')
-    : !shared && !ready ? l('需先点亮：','Requires: ') + selected.prev?.name
+    : !shared && !ready ? l('需先点亮：','Requires: ') + prevName
     : !shared && active ? l('已点亮，出战时生效','Active when deployed')
     : shared && maxed ? l('已达到最高等级','Fully upgraded')
     : !affordable ? l('余额不足，还差 ','Short by ') + price(cost-save.stash)
     : shared ? l('所有角色共享','Applies to all operators')
-    : selected.prev ? l('前置已满足：','Unlocked by: ') + selected.prev.name
-    : l('起始节点，无需前置','Starting node, no prerequisite');
+    : selected.prev ? l('前置已满足：','Unlocked by: ') + prevName
+    : l('起始节点，无需前置','No prerequisite');
   const cta = shared && maxed ? l('已满级','Max level')
     : !shared && active ? l('已生效','Active')
     : !unlocked ? l('未解锁','Locked') : shared ? l('升级','Upgrade') : l('点亮','Unlock');
@@ -125,25 +134,24 @@ export default function Talents({ save, onAction, onClose }: {
     board.current?.querySelector<HTMLButtonElement>('[data-talent-id="'+next.node.id+'"]')?.focus({preventScroll:true});
   }
 
-  return <LobbyDialog title="天赋改造" variant="talents" onClose={onClose} accessory={<>
+  return <LobbyDialog title={l('天赋改造','Talent Workshop')} variant="talents" onClose={onClose} accessory={<>
     <div className="loom-tabs" role="group" aria-label={l('天赋分类','Talent category')}>
       <button type="button" aria-pressed={section==='personal'} onClick={()=>setSection('personal')}>{l('角色天赋树','Talent tree')}</button>
       <button type="button" aria-pressed={shared} onClick={()=>setSection('shared')}>{l('通用天赋','Shared')}</button>
       <button type="button" aria-pressed={section==='mastery'} onClick={()=>setSection('mastery')}>{l('枪械专精','Mastery')}</button>
     </div>
     <span className="loom-stash" aria-label={l('可用余额 ','Balance ')+price(save.stash)}>
-      <b aria-hidden="true">¥</b>{fmtMoney(save.stash)}
+      <b aria-hidden="true">{l('¥','C')}</b>{fmtMoney(save.stash)}
     </span>
   </>}>
     {section==='mastery' ? <div className="loom-workshop loom-mastery">
       <section className="loom-felt">
-        <select aria-label={l('选择专精枪械','Select weapon')} value={gun} onChange={e=>setGun(e.currentTarget.value)}>
-          {Object.values(WEAPONS).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-        </select>
-        <img src={weaponIconDataUrl(gun)} alt={WEAPONS[gun].name}/>
+        <FeltSelect field="mastery-gun" label={l('选择专精枪械','Select weapon')} value={gun} onChange={setGun}
+          choices={Object.values(WEAPONS).map(w=>({value:w.id,label:translate(w.name)}))}/>
+        <img src={weaponIconDataUrl(gun)} alt={weaponName}/>
       </section>
       <aside className="loom-side">
-        <section className="loom-profile"><b>{WEAPONS[gun].name} · {rank}/3</b><p>{l('该枪加成 · 全角色共享','Weapon bonus for all operators')}</p></section>
+        <section className="loom-profile"><b>{weaponName} · {rank}/3</b><p>{l('该枪加成 · 全角色共享','Weapon bonus for all operators')}</p></section>
         <section className="loom-levels">
           {WEAPON_MASTERY_RANKS.slice(1).map((bonus,i)=><p key={i} data-earned={rank>i}>
             <b>{rank>i?'✓ ':''}Lv.{i+1}</b> {l('装填','Reload')} −{Math.round(bonus.reload*100)}% {bonus.spread>0 && <>{l('散布','Spread')} −{Math.round(bonus.spread*100)}%</>}
@@ -156,7 +164,7 @@ export default function Talents({ save, onAction, onClose }: {
       </aside>
     </div> : <div className="loom-workshop" data-shared={shared}>
       <div ref={board} className="loom-felt">
-        {!shared ? <section className="loom-tree" aria-label={operator.name+l('的天赋树',' talent tree')}>
+        {!shared ? <section className="loom-tree" aria-label={operatorName+l('的天赋树',' talent tree')}>
           <div className="loom-stages" aria-hidden="true">
             {columns.map((x,i)=><b key={i} style={{left:x+'%'}}>{labels[i]}</b>)}
           </div>
@@ -172,21 +180,22 @@ export default function Talents({ save, onAction, onClose }: {
             <label className="loom-root" htmlFor="loom-character">
               <img alt="" src={operatorArt[character]}/>
               <span>{rescued ? 'Lv.'+xp.level : l('未营救','Locked')}</span>
-              <b>{operator.name}</b>
+              <b>{operatorName}</b>
             </label>
             {points.map(point => {
               const {node:n,x,y,prev} = point;
+              const { name } = talent(n);
               const lit = owned.includes(n.id);
               const locked = !rescued || !talentUnlocked(character,owned,n);
               const state = lit ? 'lit' : locked ? 'locked' : save.stash<n.cost ? 'cost' : 'open';
               const status = lit ? l('已生效','Active') : !rescued ? l('未营救','Not rescued')
-                : locked ? l('需要 ','Requires ')+prev?.name : save.stash<n.cost ? l('余额不足','Not enough coins') : price(n.cost);
+                : locked && prev ? l('需要 ','Requires ')+talent(prev).name : save.stash<n.cost ? l('余额不足','Not enough coins') : price(n.cost);
               return <button type="button" key={n.id} data-talent-id={n.id} className="loom-node"
                 style={{left:x+'%',top:y+'%'}} data-state={state} data-route={n.branch} data-tier={point.column}
-                aria-pressed={n.id===node.id} aria-controls="loom-inspector" aria-label={n.name+' · '+labels[point.column]+' · '+status}
+                aria-pressed={n.id===node.id} aria-controls="loom-inspector" aria-label={name+' · '+labels[point.column]+' · '+status}
                 onClick={()=>setFocusId(n.id)} onKeyDown={e=>navigate(e,point)}>
                 <span className="loom-disc"><TalentPatch icon={talentPatch(n)}/><StateStitch state={state}/></span>
-                <span className="loom-caption">{n.name}</span>
+                <span className="loom-caption">{name}</span>
               </button>;
             })}
           </div>
@@ -196,7 +205,7 @@ export default function Talents({ save, onAction, onClose }: {
             return <button key={key} type="button" data-upgrade-id={key} aria-pressed={upgrade===key}
               aria-controls="loom-inspector" onClick={()=>setUpgrade(key)}>
               <span className="loom-disc"><TalentPatch icon={key}/></span>
-              <strong>{UPGRADE_INFO[key].name}</strong>
+              <strong>{sharedInfo[key].name}</strong>
               <span className="loom-ranks" aria-hidden="true">
                 {Array.from({length:UPGRADE_MAX},(_,i)=><i key={i} data-filled={i<rank}/>)}
               </span>
@@ -208,10 +217,10 @@ export default function Talents({ save, onAction, onClose }: {
       <aside className="loom-side" id="loom-inspector">
         {!shared ? <section className="loom-profile" aria-label={l('角色经验','Operator XP')}>
           <div className="loom-picker">
-            <select id="loom-character" aria-label={l('养成角色','Operator')} value={character}
-              onChange={e=>{setCharacter(e.currentTarget.value as CharacterId);setFocusId('');}}>
-              {CHARACTERS.map(c=><option key={c.id} value={c.id}>{c.name}{save.unlockedCharacters.includes(c.id)?'':l(' · 未营救',' · Locked')}</option>)}
-            </select>
+            <FeltSelect field="talent-operator" id="loom-character" label={l('养成角色','Operator')}
+              value={character} onChange={next=>{setCharacter(next);setFocusId('');}}
+              choices={CHARACTERS.map(c=>({value:c.id,label:(english?operatorEN(c).name:c.name)+
+                (save.unlockedCharacters.includes(c.id)?'':l(' · 未营救',' · Locked'))}))}/>
             <strong>Lv.{xp.level}</strong>
           </div>
           <div className="loom-xp-line">
@@ -219,8 +228,8 @@ export default function Talents({ save, onAction, onClose }: {
             <span>{xp.nextXp ? fmtMoney(xp.currentXp)+' / '+fmtMoney(xp.nextXp) : l('已满级','Max level')}</span>
           </div>
           <progress max={xp.nextXp||1} value={xp.nextXp ? xp.currentXp : 1} aria-label={l('当前等级经验','Level progress')}/>
-          <p>{l('正式撤离积分 1:1 转为该角色经验','Successful raid score earns 1:1 XP')}</p>
-          <p>{l('每升 2 级生命上限 +1','+1 max HP at each even level')} · <strong>HP +{xp.bonusHp}</strong></p>
+          <p>{l('正式撤离积分 1:1 转为该角色经验','Extract score = XP (1:1)')}</p>
+          <p>{l('每升 2 级生命上限 +1','+1 HP every 2 levels')} · <strong>HP +{xp.bonusHp}</strong></p>
         </section> : <section className="loom-profile loom-global">
           <h3>{l('全员训练','Team training')}</h3>
           <p>{l('升级一次，所有角色永久受益。','A permanent upgrade for every operator.')}</p>
@@ -231,7 +240,7 @@ export default function Talents({ save, onAction, onClose }: {
             <span>{shared ? level+'/'+UPGRADE_MAX : labels[selected.column]}</span>
           </div>
           <p>{info.desc}</p>
-          {shared && <strong>{upgradeValue(upgrade,level)}{!maxed&&' → '+upgradeValue(upgrade,level+1)}</strong>}
+          {shared && <strong>{levelValue(upgrade,level)}{!maxed&&' → '+levelValue(upgrade,level+1)}</strong>}
           <p className="loom-reason" id="loom-reason">{reason}</p>
         </section>
         <button type="button" className="lobby-button lobby-primary loom-buy" aria-describedby="loom-reason"

@@ -1,0 +1,195 @@
+/* R14 — Pause keeps a readable action row on short phones; the portrait card
+ * has three full-width buttons, not a scroll trap in a centered dialog. */
+.plush-ui .pl-overlay:has(> .pl-board > .pl-actions-col){
+  padding: max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+           max(13px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+.plush-ui .pl-board:has(> .pl-actions-col){
+  width:min(100%,36rem);padding:clamp(16px,4vmin,26px);border-radius:25px;
+}
+.plush-ui .pl-board:has(> .pl-actions-col)::after{inset:6px;border-radius:18px;}
+.plush-ui .pl-board:has(> .pl-actions-col) > .pl-stats{
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;
+}
+.plush-ui .pl-board:has(> .pl-actions-col) .pl-stat{
+  min-width:0;padding:7px 5px;border-radius:13px;
+}
+.plush-ui .pl-board:has(> .pl-actions-col) .pl-stat b{
+  font-size:clamp(14px,4.3vmin,22px);overflow-wrap:anywhere;
+}
+.plush-ui .pl-board:has(> .pl-actions-col) > .pl-actions-col{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px;
+}
+.plush-ui .pl-board:has(> .pl-actions-col) .pl-actions-col > .lobby-button{
+  width:100%;min-width:0;min-height:44px;white-space:normal;padding:7px 5px;
+  font-size:clamp(12px,3.8vmin,16px);line-height:1.15;
+}
+.plush-ui .pl-board:has(> .pl-actions-col) > .pl-note{margin-top:14px;font-size:12px;line-height:1.35;}
+.plush-ui .pl-pause-confirm .pl-actions > button{min-height:44px;white-space:normal;}
+@media (orientation:portrait){
+  .plush-ui .pl-board:has(> .pl-actions-col) > .pl-actions-col{grid-template-columns:minmax(0,1fr);}
+}
+@media (orientation:landscape) and (max-height:390px){
+  .plush-ui .pl-board:has(> .pl-actions-col){padding:12px 18px 14px;}
+  .plush-ui .pl-board:has(> .pl-actions-col) .pl-title{font-size:clamp(23px,8vh,30px);}
+  .plush-ui .pl-board:has(> .pl-actions-col) > .pl-note{margin-top:9px;}
+}
+
+/* R15 — Artwork is an actual framed image, never a crop used as a backdrop.
+ * Support an upright ticket and a short wide ticket without hiding controls. */
+.plush-ui .raid-result-opening {
+  --raid-pad:clamp(8px,2.4vmin,24px);
+  display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:center;
+  gap:clamp(10px,3vmin,36px);
+  padding:max(var(--raid-pad),env(safe-area-inset-top)) max(var(--raid-pad),env(safe-area-inset-right))
+          max(var(--raid-pad),env(safe-area-inset-bottom)) max(var(--raid-pad),env(safe-area-inset-left));
+  background:radial-gradient(ellipse at 40% 40%,color-mix(in srgb,var(--back),#ffe4b1 12%),var(--back) 72%);
+}
+.plush-ui .raid-result-opening::before{display:none;}
+.plush-ui .raid-result-opening .raid-opening-art{
+  position:static;width:100%;height:auto;max-height:calc(100dvh - 2 * var(--raid-pad));
+  z-index:auto;object-fit:contain;object-position:center;animation:none;min-width:0;
+  filter:drop-shadow(0 8px 14px #150f1c66);border-radius:12px;
+}
+.plush-ui .raid-result-opening .raid-opening-ticket{
+  position:relative;inset:auto;translate:none;width:100%;min-width:0;align-self:center;
+  padding:clamp(16px,4.5vmin,42px) 9px clamp(12px,3.6vmin,36px);row-gap:clamp(6px,1.8vmin,12px);
+}
+.plush-ui .raid-result-opening .raid-opening-ticket h1{
+  font-size:clamp(22px,min(5.6vw,10dvh),70px);letter-spacing:.02em;
+}
+.plush-ui .raid-result-opening .raid-opening-ticket p{font-size:clamp(13px,3.6vmin,24px);}
+.plush-ui .raid-result-opening .raid-opening-ticket button{margin:0;}
+@media (orientation:portrait) {
+  .plush-ui .raid-result-opening{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,auto) auto;align-content:center;gap:clamp(20px,5dvh,45px);}
+  .plush-ui .raid-result-opening .raid-opening-art{max-height:48dvh;}
+  .plush-ui .raid-result-opening .raid-opening-ticket h1{font-size:clamp(28px,10vw,62px);}
+}
+
+/* Restore thumb-size controls and keep the full logbook available without
+ * forcing portrait users to read around a distorted background painting. */
+@media (orientation:portrait){
+  .h-victory[data-book=true]::before{
+    height:35%;background-size:contain;background-position:top center;mask-image:none;
+  }
+  .h-victory[data-book=true] .h-book{
+    top:max(29%,env(safe-area-inset-top));bottom:max(3%,env(safe-area-inset-bottom));
+    left:max(4%,env(safe-area-inset-left));right:max(4%,env(safe-area-inset-right));
+    padding:clamp(13px,4vw,23px);border-radius:21px;gap:7px;
+  }
+  .plush-ui .h-victory .h-stage{
+    align-content:stretch;grid-template-rows: minmax(38px,.6fr) auto minmax(75px,1fr) auto auto;
+    row-gap:7px;padding:max(10px,env(safe-area-inset-top)) 0 max(12px,env(safe-area-inset-bottom));
+  }
+  .plush-ui .h-victory .h-stage[data-campaign=true]{
+    grid-template-rows:minmax(38px,.6fr) auto minmax(75px,1fr) auto auto auto;
+  }
+  .plush-ui .h-victory .h-end{align-self:end;gap:6px;}
+  .plush-ui .h-victory :is(.h-end,.h-book nav,.h-book header) button{
+    min-height:44px;height:auto;white-space:normal;overflow-wrap:anywhere;line-height:1.12;
+    font-size:clamp(11px,3.7cqw,16px);padding:4px 5px;
+  }
+  .plush-ui .h-victory .h-book footer div button{min-height:40px;width:40px;}
+  .plush-ui .h-victory .h-book ul{overflow:auto;min-height:0;}
+  .plush-ui .h-victory .h-book li{min-height:30px;}
+  .plush-ui .h-victory .h-gifts{gap:5px;}
+  .plush-ui .h-victory .h-gift{
+    width:calc((100% - 10px)/3);height:calc((100% - 15px)/4);min-height:28px;
+    border-radius:9px;font-size:clamp(10px,2.8cqw,17px);
+  }
+  .plush-ui .h-victory .h-campaign{padding:4px 5px;box-sizing:border-box;line-height:1.1;}
+  .plush-ui .h-victory .h-receipt{align-self:center;padding:0;margin:0;gap:3px 5px;}
+}
+@media (orientation:landscape) and (max-height:390px){
+  .plush-ui .h-victory .h-end button{min-height:36px;font-size:clamp(11px,2.05cqw,15px);white-space:normal;}
+  .plush-ui .h-victory .h-book{top:max(5%,env(safe-area-inset-top));right:max(3%,env(safe-area-inset-right));bottom:max(5%,env(safe-area-inset-bottom));}
+}
+
+
+/* Header's mute chip is not a full-width action tile. */
+.plush-ui .pl-board:has(> .pl-actions-col) > div:first-child .lobby-button{
+  flex:0 1 auto;width:max-content;max-width:45%;min-height:44px;
+  padding:6px 12px;white-space:normal;line-height:1.15;
+}
+@media (orientation:landscape){
+  .h-victory[data-book=true]::before{
+    width:47.5%;right:auto;background-size:contain;background-position:center;
+  }
+}
+
+/* Native modal adds keyboard isolation without changing the pause board layout. */
+.plush-ui .pl-pause-dialog {
+  position: fixed; box-sizing: border-box; width: 100%; height: 100%;
+  max-width: none; max-height: none; margin: 0; border: 0; color: inherit;
+}
+.plush-ui .pl-pause-dialog:not([open]) { display: none; }
+.plush-ui :is(.pl-pause-dialog, .lobby-dialog) :is(button, select, summary, input, a[href]):focus-visible {
+  outline: 2px solid #182822; outline-offset: 2px;
+  box-shadow: 0 0 0 5px #fff4d4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plush-ui .pl-pause-dialog .anim-pop, .plush-ui .lobby-dialog { animation: none; }
+}
+
+.plush-ui .raid-notes {
+  color: #472f21; background: #fff1cd; border: 1px dashed #94633c;
+  border-radius: 12px; text-align: left; font-size: 14px; line-height: 1.45;
+}
+.plush-ui .raid-notes summary { cursor: pointer; padding: 0 14px; line-height: 44px; font-weight: 800; }
+.plush-ui .raid-notes ul { list-style: disc; padding: 0 16px 12px 30px; margin: 0; }
+.plush-ui .raid-notes li + li { margin-top: 5px; }
+
+.plush-ui .raid-keys {
+  border-top: 1px dashed #94633c; padding: 6px 12px; font-size: 13px; font-weight: 700;
+}
+.plush-ui .raid-keys kbd {
+  display: inline-block; min-width: 1.5em; text-align: center;
+  font: bold 13px/1.45 monospace; background: #513525; color: #fff7e2; border-radius: 4px;
+}
+.plush-ui .raid-keys kbd + kbd { margin-left: 8px; }
+
+/* Keep focus inside the toggle, clear of the warning and first hint. */
+.plush-ui .pl-pause-dialog .raid-notes summary:focus-visible {
+  outline-offset: -4px;
+  box-shadow: none;
+  border-radius: 10px;
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .plush-ui .pl-board:has(> .raid-notes[open]) {
+    padding-block: 8px 10px;
+  }
+  .plush-ui .pl-board:has(> .raid-notes[open]) > .pl-stats {
+    margin-top: 6px;
+  }
+  .plush-ui .pl-board:has(> .raid-notes[open]) .pl-stat {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    align-items: baseline; column-gap: 6px; padding-block: 3px;
+  }
+  .plush-ui .pl-board:has(> .raid-notes[open]) > .pl-actions-col {
+    margin-top: 8px;
+  }
+  .plush-ui .raid-notes ul { padding-bottom: 5px; line-height: 1.3; }
+  .plush-ui .raid-notes li + li { margin-top: 3px; }
+  .plush-ui .raid-keys { padding-block: 4px; }
+}
+
+/* Short landscape: share a row without overlaying the disclosure hit area.
+   Older engines retain the stacked, scrollable notes. */
+@supports selector(details::details-content) {
+  @media (orientation: landscape) and (min-width: 540px) and (max-height: 360px) {
+    .plush-ui .raid-notes[open]:has(.raid-keys) {
+      display: grid;
+      grid-template-columns: 34% minmax(0, 1fr); column-gap: 8px;
+      align-items: center;
+    }
+    .plush-ui .raid-notes[open]:has(.raid-keys)::details-content { display: contents; }
+    .plush-ui .raid-notes[open] .raid-keys {
+      grid-area: 1 / 2;
+      border-top: 0; border-inline-start: 1px dashed #94633c;
+      overflow-wrap: anywhere;
+    }
+    .plush-ui .raid-notes[open] ul { grid-area: 2 / 1 / 3 / -1; }
+  }
+}
+

@@ -6,9 +6,17 @@ type Part = (shape: 'smooth' | 'round' | 'drum' | 'heroFur' | 'crown',
 
 const SIDES = [-1, 1] as const;
 
+// Optional bodily expression only while an existing Nursery Thread has live brood.
+export function nurseryCradle(link:{id:string;age:number;duration:number;units?:readonly {dead:boolean}[]}|undefined, quiet:boolean):number {
+  if (quiet || link?.id!=='broodQueen' || !link.units?.some(child=>!child.dead)) return 0;
+  if (!(link.age>0 && link.age<link.duration)) return 0;
+  const t=Math.min(1,link.age/.24,(link.duration-link.age)/.30);
+  return t*t*(3-2*t);
+}
+
 // Cosmetic, body-local layers. Kept on the same stamp path as the original
 // clothes so aim, movement, hit tint, invisibility and rotations stay in sync.
-export function stampRoyalBossDetail(part: Part, type: EnemyType, phase2: boolean, animT: number, walk: number, gesture = 0): void {
+export function stampRoyalBossDetail(part: Part, type: EnemyType, phase2: boolean, animT: number, walk: number, gesture = 0, cradle = 0): void {
   const beat = Math.sin(walk) * .11 + Math.sin(animT * 2.1) * .055;
   const pose = Math.max(0, Math.min(1, gesture));
   switch (type) {
@@ -17,10 +25,10 @@ export function stampRoyalBossDetail(part: Part, type: EnemyType, phase2: boolea
       const moss = '#839c50', vein = '#c8d18a';
       // Bib leaves join at the neck; tips flex while the thick upper seam stays fixed.
       for (const side of SIDES) {
-        const lift = side * beat + pose * .09;
+        const lift = side * beat + pose * .09 + cradle * .115;
         part('heroFur', .69, side * .43, .98, .69, .55, .55, '#688945', side * .27);
-        part('smooth', .79, side * .55, .89 + lift, .47, .48, .29, '#9cb157', side * .50, -.22 - lift);
-        part('smooth', .864, side * .60, .87 + lift, .25, .34, .075, '#ccd479', side * .54, -.22 - lift);
+        part('smooth', .79, side * (.55-cradle*.092), .89 + lift, .47, .48, .29, '#9cb157', side * (.50-cradle*.18), -.22 - lift - cradle*.14);
+        part('smooth', .864, side * (.60-cradle*.092), .87 + lift, .25, .34, .075, '#ccd479', side * (.54-cradle*.18), -.22 - lift - cradle*.14);
       }
       part('round', .945, 0, 1.04, .24, .25, .30, '#e3a45b');
       for (const side of SIDES) {

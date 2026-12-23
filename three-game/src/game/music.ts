@@ -10,13 +10,13 @@ export type { MusicKey } from './music-engine';
 const CALM: Record<RaidMapId, MusicKey> = {
   skerries: 'skerries', spool: 'spool', island: 'island', harbor: 'harbor', foundry: 'foundry',
   hatchery: 'hatchery', outpost: 'outpost', mausoleum: 'mausoleum',
-  desert: 'desert', playland: 'playland', airbase: 'airbase', vehicleRange: 'outpost',
+  desert: 'desert', playland: 'playland', bedroom:'bedroom', airbase: 'airbase', vehicleRange: 'outpost',
 };
 
 const FIGHT: Record<RaidMapId, MusicKey> = {
   skerries: 'skerriesFight', spool: 'spoolFight', island: 'islandFight', harbor: 'harborFight', foundry: 'foundryFight',
   hatchery: 'hatcheryFight', outpost: 'outpostFight', mausoleum: 'mausoleumFight',
-  desert: 'desertFight', playland: 'playlandFight', airbase: 'airbaseFight', vehicleRange: 'outpostFight',
+  desert: 'desertFight', playland: 'playlandFight', bedroom:'bedroomFight', airbase: 'airbaseFight', vehicleRange: 'outpostFight',
 };
 
 /** Small facade so callers don't need to know about the synth. */
@@ -43,6 +43,7 @@ export function trackFor(
 ): MusicKey {
   if (extracting) return 'extract';
   switch (bossType) {
+    case 'cookieCat': return 'bossCookieCat';
     case 'goose': return 'bossGoose';
     case 'harvest': return 'spoolFight';
     case 'blackSail': case 'harborBoss': return 'bossCaptain';

@@ -1,6 +1,8 @@
+import { keepsakes } from './home-keepsakes';
 import { WEAPONS, WEAPON_MASTERY_RANKS, type WeaponMasteries, STARTING_STASH, UPGRADE_MAX, UPGRADE_KEYS, NO_UPGRADES, CHARACTERS, getCharacter, type CharacterId, type CharacterUpgrades, TALENTS, talentUnlocked, type TalentMap } from './data';
+import { newOrigin, readOrigin, type OriginProgress } from './origin-progress';
 import type { RaidMapId } from './map';
-import { normalizeAchievements, type AchievementUnlocks } from './achievements';
+import { normalizeAchievements, readAchievementMaps, recognizeVerifiedAchievements, type AchievementUnlocks } from './achievements';
 import { readWarehouse, starterSupplies, type Warehouse } from './warehouse';
 import { squadRoster } from './squad';
 import { readCharacterXp, type CharacterXp } from './character-xp';
@@ -20,7 +22,22 @@ export interface ScoreEntry {
   bestR?: number;
 }
 
-export interface SaveData {
+// Previous score rows store display names, not stable item ids. Resolve only
+// the retired collectible icons, leaving earned values, ranks and dates intact.
+const previousLoot: Readonly<Record<string, string>> = {
+  '🧦':'sock', '📻':'radio', '💽':'hdd', '⌚':'watch', '🧪':'chem', '📱':'tablet',
+  '🚁':'drone', '📷':'camera', '💾':'chip', '🔬':'micro', '🏺':'vase', '💰':'gold',
+  '💻':'laptop', '🗿':'statue', '💎':'heart', '🔮':'tear', '🧠':'brain', '🏆':'trophy',
+  '🚀':'rocket', '📔':'flight_log', '⚙️':'jet_part', '🪖':'ace_helmet',
+};
+function updateScoreKeepsake(row: ScoreEntry): ScoreEntry {
+  if (!row.bestIcon || !row.best) return row;
+  const id = previousLoot[row.bestIcon];
+  const item = id && keepsakes.find(k => k.id === id);
+  return item ? { ...row, best: item.name.zh, bestIcon: 'snug:' + item.id } : row;
+}
+
+export interface SaveData extends OriginProgress {
   stash: number;
   scores: ScoreEntry[];
   kit: string;
@@ -35,6 +52,7 @@ export interface SaveData {
   bestValue: number;
   firstRun: boolean;
   trainingCompleted: boolean;
+  trainingSkipped?: boolean;
   defeatedBosses: string[];
   debugMode: boolean;
   warehouse: Warehouse;
@@ -44,6 +62,7 @@ export interface SaveData {
   characterXp: CharacterXp;
   lastXpRaid: number;
   achievements: AchievementUnlocks;
+  achievementMaps?: readonly RaidMapId[];
 }
 
 const KEY = 'duckops3d.save.v1';
@@ -85,7 +104,7 @@ function readWeaponMasteries(value: unknown): WeaponMasteries {
 }
 
 export function defaultSave(): SaveData {
-  return { stash: STARTING_STASH, scores: [], kit: 'assault', characterId: 'duck', unlockedCharacters: ['duck'], squadIds: [], muted: false, volume: 100, showFps: false, raids: 0, extracts: 0, bestValue: 0, firstRun: true, trainingCompleted: false, defeatedBosses: [], debugMode: false, talents: {}, weaponMasteries: {}, characterXp: {}, lastXpRaid: 0, warehouse: { items: [], supplies: starterSupplies(), selected: {} }, upgrades: { ...NO_UPGRADES }, achievements: {} };
+  return { ...newOrigin(), stash: STARTING_STASH, scores: [], kit: 'assault', characterId: 'duck', unlockedCharacters: ['duck'], squadIds: [], muted: false, volume: 100, showFps: false, raids: 0, extracts: 0, bestValue: 0, firstRun: true, trainingCompleted: false, defeatedBosses: [], debugMode: false, talents: {}, weaponMasteries: {}, characterXp: {}, lastXpRaid: 0, warehouse: { items: [], supplies: starterSupplies(), selected: {} }, upgrades: { ...NO_UPGRADES }, achievements: {} };
 }
 
 export function loadSave(): SaveData {
@@ -102,10 +121,14 @@ export function loadSave(): SaveData {
       const save: SaveData = {
         ...base,
         ...d,
+        ...readOrigin(d),
+        extracts: typeof d.extracts === 'number' && Number.isSafeInteger(d.extracts) && d.extracts >= 0 ? d.extracts : 0,
         characterId: unlockedCharacters.includes(selected) ? selected : 'duck',
         unlockedCharacters,
-        squadIds: squadRoster(d.squadIds, unlockedCharacters.includes(selected) ? selected : 'duck', unlockedCharacters),
+        // A stored companion can temporarily be captain; the lobby and raid omit that captain.
+        squadIds: squadRoster(d.squadIds, undefined, unlockedCharacters),
         debugMode: d.debugMode === true,
+        trainingSkipped: d.trainingSkipped === true,
         muted: d.muted === true,
         volume: typeof d.volume === 'number' && Number.isFinite(d.volume)
           ? Math.max(0, Math.min(100, Math.round(d.volume))) : base.volume,
@@ -120,9 +143,18 @@ export function loadSave(): SaveData {
           ? Math.max(0, Math.min(raids, d.lastXpRaid)) : 0,
         upgrades: readUpgrades(d.upgrades),
         achievements: normalizeAchievements(d.achievements),
-        scores: Array.isArray(d.scores) ? d.scores.filter((s) => s && typeof s.score === 'number').slice(0, 10) : [],
+        achievementMaps: readAchievementMaps(d.achievementMaps),
+        scores: Array.isArray(d.scores) ? d.scores.filter((s) => s && typeof s.score === 'number').slice(0, 10).map(updateScoreKeepsake) : [],
         stash: typeof d.stash === 'number' && isFinite(d.stash) ? Math.max(0, d.stash) : base.stash,
       };
+      if (!save.debugMode) {
+        const recognized = recognizeVerifiedAchievements(save.achievements,save,Date.now());
+        if (recognized !== save.achievements) {
+          save.achievements = recognized;
+          // Save the recognition date once, rather than re-dating old progress on every load.
+          writeSave(save);
+        }
+      }
       return save;
     }
   } catch {

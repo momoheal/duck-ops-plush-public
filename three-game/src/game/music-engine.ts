@@ -174,10 +174,19 @@ export class MusicEngine {
   private tick() {
     if (!this.ctx || !this.room) return;
     const now = this.ctx.currentTime;
-    this.players = this.players.filter(p => {
-      if (p.dead && now >= p.dead) { p.bus.disconnect(); return false; }
-      return true;
-    });
+    // Stable in-place compaction: keep the same playback order, release time,
+    // and fade tails without allocating a new player list every audio tick.
+    const players = this.players;
+    let retained = 0;
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (p.dead && now >= p.dead) p.bus.disconnect();
+      else {
+        if (retained !== i) players[retained] = p;
+        retained++;
+      }
+    }
+    if (retained !== players.length) players.length = retained;
     if (this.paused || this.muted) return;
     for (const p of this.players) {
       if (p.dead) continue;

@@ -1,0 +1,149 @@
+/* Museum-only styles. The weapon reel, previews, trial and tuning use their existing rules. */
+.museum-collection-tabs {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px;
+  padding:3px;
+  border:1px dashed #b08863;
+  border-radius:11px;
+  background:#f2e2c4;
+}
+html .plush-ui .lobby-dialog[data-variant=museum] .museum-collection-tabs > button {
+  min-height:44px;
+  min-width:44px;
+  padding:4px 10px;
+  white-space:nowrap;
+  line-height:1.1;
+}
+.plush-ui .museum-collection-tabs [aria-selected=true],
+.plush-ui .boss-museum-angles [aria-pressed=true] {
+  --pl-key-tint:#c9dfbf;
+  --pl-key-sole:#526d5d;
+  --pl-key-ink:#293f37;
+}
+.boss-museum {
+  display:grid;
+  grid-template-columns:minmax(145px, .74fr) minmax(220px, 1fr);
+  align-items:center;
+  gap:clamp(12px,2vw,24px);
+  width:min(100%,760px);
+  margin-inline:auto;
+  padding:clamp(10px,2.5vw,22px);
+  box-sizing:border-box;
+  color:var(--pl-ink,#4b3323);
+}
+.boss-museum-portrait {
+  display:grid;
+  place-items:center;
+  width:min(100%,286px);
+  aspect-ratio:1;
+  margin:0 auto;
+  padding:clamp(6px,1.4vw,11px);
+  box-sizing:border-box;
+  background:#ecdfca;
+  border:2px dashed #bb9572;
+  border-radius:16px;
+  box-shadow:inset 0 0 0 3px #f8eddb,0 3px 0 #d2ac85;
+}
+.boss-museum-portrait img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  border-radius:9px;
+  background:#c29e9c;
+}
+.boss-museum-portrait[data-locked=true] { background:#e2d5be; }
+.boss-museum-seal {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  align-items:center;
+  justify-content:center;
+  width:56%;
+  aspect-ratio:1;
+  font:800 clamp(13px,3vw,23px)/1 sans-serif;
+  letter-spacing:.09em;
+  color:#694c39;
+  background:#efdfbf;
+  border:2px dashed #987052;
+  border-radius:50%;
+}
+.boss-museum-seal svg { width:34%; }
+.boss-museum-file { min-width:0; display:grid; align-content:center; gap:8px; }
+.boss-museum-index {
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  color:#604830;
+  font-size:.82rem;
+  font-weight:800;
+}
+.boss-museum-picker { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:5px; }
+.boss-museum-picker select {
+  min-width:0;
+  width:100%;
+  min-height:44px;
+  border:1px solid #9c7755;
+  border-radius:8px;
+  padding:4px 8px;
+  background:#fff6e3;
+  color:#4b3323;
+  font-size:clamp(12px,2.6vw,16px);
+  font-weight:800;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.plush-ui :is(.boss-museum-picker,.boss-museum-angles) .lobby-button { min-height:44px; padding:3px 4px; }
+.boss-museum-picker button span { font-size:1.55rem; line-height:1; }
+.boss-museum-heading { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; gap:7px; }
+.boss-museum-heading span {
+  color:#664835;
+  border-radius:5px;
+  border:1px solid #c6a180;
+  padding:2px 5px;
+  font-size:.68rem;
+  font-weight:850;
+  white-space:nowrap;
+}
+.boss-museum-heading h3 { margin:0; line-height:1.17; font-size:clamp(15px,3.1vw,24px); color:#593f33; overflow-wrap:anywhere; }
+.boss-museum-caption { margin:0; color:#614936; font-size:clamp(13px,2.5vw,16px); line-height:1.37; }
+.boss-museum-angles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; gap:4px; }
+.boss-museum-angles button { font-size:clamp(12px,2.35vw,15px); line-height:1.16; white-space:normal; }
+.museum-collection-tabs button:focus-visible,.boss-museum :is(button,select):focus-visible {
+  outline:2px solid #3e6458!important;
+  outline-offset:2px;
+}
+@media (max-width:740px) {
+  .plush-ui .lobby-dialog[data-variant=museum] .lobby-dialog-heading:has(.museum-collection-tabs) {
+    justify-content:flex-start;
+    gap:4px;
+  }
+  .plush-ui .lobby-dialog[data-variant=museum] .lobby-dialog-heading:has(.museum-collection-tabs) h2 {
+    margin-inline-end:auto;
+    font-size:clamp(17px,3.6vw,21px);
+  }
+  html .plush-ui .lobby-dialog[data-variant=museum] .museum-collection-tabs > button { padding-inline:7px; font-size:.84rem; }
+  .plush-ui .lobby-dialog[data-variant=museum] .lobby-dialog-heading:has(.museum-collection-tabs) .museum-balance {
+    margin:0 3px 0 0;
+    font-size:.8rem;
+  }
+  .plush-ui .lobby-dialog[data-variant=museum] .lobby-dialog-heading:has(.museum-collection-tabs) .museum-balance strong {
+    font-size:.86rem;
+  }
+}
+@media (orientation:landscape) and (max-height:420px) {
+  .boss-museum {
+    grid-template-columns:clamp(112px,32dvh,170px) minmax(0,1fr);
+    width:min(100%,600px);
+    padding:8px 12px 10px;
+    gap:10px;
+  }
+  .boss-museum-heading h3 { font-size:clamp(15px,3.3vw,20px); }
+  .boss-museum-file { gap:5px; }
+}
+@media (orientation:portrait) and (max-width:600px) {
+  .boss-museum { grid-template-columns:1fr; gap:13px; }
+  .boss-museum-portrait { width:min(100%,272px,53dvh); }
+  .boss-museum-heading h3 { font-size:1.18rem; }
+}

@@ -10,6 +10,16 @@ type GunGeometry = { geometry: THREE.BufferGeometry; muzzle: THREE.Vector3 };
 const cache = new Map<string, GunGeometry>();
 const white = new THREE.Color('#ffffff');
 
+/** Shared production transform: model +X follows the ground aim vector. */
+export function placeGunInstance(target: THREE.Object3D, x: number, y: number, height: number,
+  yaw: number, size: number, elevation = 0) {
+  target.position.set(x,height,y);
+  target.scale.setScalar(size);
+  target.rotation.set(0,-yaw,elevation,'XYZ');
+  target.updateMatrix();
+  return target.matrix;
+}
+
 /** 合并某把枪的全部零件：烘焙世界变换与材质颜色到顶点色。 */
 export function gunGeometry(id: string, mods: readonly TuneType[] = []): GunGeometry {
   const key = `${id}|${modsKey(mods)}`;

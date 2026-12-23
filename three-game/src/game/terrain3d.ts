@@ -1,6 +1,17 @@
+import { paintCoastalLandmarkGround, paintFoundryLandmarkApron, paintWinterLandmarkGround, paintTicketBoothApron } from './east-landmarks';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createR14Backdrop } from './art-r14-apron';
+import { ART_PASS } from './art-pass';
+import { paintStitchedFloorEdge } from './art-r15-floor-finish';
+import { paintTownLake } from './art-r4-town';
+import { paintBedroom, paintBedroomApron } from './bedroom-terrain';
+import { paintRoadUnion } from './plush-road-union';
 import { paintWetlands, paintWaterlilies } from './hatchery-wetlands';
+import { paintTownRoom, paintTownSquare } from './duck-town-art';
 import { paintPromenade, paintQueenCourt } from './queen-promenade';
 import { paintPlushRoomFloor } from './plush-room-interiors';
+import { MILL_RIVER_APRON_LENGTH, MILL_RIVER_APRON_LEFT, MILL_RIVER_APRON_WIDTH, MILL_RIVER_EDGE_COLOR, millApronWaterPath, paintMillWater } from './mill-branch';
+import { getRaidDistrict } from './raid-districts';
 import { paintMeadow } from './meadow-fields';
 import { paintWinterGround } from './winter-ground';
 import { paintRoyalWings, paintTrialRoom } from './palace-trail';
@@ -8,13 +19,44 @@ import { paintHauntFloor } from './playland-haunt';
 import { paintSeascape } from './seascape';
 import * as THREE from 'three';
 import type { Game } from './game';
-import { FIELD_INSET, ROAD_EDGE_WIDTH, ROYAL_PLAZA_BORDER_WIDTH, fieldRows } from './map';
+import { FIELD_INSET, ROYAL_PLAZA_BORDER_WIDTH, fieldRows } from './map';
 import { drawParkRail, drawStorageFloorMarks } from './scenery';
-import { PLUSH_BIOME, paintFeltGround, paintFeltWater, paintStitchPath } from './style-plush';
+import { PLUSH_BIOME, paintFeltGround, paintFeltWater } from './style-plush';
 
 import { exposedShore, PEBBLE_COLORS, SHORE_SLOPE, shorePebbles, WATER_LEVEL, waterOutlines } from './water-shore';
 
 const biome = PLUSH_BIOME;
+
+function isOutpostWoolHelipad(game: Game, pad: Game['map']['pads'][number]) {
+  return game.mapId === 'outpost' && !game.training && pad.type === 'helipad' &&
+    pad.x === 2695 && pad.y === 1006 && pad.w === 160 && pad.h === 160;
+}
+
+// Whip-stitch detail in the existing slate disc. Keep an unpainted margin
+// underneath the exact original H and perimeter ring, including their AA fringe.
+function paintOutpostHelipadWeave(c: CanvasRenderingContext2D, cx: number, cy: number) {
+  c.save();
+  c.translate(cx,cy);
+  const swatch=new Path2D();
+  swatch.arc(0,0,61,0,Math.PI*2);
+  swatch.rect(-31,-43,62,86);
+  c.clip(swatch,'evenodd');
+  c.lineWidth=1.25;
+  for(const side of [-1,1]) {
+    c.strokeStyle=side===1?'#96aab13a':'#23383e45';
+    c.beginPath();
+    for(let i=-108;i<=108;i+=7) {
+      for(let j=-68;j<=68;j+=7) {
+        const n=((i*13+j*23)%11+11)%11;
+        const u=i+j*.62+(side===1?1:0);
+        c.moveTo(u,j);
+        c.lineTo(u+(side===1?2.5:1.7)+n*.12,j+3.7);
+      }
+    }
+    c.stroke();
+  }
+  c.restore();
+}
 
 function clipWaterToMap(points: ReturnType<typeof waterOutlines>[number], width: number, height: number) {
   const edges = [
@@ -54,7 +96,7 @@ function waterMesh(outline: ReturnType<typeof waterOutlines>[number], map: Game[
 }
 
 function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderingContext2D,
-  width: number, height: number, marsh: boolean) {
+  width: number, height: number, marsh: boolean, town = false, mill = false) {
   const outlines=waterOutlines(map.water);
   ground.save();
   // The last terrain brush can be a transparent radial glow. Cut with a solid mask.
@@ -77,11 +119,45 @@ function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderin
   ctx.fillRect(0,0,width,height); // Matching color in the filter gutter at the water's edge.
   ctx.scale(width/map.w,height/map.h);
   paintFeltWater(ctx,map.water,map.w,map.h);
+  if (mill) paintMillWater(ctx);
+  if (town) paintTownLake(ctx,map.water);
   if(marsh) paintWaterlilies(ctx);
   const mapTexture=new THREE.CanvasTexture(canvas);
   mapTexture.colorSpace=THREE.SRGBColorSpace;
   const surface=new THREE.MeshBasicMaterial({map:mapTexture,toneMapped:false});
-  for (const polygon of outlines) terrain.add(waterMesh(polygon,map,surface));
+  if(mill){
+    // Keep the rounder shoreline cheap: all mill water polygons share one
+    // texture, depth and mesh, not one visible draw request per rounded pocket.
+    const parts=outlines.map(polygon=>waterMesh(polygon,map,surface).geometry);
+    const merged=mergeGeometries(parts);
+    for(const p of parts)p.dispose();
+    if(merged){
+      const mesh=new THREE.Mesh(merged,surface);mesh.position.y=WATER_LEVEL;mesh.name='water-surface';
+      terrain.add(mesh);
+    }
+  } else for (const polygon of outlines) terrain.add(waterMesh(polygon,map,surface));
+
+  if (mill) {
+    // Scenic continuation only. Same water height, width and cloth dye at y=0;
+    // the normal map collision boundary still prevents off-map movement.
+    const fringe=document.createElement('canvas');fringe.width=256;fringe.height=512;
+    const brush=fringe.getContext('2d')!;
+    brush.scale(fringe.width/MILL_RIVER_APRON_WIDTH,fringe.height/MILL_RIVER_APRON_LENGTH);
+    brush.translate(-MILL_RIVER_APRON_LEFT,MILL_RIVER_APRON_LENGTH);
+    brush.fillStyle=MILL_RIVER_EDGE_COLOR;
+    // One continuous plane beneath the cloth's river-shaped aperture. Let it
+    // bleed beneath the rim to avoid texture sampling seams at the cut edge.
+    brush.fillRect(MILL_RIVER_APRON_LEFT,-MILL_RIVER_APRON_LENGTH,MILL_RIVER_APRON_WIDTH,MILL_RIVER_APRON_LENGTH);
+    brush.save(); millApronWaterPath(brush,-5);brush.clip();
+    const grad=brush.createLinearGradient(0,-MILL_RIVER_APRON_LENGTH,0,0);
+    grad.addColorStop(0,'#487d8d');grad.addColorStop(.8,'#4f909c');grad.addColorStop(1,MILL_RIVER_EDGE_COLOR);
+    brush.fillStyle=grad;brush.fillRect(MILL_RIVER_APRON_LEFT,-MILL_RIVER_APRON_LENGTH,MILL_RIVER_APRON_WIDTH,MILL_RIVER_APRON_LENGTH);
+    brush.restore();
+    const tex=new THREE.CanvasTexture(fringe);tex.colorSpace=THREE.SRGBColorSpace;
+    const outside=new THREE.Mesh(new THREE.PlaneGeometry(MILL_RIVER_APRON_WIDTH,MILL_RIVER_APRON_LENGTH+2),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
+    outside.position.set(MILL_RIVER_APRON_LEFT+MILL_RIVER_APRON_WIDTH/2,WATER_LEVEL,1-MILL_RIVER_APRON_LENGTH/2);
+    outside.rotation.x=-Math.PI/2;outside.name='mill-river-offmap-water';terrain.add(outside);
+  }
 
   const shore=exposedShore(outlines,map.w,map.h);
   if (!shore.length) return;
@@ -276,6 +352,109 @@ function paintBroodNest(c: CanvasRenderingContext2D, p: {x: number; y: number; w
   c.restore();
 }
 
+/** Soft light and occlusion are painted once, in world coordinates. */
+function parkWash(c: CanvasRenderingContext2D, x:number, y:number, w:number, h:number,
+  rgb:string, alpha:number, rotation=0) {
+  c.save(); c.translate(x,y); c.rotate(rotation); c.scale(w,h);
+  const tint=c.createRadialGradient(0,0,.05,0,0,1);
+  tint.addColorStop(0,'rgba('+rgb+','+alpha+')');
+  tint.addColorStop(.46,'rgba('+rgb+','+(alpha*.64)+')');
+  tint.addColorStop(1,'rgba('+rgb+',0)');
+  c.fillStyle=tint; c.fillRect(-1,-1,2,2); c.restore();
+}
+
+function paintParkStage(c: CanvasRenderingContext2D, map: Game['map']) {
+  // The west and east gates are separate stages. Never alter road or collision data.
+  parkWash(c,433,450,404,255,'255,220,156',.42,.37);
+  parkWash(c,615,592,253,74,'117,98,78',.25,.45);
+  parkWash(c,3025,893,550,168,'255,222,152',.30,.10);
+  parkWash(c,2680,581,208,104,'76,65,106',.48,.11);
+  // Three short felt direction tabs, on existing routes and away from interaction markers.
+  for(const [x,y,angle,tone] of [[1045,760,0,'#b68066'],[2700,711,-Math.PI/2,'#a36e7b'],[2980,1062,Math.PI/2,'#678d80']] as const) {
+    c.save();c.translate(x,y);c.rotate(angle);
+    c.beginPath();c.moveTo(-17,-12);c.lineTo(5,-12);c.lineTo(20,0);c.lineTo(5,12);c.lineTo(-17,12);c.closePath();
+    c.fillStyle=tone;c.fill();c.lineWidth=1.6;c.strokeStyle='#ffe3b4';c.setLineDash([3,3]);c.stroke();c.restore();
+  }
+  for(const p of map.props) {
+    const tall=p.kind==='park_garden_tree';
+    if(!tall && p.kind!=='park_welcome_sign' && p.kind!=='park_sky_tower') continue;
+    const s=p.scale??1;
+    const long=tall?87:p.kind==='park_sky_tower'?130:113;
+    parkWash(c,p.x+long*.42*s,p.y+long*.36*s,long*s,(tall?30:27)*s,'56,75,66',.30,.57);
+  }
+  const haunt=map.floors.find(f=>f.name==='缝影鬼屋');
+  const south=haunt?.doors?.find(d=>d.horizontal);
+  if(south && haunt) {
+    const x=south.x, y=south.y+(haunt.wallInset??0)*.45, w=Math.min(70,south.width*.70);
+    // The indoor star carpet peeks outside. Both visible stitches end before the road joins.
+    c.save(); c.translate(x,y);
+    c.beginPath(); c.roundRect(-w/2+1,5,w,114,12);
+    c.fillStyle='rgba(83,62,68,.36)'; c.fill();
+    c.beginPath(); c.roundRect(-w/2,1,w,113,11);
+    const nap=c.createLinearGradient(0,0,0,112);
+    nap.addColorStop(0,'#7e557a'); nap.addColorStop(.55,'#b77979'); nap.addColorStop(1,'#c18b76');
+    c.fillStyle=nap; c.fill();
+    c.beginPath(); c.roundRect(-w/2+4,5,w-8,104,8);
+    c.setLineDash([4,5]); c.strokeStyle='rgba(255,219,165,.83)'; c.lineWidth=1.7; c.stroke();
+    c.setLineDash([]);
+    for(let row=0;row<3;row++){
+      const cy=25+row*31, r=8;
+      c.beginPath();
+      for(let i=0;i<10;i++){
+        const a=Math.PI*(i/5-.5), d=i%2?r*.46:r;
+        c.lineTo(Math.cos(a)*d,cy+Math.sin(a)*d);
+      }
+      c.closePath(); c.fillStyle='#e8ba8b'; c.fill();
+      c.strokeStyle='rgba(102,61,81,.55)'; c.lineWidth=1; c.stroke();
+    }
+    c.restore();
+    parkWash(c,x,y+85,115,67,'255,209,130',.42,.12);
+  }
+}
+
+function paintHauntThreshold(c: CanvasRenderingContext2D, floor: Game['map']['floors'][number]) {
+  c.save(); c.beginPath(); c.rect(floor.x,floor.y,floor.w,floor.h); c.clip();
+  parkWash(c,floor.x+floor.w*.48,floor.y+floor.h*.42,floor.w*.57,floor.h*.70,'46,32,78',.31);
+  for(const door of floor.doors??[]) {
+    parkWash(c,door.x-(door.horizontal?0:22),door.y-(door.horizontal?20:0),
+      door.horizontal?60:67,door.horizontal?65:54,'255,213,151',.33);
+  }
+  c.restore();
+}
+
+/** Outdoor-only light and dye baked beneath paths, buildings, and haunt floors. */
+function paintParkDawn(c: CanvasRenderingContext2D, map: Game['map']) {
+  const sky=c.createLinearGradient(map.w*.08,0,map.w*.91,map.h*.91);
+  sky.addColorStop(0,'#c3c580');
+  sky.addColorStop(.38,'#aebd73');
+  sky.addColorStop(.72,'#94ad69');
+  sky.addColorStop(1,'#789861');
+  c.fillStyle=sky;
+  c.fillRect(0,0,map.w,map.h);
+  for(const [x,y,w,h] of [[245,660,365,161],[1000,555,471,212],[1620,990,440,162],[2145,405,383,228],[2990,1300,535,180]]) {
+    c.save();c.translate(x,y);c.scale(w,h);
+    const shade=c.createRadialGradient(0,0,.12,0,0,1);
+    shade.addColorStop(0,'rgba(63,122,75,.20)'); shade.addColorStop(.65,'rgba(69,122,80,.10)'); shade.addColorStop(1,'rgba(69,122,80,0)');
+    c.fillStyle=shade;c.fillRect(-1,-1,2,2);c.restore();
+  }
+  c.save();c.translate(map.w*.28,map.h*.04);c.scale(map.w*.54,map.h*.88);
+  const sun=c.createRadialGradient(0,0,.05,0,0,1);
+  sun.addColorStop(0,'rgba(255,218,138,.27)'); sun.addColorStop(.52,'rgba(247,213,130,.13)'); sun.addColorStop(1,'rgba(247,213,130,0)');
+  c.fillStyle=sun;c.fillRect(-1,-1,2,2);c.restore();
+}
+
+function paintParkLampPools(c: CanvasRenderingContext2D, map: Game['map']) {
+  for(const p of map.props){
+    if(p.kind!=='park_welcome_sign'&&p.kind!=='park_snack_stall'&&p.kind!=='park_toy_stall'&&p.kind!=='park_bell'&&p.kind!=='park_icecream_cart')continue;
+    c.save();c.translate(p.x+9,p.y+18);c.scale((p.scale??1)*82,(p.scale??1)*45);
+    const lamp=c.createRadialGradient(0,0,.035,0,0,1);
+    lamp.addColorStop(0,'rgba(255,213,119,.44)');
+    lamp.addColorStop(.45,'rgba(255,198,106,.24)');
+    lamp.addColorStop(1,'rgba(255,193,95,0)');
+    c.fillStyle=lamp;c.fillRect(-1,-1,2,2);c.restore();
+  }
+}
+
 /** Bake stationary ground markings once per map. The moving world stays geometric. */
 export function createTerrain(game: Game) {
   const map = game.map;
@@ -286,19 +465,24 @@ export function createTerrain(game: Game) {
   const c = canvas.getContext('2d')!;
   c.scale(canvas.width / map.w, canvas.height / map.h);
   const winter = game.mapId === 'outpost';
+  const dawnPark = game.mapId === 'playland' && !game.training;
   const [grass, baseRoad] = biome[game.mapId];
   const road = winter ? '#abcadb' : baseRoad;
   c.fillStyle = game.training ? '#93a074' : grass;
-  c.fillRect(0, 0, map.w, map.h);
+  if(dawnPark) paintParkDawn(c,map); else if(game.mapId==='bedroom') paintBedroom(c,map.w,map.h); else c.fillRect(0, 0, map.w, map.h);
   // 毛毡地面：整片短绒纤维，亮暗两遍叠出方向感。
   const desert = game.mapId === 'desert';
   if (winter) paintWinterGround(c, map, false);
-  else paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 26),
-    desert ? 'rgba(255,230,179,.19)' : 'rgba(214,232,150,.16)',
-    desert ? 'rgba(126,83,47,.15)' : 'rgba(38,66,30,.17)');
-  if(game.mapId==='spool') paintMeadow(c);
+  else paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / (game.mapId==='bedroom'?85:26)),
+    desert ? 'rgba(255,230,179,.19)' : dawnPark ? 'rgba(238,228,161,.19)' : 'rgba(214,232,150,.16)',
+    desert ? 'rgba(126,83,47,.15)' : dawnPark ? 'rgba(43,78,42,.14)' : 'rgba(38,66,30,.17)');
+  if(game.mapId==='spool') paintMeadow(c,map.w);
+  const district=game.training ? undefined : getRaidDistrict(game.mapId);
+  if(game.mapId==='foundry' && !game.training) paintFoundryLandmarkApron(c);
+  if(!game.training && (game.mapId==='harbor' || game.mapId==='desert')) paintCoastalLandmarkGround(c,game.mapId);
   if(map.gauntlet) paintRoyalWings(c);
   if(game.mapId==='hatchery') paintWetlands(c,map);
+  if(district){c.save();district.paint(c);c.restore();}
   // Repeatable grain independent of the simulation random stream.
   let seed = 951;
   const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -396,6 +580,9 @@ export function createTerrain(game: Game) {
       c.lineWidth = 5; c.strokeStyle = '#e6dabb'; c.stroke();
       continue;
     }
+    // The authored snowy platform is already under this one landing mark.
+    // Do not paste an unrelated concrete square over its exposed corners.
+    if(isOutpostWoolHelipad(game,p)) continue;
     c.fillStyle = p.type === 'dock' ? '#a18a67' : '#9f9c8b';
     c.fillRect(p.x,p.y,p.w,p.h);
   }
@@ -418,6 +605,7 @@ export function createTerrain(game: Game) {
       c.fillRect(x, y, 3 + noise() * 12, 1.5 + noise() * 4);
     }
   }
+  if(!game.training && (game.mapId==='airbase' || game.mapId==='outpost')) paintWinterLandmarkGround(c,game.mapId);
   const paintFloor = (f: Game['map']['floors'][number]) => {
     const wood = f.type === 'wood';
     const themeColors = {
@@ -428,7 +616,8 @@ export function createTerrain(game: Game) {
       royal: ['#b59f83', '#72585e'],
     } as const;
     const theme = f.theme ? themeColors[f.theme] : undefined;
-    c.fillStyle = theme?.[0] ?? (wood ? '#b69b71' : f.type === 'tile' ? '#ccd0bc' : '#a7aca0');
+    const outdoorPark = dawnPark && !f.roofed;
+    c.fillStyle = theme?.[0] ?? (outdoorPark ? (f.type === 'tile' ? '#d7c798' : '#abae83') : wood ? '#b69b71' : f.type === 'tile' ? '#ccd0bc' : '#a7aca0');
     c.fillRect(f.x,f.y,f.w,f.h);
     if (theme) {
       const center = f.x + f.w / 2;
@@ -452,10 +641,11 @@ export function createTerrain(game: Game) {
         c.globalAlpha = 1;
       }
     }
-    c.strokeStyle = 'rgba(50,54,45,.21)'; c.lineWidth = 1.3; c.beginPath();
+    c.strokeStyle = outdoorPark ? 'rgba(101,85,52,.21)' : 'rgba(50,54,45,.21)'; c.lineWidth = 1.3; c.beginPath();
     for (let y = f.y; y <= f.y + f.h; y += wood ? 15 : 52) { c.moveTo(f.x,y); c.lineTo(f.x+f.w,y); }
     for (let x = f.x; x <= f.x + f.w; x += wood ? 94 : 52) { c.moveTo(x,f.y); c.lineTo(x,f.y+f.h); }
     c.stroke();
+    if (ART_PASS >= 15 && !game.training) paintStitchedFloorEdge(c,game.mapId,f);
     if (game.training) {
       c.save(); c.strokeStyle = '#edc869'; c.lineWidth = 3; c.setLineDash([15,9]); c.strokeRect(f.x+8,f.y+8,f.w-16,f.h-16); c.restore();
       c.fillStyle = 'rgba(52,58,45,.6)'; c.font = 'bold 15px sans-serif';
@@ -467,115 +657,50 @@ export function createTerrain(game: Game) {
     if (winter || f.roofed || (game.mapId === 'airbase' && (f.name === '熔岩焦土' || f.name === '冰霜雪原'))) continue;
     paintFloor(f);
   }
-  const approaches = map.doorPaving ?? [];
-  const mainCount = map.roads.length - approaches.length;
-  c.lineJoin = 'bevel';
-  const traceRoad = (path: number[]) => {
-    c.beginPath();
-    c.moveTo(path[0], path[1]);
-    for (let i = 2; i < path.length; i += 2) c.lineTo(path[i], path[i + 1]);
-  };
-  const paintRoads = (edge: boolean) => {
-    // 毛毡路：路缘是同色系的深一档布边，不是硬描边。
-    c.strokeStyle = edge ? (winter ? '#6f93ad' : '#c4a273') : road;
-    c.fillStyle = c.strokeStyle;
-    for (const [i, path] of map.roads.entries()) {
-      c.lineCap = i < mainCount ? 'round' : 'butt';
-      c.lineWidth = (map.roadWidths?.[i] ?? ROAD_EDGE_WIDTH) - (edge ? 0 : 8);
-      traceRoad(path);
-      c.stroke();
-    }
-    for (const p of approaches) {
-      const inset = edge ? 0 : 4;
-      c.fillRect(p.x + inset, p.y + inset, p.w - inset * 2, p.h - inset * 2);
-    }
-  };
-  if (winter) {
-    c.save(); c.lineJoin='round'; c.lineCap='round'; c.strokeStyle='#f8fcff';
-    for (const [i,path] of map.roads.entries()) {
-      if(i>=mainCount) break;
-      c.lineWidth=(map.roadWidths?.[i]??ROAD_EDGE_WIDTH)+15;
-      traceRoad(path); c.stroke();
-    }
-    c.restore();
-  }
-  paintRoads(true);
-  paintRoads(false);
-  // 路毡上再撒一层暖色短绒，让它和草地是同一种材质。
-  if (winter) paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 36), 'rgba(255,255,255,.35)', 'rgba(63,111,159,.13)');
-  else paintFeltGround(c, map.w, map.h, Math.round(map.w * map.h / 60), 'rgba(255,238,206,.14)', 'rgba(150,112,72,.13)');
-  // 路缘的手工缝线：路毡是“缝”到草地上的。
-  for (const [i, path] of map.roads.entries()) {
-    const half = (map.roadWidths?.[i] ?? ROAD_EDGE_WIDTH) / 2 - 3.5;
-    for (const side of [-1, 1]) {
-      paintStitchPath(c, () => {
-        c.beginPath();
-        for (let k = 0; k + 3 < path.length; k += 2) {
-          const ax = path[k], ay = path[k + 1], dx = path[k + 2] - ax, dy = path[k + 3] - ay;
-          const length = Math.hypot(dx, dy) || 1;
-          const nx = -dy / length * half * side, ny = dx / length * half * side;
-          if (k === 0) c.moveTo(ax + nx, ay + ny); else c.lineTo(ax + nx, ay + ny);
-          c.lineTo(path[k + 2] + nx, path[k + 3] + ny);
+  if(dawnPark) paintTicketBoothApron(c);
+  if (game.mapId !== 'hatchery') paintRoadUnion(c, map, road, winter, game.mapId === 'playland' || game.mapId === 'spool',false,game.training?undefined:game.mapId);
+  if(dawnPark) { paintParkStage(c,map); paintParkLampPools(c,map); }
+  if(game.mapId==='bedroom') {
+    for(const p of map.props) {
+      if(p.kind==='bedroom_santa_hat' || p.kind==='bedroom_candy_cane' || p.kind==='bedroom_christmas_pants'){
+        // Three close, soft cloth contacts on the runner. No generic dark
+        // circle the size of furniture and no separate light or ground mesh.
+        const u=Math.cos(p.rot),v=Math.sin(p.rot);
+        const cloth=(x:number,y:number,w:number,h:number,a:number)=>
+          parkWash(c,p.x+(x*u-y*v)*p.scale+4,p.y+(x*v+y*u)*p.scale+5,
+            w*p.scale,h*p.scale,'37,38,55',a,p.rot);
+        if(p.kind==='bedroom_santa_hat'){
+          cloth(-9,14,44,24,.53); cloth(34,-7,30,19,.37);
+        } else if(p.kind==='bedroom_candy_cane'){
+          cloth(-11,10,12,42,.43);cloth(12,-24,31,16,.45);
+        } else {
+          cloth(0,-36,47,40,.46);cloth(-23,26,19,51,.42);cloth(18,26,18,51,.42);
         }
-      }, winter ? 'rgba(247,255,255,.98)' : 'rgba(255,244,220,.62)');
-    }
-  }
-  const junctions: {x:number;y:number}[] = [];
-  for (let a=0;a<map.roads.length;a++)for(let b=a+1;b<map.roads.length;b++) {
-    const first=map.roads[a],second=map.roads[b];
-    for(let i=0;i+3<first.length;i+=2)for(let j=0;j+3<second.length;j+=2) {
-      const ax=first[i],ay=first[i+1], rx=first[i+2]-ax,ry=first[i+3]-ay;
-      const bx=second[j],by=second[j+1], sx=second[j+2]-bx,sy=second[j+3]-by;
-      const denominator=rx*sy-ry*sx;
-      if(Math.abs(denominator)<.001)continue;
-      const qx=bx-ax,qy=by-ay,t=(qx*sy-qy*sx)/denominator,u=(qx*ry-qy*rx)/denominator;
-      if(t<0||t>1||u<0||u>1)continue;
-      const point={x:ax+t*rx,y:ay+t*ry};
-      if(!junctions.some(junction=>Math.hypot(junction.x-point.x,junction.y-point.y)<12))junctions.push(point);
-    }
-  }
-  // Leave a clean, uninterrupted patch through each junction without center dashes.
-  c.fillStyle=road;
-  for(const junction of junctions) {
-    c.beginPath(); c.arc(junction.x,junction.y,19,0,Math.PI*2); c.fill();
-  }
-  // 毛毡风格：路面不画轮胎磨痕和路缘石，只留一层很淡的布面压痕。
-  for (const [index, path] of map.roads.entries()) {
-    const half = (map.roadWidths?.[index] ?? ROAD_EDGE_WIDTH) / 2;
-    for (let i = 0; i + 3 < path.length; i += 2) {
-      const ax = path[i], ay = path[i + 1], dx = path[i + 2] - ax, dy = path[i + 3] - ay;
-      const length = Math.hypot(dx, dy);
-      if (length < 8) continue;
-      const ux = dx / length, uy = dy / length;
-      c.save();
-      c.transform(ux, uy, -uy, ux, ax, ay);
-      // Two ranks of tiny woven loops, cut back at junctions.
-      c.lineWidth=1.45;
-      c.strokeStyle='rgba(255,240,197,.33)';
-      c.beginPath();
-      for(const sign of [-1,1])for(let along=half;along<length-half;along+=12){
-        c.moveTo(along,sign*(half-10));
-        c.lineTo(along+3,sign*(half-13));
+        continue;
       }
-      c.stroke();
-      for (let j = 0; j < length * half / 420; j++) {
-        const x = noise() * length, y = (noise() * 2 - 1) * (half - 8);
-        c.fillStyle = j % 3 ? (winter ? 'rgba(65,98,133,.09)' : 'rgba(140,104,66,.09)') : 'rgba(255,244,220,.13)';
-        c.beginPath();
-        c.ellipse(x, y, 9 + noise() * 14, 3 + noise() * 3.5, 0, 0, Math.PI * 2);
-        c.fill();
-      }
-      c.restore();
+      if(p.kind==='bedroom_crumbs' || p.kind==='bedroom_sweater' || p.kind==='bedroom_stocking') continue;
+      const size=p.kind==='bedroom_bed'?166:p.kind==='bedroom_castle'?131:p.kind==='bedroom_desk'?124:p.kind==='bedroom_toybox'||p.kind==='bedroom_open_gift'?79:46;
+      parkWash(c,p.x+13,p.y+16,size*p.scale,size*.72*p.scale,'64,46,60',.29,.10);
     }
   }
-  for (const p of approaches) {
-    c.save();
-    c.beginPath(); c.rect(p.x + 5, p.y + 5, p.w - 10, p.h - 10); c.clip();
-    for (let y = p.y + 12; y < p.y + p.h; y += 30) {
-      c.fillStyle = 'rgba(140,104,66,.08)';
-      c.fillRect(p.x, y, p.w, 1.6);
+  // Existing north Slag Yard doorway meets the nearer rail at x=1290.
+  // Its small inset work tread goes below original sleepers and rail heads.
+  // This is a material patch only: no road, sign, collider or route flag.
+  if (game.mapId === 'foundry' && map.tracks.includes(1450) &&
+      map.floors.some(f => f.doors?.some(d => d.x === 1290 && d.y === 1489 && d.width === 104))) {
+    c.fillStyle = '#655c53';
+    c.beginPath(); c.roundRect(1261,1430,58,48,5); c.fill();
+    c.fillStyle = '#9a8973';
+    c.beginPath(); c.roundRect(1264,1431,52,45,3); c.fill();
+    for (let slot=0;slot<5;slot++) {
+      const px=1266+slot*10;
+      c.fillStyle = slot===1 || slot===3 ? '#a49781' : '#8e816d';
+      c.fillRect(px,1434,8,39);
+      c.fillStyle = '#645d54'; c.fillRect(px+7,1436,1,35);
     }
-    c.restore();
+    c.fillStyle = '#c2ae93';
+    for (const px of [1265,1313]) for (const py of [1434,1440,1465,1471])
+      c.fillRect(px,py,2,2);
   }
   for (const track of map.tracks) {
     c.fillStyle = '#645b48'; for(let x=0;x<map.w;x+=22)c.fillRect(x,track-16,9,32);
@@ -603,6 +728,7 @@ export function createTerrain(game: Game) {
       c.fillRect(p.x + 8, p.y + 6, p.w - 16, 3); c.fillRect(p.x + 8, p.y + p.h - 9, p.w - 16, 3);
     } else if (p.type === 'helipad') {
       c.fillStyle = '#4a4d51'; c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 4, 0, Math.PI * 2); c.fill();
+      if(isOutpostWoolHelipad(game,p)) paintOutpostHelipadWeave(c,p.x+p.w/2,p.y+p.h/2);
       c.strokeStyle = 'rgba(240,240,235,.85)'; c.lineWidth = 4;
       c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 14, 0, Math.PI * 2); c.stroke();
       // Paint the H as a ground marking at the pad center, including on the island.
@@ -615,13 +741,15 @@ export function createTerrain(game: Game) {
     }
   }
   if (game.mapId === 'hatchery') paintPromenade(c, map);
+  if (game.mapId === 'island' && !game.training) paintTownSquare(c,map);
   for (const f of map.floors) if (f.roofed) {
     paintFloor(f);
     if (f.name === '鸭后别墅') paintQueenCourt(c, f);
     paintPlushRoomFloor(c,f,game.mapId);
     if(map.gauntlet) paintTrialRoom(c,f);
     drawStorageFloorMarks(c, f);
-    if (f.name === '缝影鬼屋') paintHauntFloor(c, f);
+    if (game.mapId === 'island' && !game.training) paintTownRoom(c,f);
+    if (f.name === '缝影鬼屋') { paintHauntFloor(c, f); if(dawnPark) paintHauntThreshold(c,f); }
   }
   for (const p of map.pads) {
     if (p.type !== 'nest_ground') continue;
@@ -642,6 +770,70 @@ export function createTerrain(game: Game) {
     }
     c.restore();
   }
+  // Project roofs and static scenery away from the same warm key as the
+  // trees. The silhouette grows softer with height. Clip away ALL interiors,
+  // so revealing a roof never leaves a wedge of daylight shadow in a room.
+  if (game.mapId !== 'bedroom') {
+    const roofs = map.floors.filter(f => f.roofed || f.pyramid);
+    c.save();
+    c.beginPath(); c.rect(0, 0, map.w, map.h);
+    for (const f of roofs) c.rect(f.x, f.y, f.w, f.h);
+    c.clip('evenodd');
+    c.fillStyle = '#342843';
+    for (const f of roofs) {
+      const rim = f.wallInset ?? 0;
+      const l = f.x - rim, r = f.x + f.w + rim;
+      const n = f.y - rim, b = f.y + f.h + rim;
+      const flat = f.roofStyle === 'flat' || f.roofStyle === 'sawtooth';
+      const eave = Math.min(100, Math.max(44, Math.min(f.w, f.h) * .29));
+      const ridge = flat ? 0 : Math.min(eave * .94, f.w * .27);
+      for (let i = 0; i < 10; i++) {
+        const t = i / 9;
+        const k = .73 + .56 * t, dx = k * eave * .79, dy = k * eave * .40;
+        c.globalAlpha = .063 - t * .032;
+        c.beginPath(); c.moveTo(r, b);
+        c.lineTo(r + dx, b - dy); c.lineTo(r + dx, n - dy);
+        c.lineTo((r+l)/2 + dx + ridge*k*.79, n - dy - ridge*k*.40);
+        c.lineTo(l + dx, n - dy); c.lineTo(l, n); c.lineTo(r, n);
+        c.closePath(); c.fill();
+      }
+    }
+    // Grounded props only: never bake a shadow for a moving/destroyable unit.
+    for (const s of map.solids) {
+      if (s.dead || s.hp > 0 || !['asset','rack','cargo','container','rock','sandbag'].includes(s.kind)) continue;
+      const w = s.t ? s.r*2 : s.w, h = s.t ? s.r*2 : s.h;
+      if (w > 210 || h > 210 || w < 6 || h < 6) continue;
+      const x = s.x - (s.t ? s.r : 0), y = s.y - (s.t ? s.r : 0);
+      if (roofs.some(f => x+w/2 >= f.x && x+w/2 <= f.x+f.w && y+h/2 >= f.y && y+h/2 <= f.y+f.h)) continue;
+      const rise = Math.min(45, Math.max(14, Math.sqrt(w*h)*.66));
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5, pad = 1 + 5*t, dx = rise*.79*t;
+        c.globalAlpha = .112 - .061*t;
+        c.beginPath();
+        c.roundRect(x + dx - pad, y - dx*.50 - pad, w+2*pad, h+2*pad,
+          (s.t ? .48 : .18)*Math.min(w,h) + pad);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+  // Only a short skirt at the actual base of each wall. Respect openings;
+  // don't flatten the grass or doorsteps with a single dark roof rectangle.
+  if (game.mapId !== 'bedroom') {
+    c.save();
+    c.fillStyle = '#49342f';
+    for (const s of map.solids) {
+      if (s.dead || s.t || (s.kind !== 'wall' && s.kind !== 'castle_wall')) continue;
+      for (let i = 1; i <= 6; i++) {
+        const r = i * 1.35;
+        c.globalAlpha = .095 - i * .008;
+        c.beginPath();
+        c.roundRect(s.x - r * .68, s.y - r * 1.6, s.w + r * 2.6, s.h + r * 2.55, r);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
   // Bake the morning light, contact patches and long soft shadows into the terrain once.
   c.save();
   const light=c.createLinearGradient(0,0,map.w,map.h);
@@ -652,12 +844,19 @@ export function createTerrain(game: Game) {
   c.fillRect(0,0,map.w,map.h);
   for(const tree of map.trees){
     c.save();
-    c.translate(tree.x+tree.r*.83,tree.y-tree.r*.42);
+    // Tight occlusion at the trunk, then a lifted, feathered crown silhouette.
+    const foot=c.createRadialGradient(tree.x,tree.y,0,tree.x,tree.y,tree.r*.97);
+    foot.addColorStop(0,'rgba(46,36,39,.60)');
+    foot.addColorStop(.44,'rgba(46,36,39,.36)');
+    foot.addColorStop(1,'rgba(46,36,39,0)');
+    c.fillStyle=foot;
+    c.fillRect(tree.x-tree.r,tree.y-tree.r,tree.r*2,tree.r*2);
+    c.translate(tree.x+tree.r*1.13,tree.y-tree.r*.57);
     c.rotate(-.46);
-    c.scale(tree.r*2.18,tree.r*1.13);
+    c.scale(tree.r*2.42,tree.r*1.19);
     const shadow=c.createRadialGradient(0,0,.09,0,0,1);
-    shadow.addColorStop(0,'rgba(65,51,49,.26)');
-    shadow.addColorStop(.68,'rgba(69,53,55,.16)');
+    shadow.addColorStop(0,'rgba(51,43,59,.4)');
+    shadow.addColorStop(.68,'rgba(58,49,63,.26)');
     shadow.addColorStop(1,'rgba(64,46,48,0)');
     c.fillStyle=shadow;
     c.fillRect(-1,-1,2,2);
@@ -680,7 +879,7 @@ export function createTerrain(game: Game) {
   if(map.seascape){
     paintSeascape(c,map);
     paintFeltGround(c,map.w,map.h,94000,'rgba(255,253,212,.23)','rgba(22,47,62,.17)');
-  } else if (map.water.length) addWater(terrain,map,c,canvas.width,canvas.height,game.mapId==='hatchery');
+  } else if (map.water.length) addWater(terrain,map,c,canvas.width,canvas.height,game.mapId==='hatchery',game.mapId==='island' && !game.training,game.mapId==='spool' && !game.training && map.w===2848);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(map.w,map.h),new THREE.MeshBasicMaterial({
@@ -688,6 +887,17 @@ export function createTerrain(game: Game) {
   }));
   mesh.name='terrain-ground';
   mesh.rotation.x = -Math.PI/2; mesh.position.set(map.w/2,0,map.h/2);
+  if(game.mapId==='bedroom') {
+    const apron=document.createElement('canvas'); apron.width=512; apron.height=368;
+    paintBedroomApron(apron.getContext('2d')!,apron.width,apron.height);
+    const cloth=new THREE.CanvasTexture(apron); cloth.colorSpace=THREE.SRGBColorSpace;
+    const underlay=new THREE.Mesh(new THREE.PlaneGeometry(map.w+1510,map.h+1280),
+      new THREE.MeshBasicMaterial({map:cloth,toneMapped:false}));
+    underlay.rotation.x=-Math.PI/2; underlay.position.set(map.w/2,-2,map.h/2);
+    terrain.add(underlay);
+  }
+  const r14Backdrop = ART_PASS >= 14 ? createR14Backdrop(game) : undefined;
+  if (r14Backdrop) terrain.add(r14Backdrop);
   terrain.add(mesh);
   return terrain;
 }

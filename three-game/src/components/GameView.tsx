@@ -1,5 +1,7 @@
+import './raid-responsive.css';
+import { millFlowSound, millPhase, millWheelAngle } from '../game/mill-branch';
 import { frameLimit, frames } from '../game/frameBudget';
-import { LASER_WEAPONS } from '../game/data';
+import { LASER_WEAPONS, THROWABLE_IDS } from '../game/data';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Game, type RaidResult } from '../game/game';
 import { Renderer } from '../game/render';
@@ -11,16 +13,22 @@ import { RAID_TIME, type CharacterId, type CharacterUpgrades } from '../game/dat
 import type { RaidMapId } from '../game/map';
 import type { XpDeployment } from '../game/character-xp';
 import type { RaidGear } from '../game/warehouse';
-import { VEHICLES } from '../game/vehicles';
+import { isCivilianVehicle, VEHICLES } from '../game/vehicles';
 
 export type Screen = 'menu' | 'deploying' | 'playing' | 'paused' | 'gameover';
 
+export interface PauseStats {
+  time: number; value: number; kills: number; items: number;
+  cabin?: 'postal' | 'pistol' | 'no-pistol';
+  zone?: string; weapon?: string; touch?: boolean; controls?: 'foot' | 'ground' | 'airborne' | 'descending' | 'landed';
+}
+
 export interface GameHandle {
-  startRaid(kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], deployment?: XpDeployment, setup?: { masteries?: import('../game/data').WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero' }): void;
+  startRaid(kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], deployment?: XpDeployment, setup?: Parameters<Game['startRaid']>[9]): void;
   startRange(characterId: CharacterId, weapon?: RaidGear['weapon']): void;
   addRangeEnemies(): void;
   toMenu(): void;
-  stats(): { time: number; value: number; kills: number; items: number };
+  stats(): PauseStats;
 }
 
 interface Props {
@@ -39,8 +47,11 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [worldError, setWorldError] = useState(false);
   const gameRef = useRef<Game | null>(null);
+  const hudRef = useRef<Renderer | null>(null);
   const inputRef = useRef<Input | null>(null);
   const needsDeployFrame = useRef(false);
+  // Threat grace belongs to the current field session, not this mounted view.
+  const combatHold = useRef(0);
   const wakeRef = useRef<(() => void) | null>(null);
   const screenRef = useRef<Screen>(props.screen);
   const propsRef = useRef(props);
@@ -51,6 +62,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
   useEffect(() => {
     screenRef.current = props.screen;
+    if (props.screen !== 'playing') props.sfx.stopFieldAudio();
     const inp = inputRef.current;
     if (inp) {
       inp.reset();
@@ -70,12 +82,14 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       propsRef.current.onReady();
       return;
     }
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const input = new Input(canvas);
     const game = new Game(propsRef.current.sfx, input);
     const renderer = new Renderer(canvas, true);
     game.groundFromScreen = (x, y) => world.screenToWorld(game, x, y);
     const project = (x: number, y: number, height?: number) => world.worldToScreen(game, x, y, height);
     renderer.bind(game);
+    hudRef.current = renderer;
     gameRef.current = game;
     inputRef.current = input;
     (window as unknown as { __duck?: Game }).__duck = game;
@@ -111,7 +125,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     let last = performance.now();
     let firstFrame = true;
     // Music stays in combat mode briefly after the last threat, so it doesn't flip-flop.
-    let combatHold = 0;
+
     const perf = { update: 0, render: 0, q: 2 };
     (window as unknown as { __duckPerf?: typeof perf }).__duckPerf = perf;
     let previous:Screen|undefined, due=0;
@@ -143,6 +157,8 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
           try {
             world.render(game);
             renderer.renderOverlay(game, input, 'menu', dt, project);
+            // Prepare only the chosen raid bed behind the existing load screen, without playing.
+            if(!game.training&&game.mode==='raid')game.sfx.prepareMapSoundscape(game.mapId);
             ready = !world.contextLost();
           } catch (error) {
             console.error('First raid frame failed', error);
@@ -156,6 +172,13 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       const t0 = performance.now();
       if (scr === 'playing') game.update(step);
       else if (scr === 'menu') game.updateDemo(step);
+      if (scr === 'playing' && !game.training && !game.ended && game.mode === 'raid' && game.mapId === 'spool' && game.map.w === 2848) {
+        const {x,y}=game.player;
+        const sound=millFlowSound(x,y);
+        const phase=millPhase(game.map);
+        const angle=phase===2&&!reducedMotion.matches ? millWheelAngle(game.realT,phase) : null;
+        game.sfx.updateMillAudio(sound.distance,sound.x,angle);
+      } else game.sfx.stopMillAudio();
       const t1 = performance.now();
 
       // --- background music: react to the current scene ---
@@ -163,13 +186,17 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       music.update(dt);
       if (scr === 'playing' || scr === 'gameover') {
         const p = game.player;
-        const liveEnemies = game.enemies.filter((e) => !e.dead && e.state !== 'idle' && e.state !== 'search');
-        const nearbyThreat = liveEnemies.some((e) => Math.hypot(e.x - p.x, e.y - p.y) < 1100 && (e.canSee || e.alertT > 0));
-        if (nearbyThreat) combatHold = 3.2;
-        else combatHold = Math.max(0, combatHold - dt);
+        const nearbyThreat = game.enemies.some((e) =>
+          !e.dead && e.state !== 'idle' && e.state !== 'search' &&
+          (e.canSee || e.alertT > 0) && Math.hypot(e.x - p.x, e.y - p.y) < 1100);
+        if (nearbyThreat) combatHold.current = 3.2;
+        else combatHold.current = Math.max(0, combatHold.current - dt);
         const extracting = (!!game.exZone && game.exProg > 0) || (game.ended && game.outcome === 'extract');
         const bossType = game.boss && !game.boss.dead ? game.boss.type : null;
-        music.play(trackFor(game.mode, game.mapId, bossType, combatHold > 0, extracting));
+        if(scr==='playing'&&!game.training&&!game.ended&&game.mode==='raid')
+          game.sfx.updateMapSoundscape(game.mapId,combatHold.current>0,extracting);
+        else game.sfx.stopMapAudio();
+        music.play(trackFor(game.mode, game.mapId, bossType, combatHold.current > 0, extracting));
       } else if (scr === 'menu') {
         music.play('menu');
       }
@@ -178,15 +205,20 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       input.vehicleControls = game.activeVehicle
         ? (game.isPostPlane(game.activeVehicle) ? 'postal' : game.drivingSidearm ? 'sidearm' : VEHICLES[game.activeVehicle.kind].movement === 'air' ? 'air' : 'ground') : null;
       input.hasHealing = player.bandages + player.medkits > 0;
-      const carried = Object.values(player.throwables);
-      input.hasGrenade = carried.some((n) => n > 0);
-      input.hasThrowableNext = carried.filter((n) => n > 0).length > 1;
+      let throwableKinds = 0;
+      for (const id of THROWABLE_IDS) {
+        if (player.throwables[id] > 0 && ++throwableKinds === 2) break;
+      }
+      input.hasGrenade = throwableKinds > 0;
+      input.hasThrowableNext = throwableKinds > 1;
       const equipped = player.weapons[player.cur];
-      input.hasLaser = !game.activeVehicle && !!equipped && LASER_WEAPONS.has(equipped.def.id);
+      input.hasLaser = !game.ended && !game.activeVehicle && !!equipped && LASER_WEAPONS.has(equipped.def.id);
       input.hasSidearm = game.sidearmSlot >= 0;
       input.weaponPanel = undefined;
       input.dropLowestEnabled = player.backpack.length > 0;
-      input.bagOpen = scr === 'playing' && game.bagOpen && !game.player.dead && !game.ended;
+      const liveBag = game.bagOpen && !player.dead && !game.ended;
+      // Pause covers the bag without closing it. Hit tests stay disabled until Resume.
+      input.setBagVisibility(scr === 'playing' && liveBag, scr === 'paused' && liveBag);
       world.render(game);
       renderer.renderOverlay(game, input, scr, dt, project);
       frames.drawn++;
@@ -210,6 +242,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       last=performance.now();
       due=0;
       if (document.hidden) {
+        game.sfx.stopFieldAudio();
         cancelAnimationFrame(raf);
         raf=0;
         if (screenRef.current === 'playing') propsRef.current.onPause();
@@ -219,6 +252,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     worldRef.current?.addEventListener('webglcontextrestored', onRestore);
     document.addEventListener('visibilitychange', onVis);
     const onBlur = () => {
+      game.sfx.stopFieldAudio();
       if (screenRef.current === 'playing') propsRef.current.onPause();
     };
     window.addEventListener('blur', onBlur);
@@ -236,30 +270,55 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('gesturestart', noGesture);
+      hudRef.current = null;
       input.destroy();
+      game.sfx.stopFieldAudio();
       world.dispose();
     };
   }, []);
 
   useImperativeHandle(ref, () => ({
-    startRaid: (kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], deployment?: XpDeployment, setup?: { masteries?: import('../game/data').WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero' }) => {
+    startRaid: (kit: string, training: boolean, mapId: RaidMapId, characterId: CharacterId, gear: RaidGear, upgrades: CharacterUpgrades, talents?: readonly string[], unlocked?: readonly CharacterId[], deployment?: XpDeployment, setup?: Parameters<Game['startRaid']>[9]) => {
       inputRef.current?.reset();
       const game = gameRef.current;
       if (!game) throw new Error('Raid engine is unavailable');
+      game.sfx.stopFieldAudio();
       game.startRaid(kit, training, mapId, characterId, gear, upgrades, talents, unlocked, deployment, setup);
+      combatHold.current = 0;
+      // Use the same deployment snapshot as Game.startRaid. Practice ignores mastery.
+      if (hudRef.current) hudRef.current.aimMasteries = training || mapId === 'vehicleRange' ? {} : setup?.masteries ?? {};
       needsDeployFrame.current = true;
       wakeRef.current?.();
     },
     startRange: (characterId, weapon) => {
       inputRef.current?.reset();
+      if (hudRef.current) hudRef.current.aimMasteries = {};
+      gameRef.current?.sfx.stopFieldAudio();
       gameRef.current?.startRange(characterId, weapon);
+      combatHold.current = 0;
     },
     addRangeEnemies: () => gameRef.current?.addRangeEnemies(),
-    toMenu: () => gameRef.current?.startDemo(),
+    toMenu: () => {
+      gameRef.current?.sfx.stopFieldAudio();
+      gameRef.current?.startDemo();
+      combatHold.current = 0;
+    },
     stats: () => {
       const g = gameRef.current;
       if (!g) return { time: RAID_TIME, value: 0, kills: 0, items: 0 };
-      return { time: g.timeLimit - g.t, value: g.lootValue, kills: g.stats.kills, items: g.player.backpack.length };
+      const v = g.activeVehicle;
+      let controls: PauseStats['controls'];
+      if (!v) controls = 'foot';
+      else if (VEHICLES[v.kind].movement === 'ground') controls = 'ground';
+      else if (VEHICLES[v.kind].movement === 'air') {
+        // Match the exit gate: switching off flight starts a descent.
+        controls = v.flying ? 'airborne' : v.altitude > 1 ? 'descending' : 'landed';
+      }
+      return { time: g.timeLimit - g.t, value: g.lootValue, kills: g.stats.kills, items: g.player.backpack.length, zone: g.mapId, weapon: 'w_' + g.player.weapons[g.player.cur]?.def.id,
+        cabin: g.isPostPlane(v) ? 'postal' : v && isCivilianVehicle(v.kind)
+          ? (g.drivingSidearm ? 'pistol' : 'no-pistol') : undefined,
+        touch: g.input.touchMode,
+        controls };
     },
   }), []);
 

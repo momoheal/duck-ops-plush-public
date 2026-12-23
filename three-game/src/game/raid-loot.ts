@@ -4,6 +4,7 @@ import { RAID_MAPS, type RaidMapId } from './map';
 export function raidStage(id: RaidMapId) {
   if(id==='skerries')return 2;
   if(id==='spool')return 1;
+  if(id==='bedroom')return 3;
   return Math.max(1, RAID_MAPS.findIndex(map => map.id === id) + 1);
 }
 
@@ -21,7 +22,8 @@ const rarityValues=LOOT_BY_RARITY.map(pool=>pool.reduce((sum,item)=>sum+item.val
 export function bossLootPlan(def: EnemyDef, stage: number) {
   const encounter=def.encounter;
   if (!encounter) return;
-  const count=6+stage;
+  // Boss loot is capped at six items; stage scales value, not count.
+  const count=6;
   const weights=stageLootWeights([0,32,37,24,6.5,.5],stage,.12);
   const ordinaryValue=weights.reduce((sum,weight,rarity)=>sum+weight*rarityValues[rarity],0) /
     weights.reduce((sum,weight)=>sum+weight,0);
@@ -29,9 +31,9 @@ export function bossLootPlan(def: EnemyDef, stage: number) {
   const weapons=[...new Set(trophies)].filter(id=>!!WEAPONS[id]).map(weaponItem);
   const signatureValue=weapons.length ? weapons.reduce((sum,weapon)=>sum+weapon.value,0)/weapons.length : ordinaryValue;
   const rewardBudget=25000+stage*16000;
-  // A signature weapon replaces one regular item. Its odds match the stage
-  // budget, so marquee guns stay obtainable without distorting adjacent stages.
-  const weaponChance=!weapons.length || signatureValue<=ordinaryValue ? 0 :
+  // Signatures replace a regular slot, never the trophy. Charge guaranteed
+  // signatures to the same stage budget before calculating the crest value.
+  const weaponChance=!weapons.length ? 0 : encounter.guaranteedWeapon ? 1 : signatureValue<=ordinaryValue ? 0 :
     Math.min(1,rewardBudget/(signatureValue-ordinaryValue));
   const ordinaryRewards=(count-1)*ordinaryValue + weaponChance*(signatureValue-ordinaryValue);
   const stageTarget=325000+(stage-1)*300000;

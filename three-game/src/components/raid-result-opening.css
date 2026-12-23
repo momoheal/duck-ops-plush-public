@@ -42,6 +42,7 @@
   min-height:44px;margin-top:.75cqh;padding:.72em 1.1em;border-radius:1.1em;border:1px solid #5835294d;cursor:pointer;
   background:#ffebcb;color:#523126;box-shadow:0 3px 0 #19101677;touch-action:manipulation;
 }
+.raid-squad-unlock {color:#51301e;background:#ffe8a6;border:1px dashed #855434;border-radius:1em;padding:.4em .75em;font:800 clamp(12px,2.9cqh,19px)/1 system-ui,sans-serif;}
 .raid-opening-ticket button:focus-visible {outline:2px solid #fff6da;outline-offset:3px}
 .raid-opening-ticket button span {margin-inline-start:.3em}
 @media(orientation:portrait) {

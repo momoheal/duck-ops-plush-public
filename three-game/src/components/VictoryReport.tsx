@@ -7,17 +7,19 @@ import type { ScoreEntry } from '../game/storage';
 import { WAREHOUSE_KIT } from '../game/warehouse';
 import { translate, useLocale } from '../i18n';
 import type { GameOverData } from './Menus';
+import CampaignResult, { type CampaignResultProps } from './CampaignResult';
 import Portrait from './Portrait';
 import { operatorArt } from './operator-art';
 import { tacticalClick } from './TacticalLobby';
 import './victory-h.css';
 
-interface Props {
+interface Props extends CampaignResultProps {
   data: GameOverData;
   scores: ScoreEntry[];
   onRetry: () => void;
   onMenu: () => void;
   onScores: () => void;
+  initiallyReady: boolean;
 }
 interface Line { title: string; note?: string; value: string; color?: string; portrait?: ReactNode }
 type Tab = 0 | 1 | 2 | 3;
@@ -65,7 +67,7 @@ function pageRows({ data, scores }: Props, en: boolean): Line[][] {
   records.push({ title: getRaidMap(r.mapId).name, note: getCharacter(r.characterId).name, value: fmtTime(r.time) });
   records.push({ title: kit, note: t('入库装备','Gear stored'), value: '× ' + r.foundGear.length });
   for (const id of rescuedIds(r.rescuedCharacter)) {
-    records.push({ title: getCharacter(id).name, value: t('已入队','Joined'), portrait: <img src={operatorArt[id]} alt="" className="h-portrait" /> });
+    records.push({ title: getCharacter(id).name, value: r.rescueUnlock === true ? t('已加入名册','Joined roster') : t('已安全护送','Escorted to safety'), portrait: <img src={operatorArt[id]} alt="" className="h-portrait" /> });
   }
   for (const a of ACHIEVEMENTS) if (data.newAchievements?.includes(a.id)) {
     records.push({ title: en ? a.enName : a.name, value: t('新成就','Unlocked') });
@@ -131,11 +133,13 @@ function Book({ onClose, start, ...props }: Props & { onClose: () => void; start
 }
 
 export default function VictoryReport(props: Props) {
-  const { data: { r, xp, newAchievements, debugMode }, onRetry, onMenu } = props;
+  const {
+    data: { r, xp, newAchievements, debugMode, squadJustUnlocked }, onRetry, onMenu, campaignObjectives, nextCampaignMap, onNextCampaign, initiallyReady,
+  } = props;
   const en = useLocale() === 'en';
   const [tab, setTab] = useState<Tab | null>(null);
   const [run, setRun] = useState(0);
-  const [ready, setReady] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [ready, setReady] = useState(() => initiallyReady || matchMedia('(prefers-reduced-motion: reduce)').matches);
   const report = useRef<HTMLButtonElement>(null);
   const count = Math.min(12, r.items.length);
   const delay = (ms: number): CSSProperties => ({animationDelay: ms + 'ms'});
@@ -151,9 +155,19 @@ export default function VictoryReport(props: Props) {
     setTab(null);
     requestAnimationFrame(() => report.current?.focus({preventScroll:true}));
   }
+  const next = nextCampaignMap && onNextCampaign && (!campaignObjectives || campaignObjectives.cleared);
+  const again = campaignObjectives && !campaignObjectives.cleared;
+  const home = campaignObjectives?.cleared && !nextCampaignMap;
+  const missionAction = Boolean(next || again || home);
+  const primary = <button type="button" className="h-again" data-raid-primary
+    data-raid-next={next ? nextCampaignMap : undefined}
+    title={next && nextCampaignMap ? translate(getRaidMap(nextCampaignMap).name) : undefined}
+    onClick={next ? onNextCampaign : home ? onMenu : onRetry}>
+    {next ? (en ? 'Prepare Next Mission' : '准备下一关') : again ? (en ? 'Retry Mission' : '再试本关') : home ? (en ? 'Back to Lobby' : '回到大厅') : (en ? 'Redeploy' : '再次部署')}
+  </button>;
   return <div className="h-victory" data-book={tab !== null} onClickCapture={tacticalClick}>
     {tab !== null ? <Book {...props} start={tab} onClose={back} /> :
-    <section className="h-stage" key={run} data-ready={ready} aria-label={en ? 'Victory' : '撤离成功'}>
+    <section className="h-stage" key={run} data-ready={ready} data-campaign={!!campaignObjectives || !!squadJustUnlocked} aria-label={en ? 'Victory' : '撤离成功'}>
       <div className="h-badge h-arrive"><VictoryBadge label={en ? 'EXTRACTED' : '撤离成功'} /></div>
       <div className="h-scores">
         {stats.map(([label, value], i) => <div key={i} className="h-arrive" style={delay(890 + 800 * i)}>
@@ -179,10 +193,12 @@ export default function VictoryReport(props: Props) {
         {!!newCount && <span>{en ? 'Achievements' : '新成就'} ×{newCount}</span>}
         <span aria-hidden="true">›</span>
       </button>
-      {ready ? <footer className="h-end">
-        <button onClick={onMenu}>{en ? 'Lobby' : '返回大厅'}</button>
+      {(campaignObjectives || squadJustUnlocked) && <CampaignResult state={campaignObjectives} extracted squadJustUnlocked={squadJustUnlocked} />}
+      {ready ? <footer className="h-end" data-mission-action={missionAction} data-campaign-final={!!home}>
+        {missionAction && primary}
+        {!home && <button onClick={onMenu}>{en ? 'Lobby' : '返回大厅'}</button>}
         <button ref={report} className="h-report" onClick={() => setTab(0)}>{en ? 'Full report' : '查看完整战报'} ›</button>
-        <button className="h-again" onClick={onRetry}>{en ? 'Redeploy' : '再次部署'}</button>
+        {!missionAction && primary}
         <button onClick={() => { setRun(run + 1); setReady(matchMedia('(prefers-reduced-motion: reduce)').matches); }}>{en ? 'Replay' : '重新播放'}</button>
       </footer> : <button className="h-skip" onClick={() => setReady(true)}>{en ? 'Skip animation' : '跳过动画'} ›</button>}
     </section>}

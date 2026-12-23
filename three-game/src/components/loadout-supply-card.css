@@ -1,0 +1,26 @@
+.lc-supply{min-width:0;display:flex;flex-direction:column;gap:9px;padding:14px;border:1px solid #b79060;border-radius:16px;background:#fff3d9;color:#453223;box-shadow:inset 0 0 0 3px #ffecd0}
+.lc-supply .lc-supply-head,.lc-supply .lc-supply-summary,.lc-supply label{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.lc-supply h3{font-size:1.2rem;line-height:1.1;margin:0}.lc-supply p{margin:0;font-size:.75rem;line-height:1.35;color:#694b34}
+.lc-supply .lobby-button{font-size:.75rem;line-height:1.25;min-height:32px;padding:5px 9px;white-space:normal}
+.lc-supply-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#ecd5ae;border-radius:9px;padding:3px}
+.lc-supply-modes button,.lc-supply-step button{min-width:0;border:none;border-radius:6px;color:#4a3221;background:#fff2d5;font-size:.75rem;line-height:1.2;min-height:32px;padding:4px;font-weight:750}
+.lc-supply-modes button[aria-pressed=true]{background:#635144;color:#fff6dc}
+.lc-supply-budget{display:grid;gap:4px;padding:2px 0;font-size:.75rem}.lc-supply-budget input{width:100%;accent-color:#86603a;min-width:0}
+.lc-supply-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.lc-supply-list li{display:flex;align-items:center;gap:5px;background:#fffaf0;padding:3px 5px;border-radius:6px;min-width:0}
+.lc-supply-list img{width:23px;height:23px;object-fit:contain}.lc-supply-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.76rem;line-height:1.15}.lc-supply-name small{font-size:.68rem;display:block;color:#694b34}
+.lc-supply-step{display:flex;gap:4px;align-items:center;white-space:nowrap;font-size:.8rem}.lc-supply-step button{min-width:29px}
+.lc-supply-step button:disabled,.lc-supply .lobby-button:disabled{opacity:.55}
+.lc-supply-summary{font-size:.75rem;margin-top:auto}.lc-supply-summary strong{white-space:nowrap}
+@media(max-width:850px) and (orientation:landscape){.lc-supply{padding:9px;gap:5px}.lc-supply-list li{padding-block:2px}}
+
+/* Let the desktop supply card fit alongside the gun without hiding Apply below the fold. */
+.lc-supply .lc-supply-list{grid-template-columns:minmax(0,1fr)}
+.lc-supply .lc-supply-head>div,.lc-supply .lc-supply-summary>span,.lc-supply .lc-supply-budget label{min-width:0;overflow-wrap:anywhere}
+.lc-supply .lc-supply-budget input{max-width:100%}
+@media(min-width:900px){
+  .lc-supply{padding:12px;gap:7px}
+  .lc-supply .lc-supply-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .lc-supply .lc-supply-name b{font-size:11px}
+}
+

@@ -33,7 +33,10 @@ const { outputFiles } = await build({
       check(e.castSkill===skill && !!e.special && e.specialT>0,e.type+' failed to warn '+skill);
     };
     const resolve=({g,e})=>g.updateSpecial(e,e.specialT+.001,200,0);
-    const bosses=Object.values(ENEMIES).filter(def=>def.boss);
+    // Chonk has a separate state machine and a dedicated HUD probe.
+    const roster=Object.values(ENEMIES).filter(def=>def.boss);
+    const bosses=roster.filter(def=>def.id!=='cookieCat');
+    check(roster.length===14 && ENEMIES.cookieCat.boss,'missing feline boss');
     check(bosses.length===13 && new Set(bosses.map(d=>d.encounter.skill)).size===13,'signature collision');
     for(const phase of [0,1]) for(const def of bosses){
       const enc=def.encounter, skill=enc.skill;
@@ -45,6 +48,10 @@ const { outputFiles } = await build({
       if(['reap','iceBox','sunScorch','royalBind','fissure','ironBarrage','strafe'].includes(skill))
         check(geometry>0,skill+' geometry');
       resolve(f);
+      if(skill==='pulse'){
+        check(e.special==='heatWave' && p.hp===900, 'heat must travel before damage');
+        resolve(f);
+      }
       if(skill==='quake'){resolve(f);resolve(f)}
       if(skill==='charge'){check(e.special==='charge','missing rush');g.updateSpecial(e,.02,5,0)}
       if(skill==='sunScorch'){

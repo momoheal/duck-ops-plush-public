@@ -1,3 +1,5 @@
+import { useLocale } from '../i18n';
+import { EN_TUNES } from '../game/weapon-tuning-en';
 import { useEffect, useRef, useState } from 'react';
 import type { Sfx } from '../game/audio';
 import type { WeaponDef } from '../game/data';
@@ -178,11 +180,12 @@ export default function MuseumTrial({ base, mods, sfx }: { base: WeaponDef; mods
     sfx.play('reload', undefined, undefined, .55);
   }
 
+  const en = useLocale() === 'en';
   return (
     <section className="museum-trial" aria-label="试射面板">
       <div className="museum-trial-readout">
         <h3>{base.name}</h3>
-        <p>生效改装 · {mods.length ? mods.map((mod) => TUNE_LABELS[mod]).join(' / ') : '未改装'}</p>
+        <p>生效改装 · {mods.length ? mods.map((mod) => en ? EN_TUNES[mod][0] : TUNE_LABELS[mod]).join(' / ') : '未改装'}</p>
         <p>{feed} · {Math.round(60000 / gap)} RPM · 换弹 {(reloadMs / 1000).toFixed(2)} 秒</p>
       </div>
       <div className="museum-trial-stage">

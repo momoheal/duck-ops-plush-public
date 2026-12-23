@@ -1,10 +1,13 @@
 import type { RaidDifficulty } from './game/raid-difficulty';
-import { squadRoster } from './game/squad';
-import { rescuedIds } from './game/rescue';
+import { squadRoster, squadUnlocked } from './game/squad';
+import { extractedRoster } from './game/rescue';
 import { awardExtractionXp, staleDeployment, xpDeployment } from './game/character-xp';
 import { purchaseTalent } from './game/talent-purchases';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LoadingTip from './components/LoadingTip';
+import { CampaignOverlay } from './components/StoryOverlay';
+import { OPENING_BEATS, settleOrigin, suggestedZone, zoneLocked, type CampaignObjectives } from './game/origin-progress';
+import { getLocale } from './i18n';
 import RaidResultFlow from './components/RaidResultFlow';
 import GameView, { type GameHandle, type Screen } from './components/GameView';
 import { DebugOverlay } from './components/SettingsTools';
@@ -15,13 +18,13 @@ import { TapTapLogin, useTapTapLogin } from './components/TapTapLogin';
 import { Sfx } from './game/audio';
 import { Music } from './game/music';
 import { EMPTY_LOADOUT, ENEMIES, LOADOUTS, findLoadout, THROWABLE_IDS } from './game/data';
-import { achievementsForRaid } from './game/achievements';
+import { achievementsForRaid, EPILOGUE_ACHIEVEMENT, recordAchievementMap } from './game/achievements';
 import type { RaidResult } from './game/game';
 import { getRaidMap, type RaidMapId } from './game/map';
 import { insertScore, loadSave, writeSave, type SaveData, type ScoreEntry } from './game/storage';
 import {
   ARMOR_TUNE_TYPES, WAREHOUSE_KIT, availableGear, armorModSlots, armorModsOf, changeStock, changeSupply,
-  clampCarryToStock, emptyConsumables, gearDef, gearMods, gearSellPrice, hasWarehouseLoadout, changeWeaponMods,
+  clampCarryToStock, emptyConsumables, gearDef, gearMods, gearSellPrice, changeWeaponMods,
   moveSupplies, normalizeConsumables, normalizeSupplies, raidGearItems, sameGear, stockOf, supplyDef,
   supplySellPrice, tuningPrice, warehouseLoadout, type RaidGear, type SupplyKey, type SupplyStock,
 } from './game/warehouse';
@@ -31,6 +34,11 @@ import loadingArt from './assets/plush-cover.webp';
 import deployArt from './assets/plush-deploy.webp';
 import deployPortraitArt from './assets/plush-deploy-portrait.webp';
 
+const deploymentMessages: Record<DeployFailure,string> = {
+  '关卡准备失败':'Could not prepare the mission.',
+  '战区画面初始化失败':'Could not display the map.',
+  '战区首帧等待超时':'The map took too long to appear.',
+};
 const DEPLOY_DURATION_MS = 1900;
 const DEPLOY_TIMEOUT_MS = 8000;
 const DEPLOY_PORTRAIT_MEDIA = '(orientation: portrait)';
@@ -56,13 +64,15 @@ export default function App() {
   const [deployPortraitFailed, setDeployPortraitFailed] = useState(false);
   const screenRef = useRef<Screen>('menu');
   const [kit, setKit] = useState(() => save.kit === WAREHOUSE_KIT ? save.kit : affordableLoadout(save.kit, save.stash).id);
-  const [mapId, setMapId] = useState<RaidMapId>('island');
+  const [mapId, setMapId] = useState<RaidMapId>(() => suggestedZone(save));
+  const [openingRaid, setOpeningRaid] = useState<{ withoutGear: boolean } | null>(null);
   // Retain the choice on retry without writing a challenge flag into old saves.
   const [difficulty, setDifficulty] = useState<RaidDifficulty>('normal');
-  const [over, setOver] = useState<GameOverData | null>(null);
-  const [redeploy, setRedeploy] = useState<{ withoutGear: boolean } | null>(null);
+  const [over, setOver] = useState<(GameOverData & { campaignObjectives?: CampaignObjectives; nextCampaignMap?: RaidMapId }) | null>(null);
+  const [redeploy, setRedeploy] = useState<{ withoutGear: boolean; campaignNext?: RaidMapId; prepareKit?: boolean } | null>(null);
   const [pauseStats, setPauseStats] = useState({ time: 0, value: 0, kills: 0, items: 0 });
   const gameRef = useRef<GameHandle>(null);
+  const [briefing,setBriefing]=useState<{zone:RaidMapId;weapon?:string}>();
   const pendingRaid = useRef<(() => () => void) | null>(null);
   const deployFrameReady = useRef<((ready: boolean) => void) | null>(null);
   const overAt = useRef(0);
@@ -215,10 +225,8 @@ export default function App() {
     const stock = normalizeSupplies(s.warehouse.supplies);
     const isSupplyKey = (id: string): id is SupplyKey => id === 'bandages' || id === 'medkits' || (THROWABLE_IDS as string[]).includes(id);
     const apply = (next: RaidGear, nextItems = items, nextStock: SupplyStock = stock, nextStash = s.stash) => {
-      const editing = action.type === 'select' || action.type === 'consumable';
-      const nextKit = editing || kit === WAREHOUSE_KIT
-        ? (hasWarehouseLoadout(next) ? WAREHOUSE_KIT : LOADOUTS[0].id)
-        : affordableLoadout(kit, nextStash).id;
+      const editing = action.type === 'select' || action.type === 'consumable' || action.type === 'setConsumables';
+      const nextKit = editing || s.kit === WAREHOUSE_KIT ? WAREHOUSE_KIT : affordableLoadout(s.kit, nextStash).id;
       setKit(nextKit);
       commit({ ...s, stash: nextStash, kit: nextKit, warehouse: { items: nextItems, supplies: nextStock, selected: next } });
     };
@@ -233,6 +241,11 @@ export default function App() {
       if (item && (gearDef(item.id)?.kind !== action.slot || !items.some((row) => sameGear(item, row)))) return;
       next[action.slot] = item && { id: item.id, tuned: item.tuned, ...(gearMods(item).length ? { mods: gearMods(item) } : {}), ...(armorModsOf(item).length ? { armorMods: armorModsOf(item) } : {}) };
       apply(next);
+      return;
+    }
+    if (action.type === 'setConsumables') {
+      const carry = clampCarryToStock(normalizeConsumables(action.value), stock);
+      apply({ ...selected, consumables: carry });
       return;
     }
     if (action.type === 'consumable') {
@@ -250,15 +263,21 @@ export default function App() {
       return;
     }
     if (action.type === 'buy') {
+      const quantity = action.quantity ?? 1;
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) return;
       if (isSupplyKey(action.id)) {
         const def = supplyDef(action.id);
-        if (s.stash < def.value) return;
-        apply(selected, items, changeSupply(stock, action.id, 1), s.stash - def.value);
+        const cost = def.value * quantity;
+        if (s.stash < cost || stockOf(stock, action.id) + quantity > 9999) return;
+        const nextStock = changeSupply(stock, action.id, quantity);
+        const totalThrows = THROWABLE_IDS.reduce((sum, id) => sum + stockOf(nextStock,id), 0);
+        if (totalThrows > 9999) return;
+        apply(selected, items, nextStock, s.stash - cost);
         return;
       }
       const def = gearDef(action.id);
-      if (!def || s.stash < def.value) return;
-      apply(selected, changeStock(items, { id: action.id, tuned: false }, 1), stock, s.stash - def.value);
+      if (!def || s.stash < def.value * quantity) return;
+      apply(selected, changeStock(items, { id: action.id, tuned: false }, quantity), stock, s.stash - def.value * quantity);
       return;
     }
     if (action.type === 'sell') {
@@ -302,11 +321,27 @@ export default function App() {
     return tuned;
   };
 
-  const deploy = useCallback((kitId: string, training = false, withoutGear = false) => {
+  const deploy = useCallback((kitId: string, training = false, withoutGear = false, targetMap: RaidMapId = mapId) => {
     const game = gameRef.current;
     if (!game || screenRef.current === 'playing' || screenRef.current === 'deploying') return;
     const s = saveRef.current;
-    if (!training && (mapId === 'vehicleRange' || (!s.debugMode && getRaidMap(mapId).requiredExtracts > s.extracts))) return;
+    if (!training && zoneLocked(getRaidMap(targetMap), s)) return;
+    if (!training && targetMap === 'bedroom' && !s.debugMode && !s.originWake) {
+      // The training report can also lead straight into a first mission.
+      // Bring up the same lobby-mounted book before reserving any gear.
+      if (screenRef.current === 'gameover') {
+        game.toMenu();
+        setOver(null);
+        transition('menu');
+      }
+      setOpeningRaid({ withoutGear });
+      return;
+    }
+    if (!training) setMapId(targetMap);
+    setBriefing(training ? undefined : {
+      zone:targetMap,
+      weapon:!withoutGear && kitId===WAREHOUSE_KIT ? availableGear(s.warehouse).weapon?.id : undefined,
+    });
     setDeployFailure(null);
     setDeployPortraitFailed(false);
     if (!TAPTAP_H5) {
@@ -325,14 +360,20 @@ export default function App() {
         music.unlock();
       }
       const empty = !training && withoutGear;
-      let gear = !training && !empty && kitId === WAREHOUSE_KIT ? availableGear(s.warehouse) : {};
-      let k = empty ? EMPTY_LOADOUT : hasWarehouseLoadout(gear) ? warehouseLoadout(gear) : affordableLoadout(kitId, s.stash);
+      const useOwned = !training && !empty && kitId === WAREHOUSE_KIT;
+      let gear = useOwned ? availableGear(s.warehouse) : {};
+      let k = empty ? EMPTY_LOADOUT : useOwned ? warehouseLoadout(gear) : affordableLoadout(kitId, s.stash);
       if (k.cost > s.stash) {
         // Custom supplies must never drive the stash negative — fall back to a free run.
         gear = {};
         k = LOADOUTS[0];
       }
-      game.startRaid(k.id, training, mapId, s.characterId, gear, s.upgrades, s.talents[s.characterId], s.unlockedCharacters, training ? undefined : xpDeployment(s), { difficulty, squadIds: s.squadIds, masteries: s.weaponMasteries });
+      game.startRaid(k.id, training, targetMap, s.characterId, gear, s.upgrades, s.talents[s.characterId], s.unlockedCharacters, training ? undefined : xpDeployment(s), {
+        difficulty, squadIds: !training && squadUnlocked(s.unlockedCharacters) ? s.squadIds : undefined, masteries: s.weaponMasteries,
+        townIntro: !training && targetMap === 'island' && s.linearClears.includes('spool') &&
+          !s.linearClears.includes('island') && !s.debugMode ? getLocale() : undefined,
+        bedroomIntro: !training && targetMap === 'bedroom' && s.originPending && !s.debugMode ? getLocale() : undefined,
+      });
       return () => {
         sessionMode.current = training ? 'training' : 'raid';
         sessionWithoutGear.current = empty;
@@ -366,7 +407,7 @@ export default function App() {
     if (screenRef.current !== 'playing') return;
     const st = gameRef.current?.stats();
     if (st) setPauseStats(st);
-    sfx.play('ui');
+    sfx.play('uiPause');
     music.setPaused(true);
     transition('paused');
   }, [sfx, music, transition]);
@@ -374,7 +415,7 @@ export default function App() {
   const resume = useCallback(() => {
     sfx.unlock();
     music.setPaused(false);
-    sfx.play('ui');
+    sfx.play('uiResume');
     transition('playing');
   }, [sfx, music, transition]);
 
@@ -397,13 +438,15 @@ export default function App() {
     }
     const ok = r.outcome === 'extract';
     if (r.training) {
-      const reward = ok && !s.trainingCompleted ? r.value : 0;
-      if (reward) commit({ ...s, stash: s.stash + reward, trainingCompleted: true, firstRun: false });
+      const firstCompletion = ok && !s.trainingCompleted;
+      const reward = firstCompletion ? r.value : 0;
+      if (firstCompletion) commit({ ...s, stash: s.stash + reward, trainingCompleted: true, firstRun: false });
       setOver({ r, rank: -1, stashBefore: s.stash, stashAfter: s.stash + reward });
       overAt.current = performance.now();
       return;
     }
-    const unlockedCharacters = ok ? [...new Set([...s.unlockedCharacters, ...rescuedIds(r.rescuedCharacter)])] : s.unlockedCharacters;
+    const unlockedCharacters = extractedRoster(s.unlockedCharacters, r);
+    const squadJustUnlocked = !squadUnlocked(s.unlockedCharacters) && squadUnlocked(unlockedCharacters);
     const stash = s.stash + (ok ? r.cashValue : (r.insuranceValue ?? 0));
     const items = ok ? r.foundGear.reduce((stock, item) => changeStock(stock, item, 1), s.warehouse.items) : s.warehouse.items;
     let list = s.scores;
@@ -418,32 +461,61 @@ export default function App() {
       list = res.list;
       rank = res.rank;
     }
-    const newAchievements = achievementsForRaid(r, s.achievements, s.debugMode);
-    const achievements = { ...s.achievements };
-    const earnedAt = Date.now();
-    for (const id of newAchievements) achievements[id] = earnedAt;
     const defeatedBosses = [...new Set([...s.defeatedBosses,
       ...Object.keys(r.killsBy).filter((id) => r.killsBy[id] > 0 && ENEMIES[id as keyof typeof ENEMIES]?.boss),
     ])];
     const { characterXp, lastXpRaid, receipt } = awardExtractionXp(s, r);
-    commit({ ...s, characterXp, lastXpRaid, stash, scores: list, extracts: s.extracts + (ok ? 1 : 0), bestValue: Math.max(s.bestValue, ok ? r.value : 0), warehouse: { ...s.warehouse, items }, achievements, defeatedBosses, unlockedCharacters });
-    setOver({ r, rank, stashBefore: s.stash, stashAfter: stash, newAchievements, xp: receipt, debugMode: s.debugMode || r.deployment?.debugMode });
+    const { progress, scenes, objectives: campaignObjectives, next: nextCampaignMap } = settleOrigin(s, r);
+    const achievementMaps = recordAchievementMap(r,s.achievementMaps,s.debugMode);
+    const newAchievements = achievementsForRaid(r,s.achievements,s.debugMode,{ ...s, ...progress, unlockedCharacters, achievementMaps });
+    const achievements = { ...s.achievements };
+    const earnedAt = Date.now();
+    for (const id of newAchievements) achievements[id] = earnedAt;
+    const extracts = s.extracts + (ok ? 1 : 0);
+    if (scenes.length) setMapId(suggestedZone({ ...s, ...progress }));
+    commit({ ...s, ...progress, characterXp, lastXpRaid, stash, scores: list, extracts, bestValue: Math.max(s.bestValue, ok ? r.value : 0), warehouse: { ...s.warehouse, items }, achievements, achievementMaps, defeatedBosses, unlockedCharacters });
+    setOver({ r, storyBeats: scenes, campaignObjectives, nextCampaignMap, squadJustUnlocked, rank, stashBefore: s.stash, stashAfter: stash, newAchievements, xp: receipt, debugMode: s.debugMode || r.deployment?.debugMode });
     overAt.current = performance.now();
   }, [commit, transition]);
 
+  const onEpilogue = useCallback((chapter: RaidMapId) => {
+    const current = saveRef.current;
+    if (current.debugMode || current.achievements[EPILOGUE_ACHIEVEMENT] || !current.linearClears.includes(chapter)) return;
+    commit({ ...current, achievements: { ...current.achievements, [EPILOGUE_ACHIEVEMENT]: Date.now() } });
+    if (screenRef.current === 'gameover') {
+      setOver(report => report?.debugMode || !report ? report : {
+        ...report, newAchievements: [...(report.newAchievements ?? []),EPILOGUE_ACHIEVEMENT],
+      });
+    }
+  },[commit]);
+
   const retry = useCallback(() => {
-    if (over?.r.mode === 'range') startRange();
-    else if (over && !over.r.training && over.r.outcome === 'extract') {
+    const r = over?.r;
+    const prepareKit = r?.mode === 'raid' && r.outcome !== 'extract' && !r.training &&
+      r.difficulty === 'hero' && r.kit === WAREHOUSE_KIT && !r.startedWithoutGear &&
+      r.usedGear.some(item => !saveRef.current.warehouse.items.some(row => row.count > 0 && sameGear(item, row)));
+    if (r?.mode === 'range') startRange();
+    else if (over && !over.r.training && (over.r.outcome === 'extract' || prepareKit)) {
       // Open the existing picker. Spending still happens only on confirmed deployment.
+      if (prepareKit || (over.campaignObjectives && !over.campaignObjectives.cleared)) setMapId(over.r.mapId);
       toMenu();
-      setRedeploy({ withoutGear: over.r.startedWithoutGear });
+      setRedeploy({ withoutGear: over.r.startedWithoutGear, prepareKit });
     }
     else deploy(kit, !!over?.r.training && over.r.outcome !== 'extract', over?.r.startedWithoutGear);
   }, [deploy, kit, over, startRange, toMenu]);
 
+  const nextCampaign = useCallback(() => {
+    const next = over?.nextCampaignMap;
+    if (!next || !over?.campaignObjectives?.cleared) return;
+    setMapId(next);
+    toMenu();
+    // A previous gearless run is not a decision for the next chapter.
+    setRedeploy({ withoutGear: false, campaignNext: next });
+  }, [over, toMenu]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.defaultPrevented || document.activeElement?.closest('dialog[open]')) return;
+      if (e.repeat || e.defaultPrevented || document.querySelector('dialog[data-story][open]') || document.activeElement?.closest('dialog[open]')) return;
       const c = e.code;
       if ((c === 'Enter' || c === 'Space') && e.target instanceof HTMLElement && e.target.closest('button, select')) return;
       const current = screenRef.current;
@@ -453,13 +525,30 @@ export default function App() {
         if (e.target instanceof HTMLElement && e.target.closest('dialog[open]')) return;
         if (c === 'Escape' || c === 'KeyP' || c === 'Enter') { e.preventDefault(); resume(); }
       } else if (current === 'gameover') {
+        const scores = document.querySelector('[data-raid-result-scores]');
+        if (scores) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (c === 'Escape') {
+            e.preventDefault();
+            scores.querySelector<HTMLButtonElement>('[data-raid-scores-back]')?.click();
+          } else if (c === 'Enter' || c === 'Space' || c === 'KeyR') {
+            e.preventDefault();
+          }
+          return;
+        }
         const opening = document.querySelector<HTMLButtonElement>('[data-show-report]');
         if (opening) {
           if (c === 'Enter' || c === 'Space' || c === 'KeyR' || c === 'Escape') { e.preventDefault(); opening.click(); }
           return;
         }
         if (performance.now() - overAt.current < 700) return;
-        if (c === 'Enter' || c === 'Space' || c === 'KeyR') { e.preventDefault(); retry(); }
+        if (c === 'Enter' || c === 'Space' || c === 'KeyR') {
+          const primary = document.querySelector<HTMLButtonElement>('.h-stage[data-ready=false] .h-skip') ??
+            document.querySelector<HTMLButtonElement>('[data-raid-primary]');
+          e.preventDefault();
+          if (primary) primary.click();
+          else retry();
+        }
         else if (c === 'Escape') toMenu();
       }
     };
@@ -468,7 +557,7 @@ export default function App() {
   }, [pause, resume, retry, toMenu]);
 
   const gear = availableGear(save.warehouse);
-  const kitObj = kit === WAREHOUSE_KIT && hasWarehouseLoadout(gear) ? warehouseLoadout(gear) : affordableLoadout(kit, save.stash);
+  const kitObj = kit === WAREHOUSE_KIT ? warehouseLoadout(gear) : affordableLoadout(kit, save.stash);
 
   return (
     <div className="plush-ui fixed inset-0 overflow-hidden bg-[#6b4a30] text-white">
@@ -483,7 +572,7 @@ export default function App() {
               <source media={DEPLOY_PORTRAIT_MEDIA} srcSet={coverPortrait} />
               <img src={loadingArt} alt="" onLoad={() => setLoadingArtReady(true)} onError={() => setLoadingArtReady(true)} />
             </picture>
-            <span className="game-loading-wordmark" lang="en">DUCKOPS</span>
+            <span className="game-loading-wordmark" lang="en">QUACKHAUL</span>
           </div>
           <div className="boot-status">
             <div className="game-loading-label">正在载入行动</div>
@@ -504,12 +593,16 @@ export default function App() {
                 }
               }} />
           </picture>
-          <span className="game-loading-wordmark deploy-loading-wordmark" lang="en">DUCKOPS</span>
+          <span className="game-loading-wordmark deploy-loading-wordmark" lang="en">QUACKHAUL</span>
           <div className="deploy-loading-status">
-            {!deployFailure && <LoadingTip raid={save.raids} deploy />}
-            <span role={deployFailure ? 'alert' : 'status'}>{deployFailure ?? '正在空降战区'}</span>
+            {!deployFailure && <LoadingTip raid={save.raids} deploy briefing={briefing} />}
+            <span id="deployment-state" role={deployFailure ? 'alert' : 'status'} aria-atomic="true">
+              {getLocale()==='en' ? (deployFailure ? deploymentMessages[deployFailure] : 'Deploying to drop zone') : (deployFailure ?? '正在空降战区')}
+            </span>
             {deployFailure
-              ? <button type="button" className="lobby-button" onClick={toMenu}>返回大厅</button>
+              ? <button autoFocus type="button" className="lobby-button deploy-recovery" aria-describedby="deployment-state" onClick={toMenu}>
+                  {getLocale()==='en'?'Back to lobby':'返回大厅'}
+                </button>
               : <div className="deploy-loading-track" aria-hidden="true">
                   <span style={{ animationDuration: `${DEPLOY_DURATION_MS}ms` }} />
                 </div>}
@@ -527,26 +620,31 @@ export default function App() {
           onMap={setMapId}
           difficulty={difficulty} onDifficulty={setDifficulty}
           onWarehouse={changeWarehouse}
-          onUseWarehouse={() => { setKit(WAREHOUSE_KIT); commit({ ...saveRef.current, kit: WAREHOUSE_KIT }); }}
+          onEpilogue={onEpilogue}
+          onUseWarehouse={() => {
+            if (saveRef.current.kit === WAREHOUSE_KIT && kit === WAREHOUSE_KIT) return;
+            setKit(WAREHOUSE_KIT); commit({ ...saveRef.current, kit: WAREHOUSE_KIT });
+          }}
           onSquad={(ids) => {
             const current = saveRef.current;
+            if (!squadUnlocked(current.unlockedCharacters)) return;
             sfx.unlock(); sfx.play('ui');
             commit({ ...current, squadIds: squadRoster(ids, current.characterId, current.unlockedCharacters) });
           }}
           onCharacter={(characterId) => {
             const current = saveRef.current;
             if (characterId !== 'duck' && !current.unlockedCharacters.includes(characterId)) return;
-            sfx.unlock(); sfx.play('ui'); commit({ ...current, characterId,
-              squadIds: squadRoster(current.squadIds, characterId, current.unlockedCharacters) });
+            // Switching captains changes the active lineup, not the saved companions.
+            sfx.unlock(); sfx.play('ui'); commit({ ...current, characterId });
           }}
-          onKit={(k) => { sfx.unlock(); sfx.play('ui'); setKit(k); commit({ ...saveRef.current, kit: k }); }}
           onDeploy={(withoutGear) => deploy(kit, false, withoutGear)}
           onTraining={() => deploy(kit, true)}
           onRange={startRange}
           onDebugMode={(enabled) => {
             const current = saveRef.current;
             commit({ ...current, debugMode: enabled });
-            if (!enabled && getRaidMap(mapId).requiredExtracts > current.extracts) setMapId('island');
+            const normal = { ...current, debugMode: false };
+            if (!enabled && zoneLocked(getRaidMap(mapId), normal)) setMapId(suggestedZone(normal));
           }}
           onAddStash={(amount) => {
             const current = saveRef.current;
@@ -557,6 +655,13 @@ export default function App() {
           onVolume={(volume) => commit({ ...saveRef.current, volume })}
           onShowFps={(showFps) => commit({ ...saveRef.current, showFps })}
         />
+      )}
+      {screen === 'menu' && openingRaid && (
+        <CampaignOverlay beats={OPENING_BEATS} completed={save.originClears} onFinish={() => {
+          setOpeningRaid(null);
+          commit({ ...saveRef.current, originWake: true });
+          deploy(kit, false, openingRaid.withoutGear);
+        }} />
       )}
       {screen === 'playing' && sessionMode.current === 'range' && (
         <RangeControls onReset={startRange} onAddEnemies={() => gameRef.current?.addRangeEnemies()} />
@@ -572,12 +677,19 @@ export default function App() {
             else deploy(kit, sessionMode.current === 'training', sessionWithoutGear.current);
           }}
           onQuit={toMenu}
+          onSkipTraining={() => {
+            const current = saveRef.current;
+            if (!current.trainingCompleted && !current.trainingSkipped) commit({ ...current, trainingSkipped: true });
+            toMenu();
+          }}
           muted={save.muted}
           onMute={toggleMute}
         />
       )}
       {screen === 'gameover' && over && (
-        <RaidResultFlow data={over} scores={save.scores} onRetry={retry} onMenu={toMenu} canRetryKit={kitObj.id === kit} />
+        <RaidResultFlow data={over} scores={save.scores} completed={save.linearClears} onEpilogue={onEpilogue} onRetry={retry} onMenu={toMenu} canRetryKit={kitObj.id === kit}
+          campaignObjectives={over.campaignObjectives} nextCampaignMap={over.nextCampaignMap}
+          onNextCampaign={over.nextCampaignMap ? nextCampaign : undefined} />
       )}
     </div>
   );

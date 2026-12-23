@@ -4,6 +4,8 @@ import "./index.css";
 import "./plush-ui.css";
 import App from "./App";
 import { installBrowserLocalization } from "./i18n";
+import "./components/landscape-fit.css";
+import "./components/pocket-lobby.css";
 
 const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
 if (viewport && !viewport.content.includes("viewport-fit=")) {

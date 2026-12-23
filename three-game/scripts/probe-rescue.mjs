@@ -123,7 +123,7 @@ for (const [map, id] of Object.entries(expected)) {
     failed.rescueBuddy.rescued=true; failed.finish('dead');
     if (failed.buildResult().rescuedCharacter) problems.push(map+' reported unlock on death');
   }
-  if (makeRaid(map,['duck',id]).rescueBuddy) problems.push(map+' respawned unlocked teammate');
+  if (makeRaid(map,['duck',id]).rescueBuddy?.characterId!==id) problems.push(map+' lost its repeatable campaign rescue');
   results.push({map,size:[raid.map.w,raid.map.h],rescue:[buddy.characterId,raid.map.rescue.x,raid.map.rescue.y],weapon:RESCUE_KITS[id].weapon,stands:stands.length,routes,vaultLoot:vaultLoot.length,landmarks});
 }
 const combat = makeRaid('playland');

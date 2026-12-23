@@ -10,7 +10,8 @@ try {
     const buildings = map.floors.filter(floor => floor.roofed && exteriorDoors(floor).length > 0);
     const paving = map.doorPaving ?? [];
     const firstApproach = map.roads.length - paving.length;
-    let connected = 0;
+    const connected = new Set();
+    let invalid = 0, validApproaches = 0;
     for (const [index, apron] of paving.entries()) {
       const floor = buildings.find(f => f.name === apron.floor);
       const road = map.roads[firstApproach + index];
@@ -32,11 +33,11 @@ try {
         return false;
       });
       const orthogonal = road.every((point, i) => i % 2 || i + 3 >= road.length || point === road[i + 2] || road[i + 1] === road[i + 3]);
-      if (door && joinsCenter && orthogonal) connected++;
-      else console.error(id, 'invalid entrance', apron.floor);
+      if (door && joinsCenter && orthogonal) { connected.add(floor); validApproaches++; }
+      else { invalid++; console.error(id, 'invalid entrance', apron.floor); }
     }
-    console.log(`${id}: solids=${solids.length} props=${props.length} trucks=${trucks} entrances=${connected}/${buildings.length}`);
-    if (solids.length || props.length || connected !== buildings.length) {
+    console.log(`${id}: solids=${solids.length} props=${props.length} trucks=${trucks} entrances=${connected.size}/${buildings.length} approaches=${validApproaches}/${paving.length}`);
+    if (solids.length || props.length || connected.size !== buildings.length || invalid) {
       console.log(JSON.stringify({ solids, props }));
       process.exitCode = 1;
     }

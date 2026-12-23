@@ -11,6 +11,7 @@ export const animalPortraits = {
   flameAce: new URL('../assets/plush-avatar-flameAce.webp', import.meta.url).href,
   radarWarden: new URL('../assets/plush-avatar-radarWarden.webp', import.meta.url).href,
   pharaohFalcon: new URL('../assets/plush-avatar-pharaohFalcon.webp', import.meta.url).href,
+  cookieCat: new URL('../assets/plush-avatar-cookieCat.webp', import.meta.url).href,
   teddyBear: new URL('../assets/plush-avatar-teddyBear.webp', import.meta.url).href,
   svdSharpshooter: new URL('../assets/animals/combat-svdSharpshooter.webp', import.meta.url).href,
   smokeRunner: new URL('../assets/animals/combat-smokeRunner.webp', import.meta.url).href,

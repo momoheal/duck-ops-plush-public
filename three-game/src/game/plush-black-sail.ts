@@ -1,213 +1,258 @@
 import type { Game } from './game';
+import { blackSailMotion, BLACK_SAIL_DEBRIS, type BlackSailSection } from './plush-black-sail-sink';
 
 type HullPiece = 'block' | 'plushPanel' | 'round' | 'drum';
 type Place = (shape: HullPiece, x: number, y: number, z: number, w: number, h: number, d: number, color: string,
-  yaw?: number, pitch?: number, roll?: number) => void;
+  yaw?: number, pitch?: number, roll?: number, section?: BlackSailSection) => void;
 
-const ink = '#30233e', brass = '#efaa44', butter = '#ffe087', cream = '#fff1cc',
-  coral = '#eb5158', berry = '#952f50', felt = '#302a50', ocean = '#28899a', aqua = '#78e2ce';
+const night='#211e39', indigo='#343051',
+  brass='#df913c', honey='#ffd674', ivory='#ffefcb', tan='#e9bc7b',
+  red='#db414a', cherry='#9f3549', brown='#6a3543', coral='#e76b5a', jade='#227885';
 
-/**
- * Black Sail is a fabric toy; the hull, seams and face are placed in the same
- * instanced felt batches as the island. Origin, waterline, bob and opacity
- * belong to the renderer. This layer never updates encounter or physics state.
- */
-export function stampBlackSail(place: Place, time: number, zoom: number) {
-  const close = zoom >= .78;
-  const pad = (x:number,y:number,z:number,w:number,h:number,d:number,c:string,r=0) =>
-    place('plushPanel',x,y,z,w,h,d,c,0,0,r);
-  const dot = (x:number,y:number,z:number,w:number,h:number,d:number,c:string) =>
-    place('round',x,y,z,w,h,d,c);
-  const cord = (x1:number,z1:number,x2:number,z2:number,y:number,size:number,color:string) =>
-    pad((x1+x2)/2,y,(z1+z2)/2,Math.hypot(x2-x1,z2-z1)+.5,size,size,color,Math.atan2(z2-z1,x2-x1));
+function loom(place:Place, id:BlackSailSection) {
+  const pad=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,r=0,p=0)=>
+    place('plushPanel',x,y,z,w,h,d,color,0,p,r,id);
+  const board=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,r=0)=>
+    place('block',x,y,z,w,h,d,color,0,0,r,id);
+  const dot=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,r=0,p=0)=>
+    place('round',x,y,z,w,h,d,color,0,p,r,id);
+  const line=(x:number,z:number,a:number,b:number,y:number,size:number,color:string)=>
+    pad((x+a)/2,y,(z+b)/2,Math.hypot(a-x,b-z)+1,size,size,color,Math.atan2(b-z,a-x));
+  return {pad,board,dot,line};
+}
+type Tools=ReturnType<typeof loom>;
 
-  // Rounded keel, stepped sheer, padded honey-coloured rim and cherry-red stripe.
-  dot(0,0,10,146,38,66,'#582e41');
-  pad(-1,0,19,134,27,61,'#87404a');
-  pad(-1,0,23,139,20,65,'#b95445');
-  pad(0,0,31,144,10,68,'#64354b');
-  pad(0,0,34,145,7,69,brass);
-  pad(0,0,36,134,6,60,'#f5bd76');
-  for (const side of [-1,1]) {
-    pad(side*58,0,28,34,23,54,'#ae4b43',side*.4);
-    pad(side*59,0,38,37,6,55,brass,side*.4);
-    if (close) for (let i=-1;i<=1;i++) pad(side*59,12*i,40,33,2,8,'#ffe1a4',side*.4);
+/** Separate half-keels all the way up to the deck lip. No single piece of
+ * hull joins the halves after they part. The stem and transom rise in steps. */
+function halfDeck({board,pad,dot,line}:Tools,side:-1|1,close:boolean) {
+  const aft=side<0;
+  board(side*30,0,9,63,25,54,brown);
+  board(side*30,0,20,63,23,64,cherry);
+  board(side*30,0,27,64,16,65,indigo);
+  board(side*30,0,34,64,5,68,brass);
+  board(side*30,0,36,64,5,63,tan);
+  pad(side*62,0,25,37,36,58,cherry,.42*side);
+  pad(side*67,0,34,36,20,54,indigo,.44*side);
+  pad(side*65,0,42,40,6,56,honey,.39*side);
+  pad(side*65,0,44,36,4,51,tan,.4*side);
+  pad(side*31,32,19,63,2.8,4,brass);
+  pad(side*30,31,36,63,3.8,4,honey);
+  for (const i of [0,1,2]) {
+    const x=side*(10+i*19);
+    pad(x,32,26,14.5,14,5,brass);
+    pad(x,34,26.5,11.5,10.5,3,night);
+    if(close)dot(x-1,35.7,27,6,5,2,'#548596');
+    if(close)dot(x-2.3,36.7,28.5,3,2,1,ivory);
   }
-  // Four padded portholes and their embroidered reflections.
-  for (const x of [-38,-13,12,37]) {
-    dot(x,32,23,16,16,7,ink);
-    dot(x,34,24,14,14,7,brass);
-    dot(x,36,25,10,10,6,'#19405b');
-    if (close) dot(x-1,38.6,27,4.6,3,2,aqua);
-  }
-  for (const x of [-50,-25,0,25,50]) dot(x,33,33,4,4,4,butter);
-
-  // Little wheelhouse and a luminous lantern tucked under the teal awning.
-  pad(-49,0,48,34,23,42,'#66314b');
-  pad(-49,0,59,40,8,48,'#225365');
-  pad(-49,-1,62,38,5,47,ocean);
-  for(const x of [-58,-47,-36]) {
-    pad(x,21,49,8,12,4,'#f89451');
-    pad(x,23,50,5,9,2,butter);
-    if (close) pad(x,23,50,7,1.5,2,'#975441');
-  }
-  pad(-60,0,68,7,18,9,ink);
-  pad(-60,0,76,11,5,13,coral);
-  // A rosy-striped little sail tilted into the breeze behind the main one.
-  pad(-47,-13,76,4.6,65,5,'#914753');
-  pad(-47,-14,103,37,4,5,brass,.13);
-  for(let i=0;i<5;i++) {
-    const x=-60+i*7;
-    place('plushPanel',x,-11,87+(i-2)*.8,8.5,30,8,i%2?cream:coral,0,-.34,-.1);
-  }
-  dot(-47,-13,108,8,8,8,butter);
-
-  // Ship rigging lies behind the dark sail. Colourful triangular fabric ties.
-  cord(-5,121,-65,60,-16,2.6,'#60394a');
-  cord(-4,122,67,48,-15,2.6,'#60394a');
-  for(let i=0;i<4;i++){
-    const x=35+i*7;
-    const z=122-(x+4)*74/71;
-    const cloth=[coral,butter,aqua,coral][i];
-    pad(x,-14,z-3,8,9,4,cloth,-.77);
-    pad(x+1,-14,z-6,5,6,3,cloth,-.77);
-  }
-
-  pad(-4,-7,78,6,100,6,'#693951');
-  // The pennant trails horizontally so it reads above the sail at raid zoom.
-  const wave = Math.sin(time*3.4)*2.3;
-  pad(-4,-7,131,5,22,5,'#834755');
-  dot(-4,-7,143,8,8,8,butter);
-  pad(5,-7,134,18,12,5,coral,.02);
-  pad(18,-7,135+wave*.4,14,11,4,coral,.12+wave*.06);
-  for(const side of [-1,1]) pad(28,-7,135+wave+side*3,11,5,3,coral,side*.21+wave*.08);
-  dot(4,-4,135,5,5,2,cream);
-  pad(-3,-8,118,83,5,6,brass);
-  for(const s of [-1,1])dot(-3+s*41,-8,118,8,8,8,butter);
-
-  // The patchwork badge now tilts up to face the orthographic camera. All
-  // appliqué positions, including the eyes, share this exact local frame.
-  const pitch=-.52, c=Math.cos(pitch), s=Math.sin(pitch);
-  const face = (shape:HullPiece, u:number,v:number,depth:number,w:number,h:number,d:number,color:string,roll=0) =>
-    place(shape,u-3,4+s*v+c*depth,85+c*v-s*depth,w,h,d,color,0,pitch,roll);
-  const patch = (u:number,v:number,n:number,w:number,h:number,d:number,color:string,r=0) =>
-    face('plushPanel',u,v,n,w,h,d,color,r);
-  const button = (u:number,v:number,n:number,w:number,h:number,d:number,color:string,r=0) =>
-    face('round',u,v,n,w,h,d,color,r);
-  patch(0,2,0,75,64,13,ink);
-  patch(0,2,2,73,62,13,'#e2a359');
-  patch(0,2,4,69,59,12,felt);
-  // Quilted folds and arced stitch line, selectively omitted at tiny sizes.
-  for (const side of [-1,1]) {
-    patch(28*side,2,8,7,49,4,'#41365e',-.055*side);
-    if(close) for(let i=-2;i<3;i++)patch(side*29,i*8+1,10,1.25,4,1,cream,-.08*side);
-  }
-  if(close) for(const side of [-1,1])for(let i=-2;i<=2;i++)
-    patch(i*7,2+side*(25-i*i*.25),10,4.1,1.15,1,cream,-side*i*.06);
-
-  // Playful pirate duck medallion: bandana, glint, chubby cheeks and eyepatch.
-  button(0,-2,11,39,34,8,cream);
-  button(-13,-5,13,12,13,4,cream);
-  button(13,-5,13,12,13,4,cream);
-  button(-8,0,15.1,4.6,6,2,ink);
-  if(close)button(-8.6,1.4,16,1.8,1.8,.8,'#ffffff');
-  button(-13,-5,15,6.5,3.5,1.6,'#ff9690');
-  patch(9,2,15,20,3,2,ink,.39);
-  button(8,0,16,12,12,4,ink);
-  if(close)patch(7,1,18,4,1.5,1,'#655078',.4);
-  button(0,-8,16,17,9,4,'#e97438');
-  button(0,-6.7,17.7,18,6,4,'#ffb443');
-  button(-2,12,13,34,16,6,coral,.13);
-  patch(0,9,16,35,5,3,berry,.12);
-  button(17,12,15,10,8,5,coral);
-  patch(20,16,14,11,5,3,coral,.65);
-  if(close)for (const [u,v] of [[-10,13],[0,15],[8,16]])button(u,v,16,3,3,1.6,cream);
-  // Two tiny golden star-shaped patches.
-  for(const side of [-1,1]){
-    const u=side*22,v=side>0?6:-15;
-    button(u,v,11,2.6,9,2,butter);
-    button(u,v,11,7.5,2.6,2,butter);
-  }
-
-  // A raised toy helm on the foredeck, with rounded handles and a brass hub.
-  // This is a silhouette detail, not an interactive control.
-  if(close) for(const y of [6,15,24]) pad(0,y,39.05,61,.7,1.2,'#d68454');
-  pad(-4,17,44,5,15,6,'#7d3b41');
-  const wheel = (shape:HullPiece,u:number,v:number,n:number,w:number,h:number,d:number,color:string,r=0) =>
-    place(shape,u-4,22+s*v+c*n,47+c*v-s*n,w,h,d,color,0,pitch,r);
-  for(let i=0;i<3;i++)wheel('plushPanel',0,0,0,24,2.4,3,'#723342',i*Math.PI/3+.12);
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    wheel('plushPanel',8*Math.cos(a),8*Math.sin(a),1,3,8,3,'#a34940',a);
-  }
-  if(close) for(let i=0;i<6;i++){
-    const a=i*Math.PI/3+.12;
-    wheel('round',11*Math.cos(a),11*Math.sin(a),1,3,3,3,'#8b3a3d');
-  }
-  wheel('round',0,0,2,7,7,4,brass);
-  wheel('round',0,0,3.5,4,4,3,'#ffe9a4');
-
-  // Raised bow figurehead and fabric safety ring. Keep the front silhouette
-  // low to leave the encounter's animated warning and status strip unobscured.
-  pad(58,-2,47,23,18,22,coral,.1);
-  dot(62,-1,61,29,30,28,'#ffd353');
-  dot(73,7,59,18,8,12,'#ff8a3b');
-  dot(66,11,65,4.3,5,3.4,ink);
-  dot(61,12,61,6,3.5,2,'#ff8c7b');
-  dot(58,-1,75,26,9,23,ocean);
-  dot(58,0,80,7,6,7,brass);
-  const lanternY=26+Math.sin(time*2.8);
-  for(const edge of [-1,1]) {
-    const x=edge*59;
-    pad(x,lanternY-2,44,4,19,4,ink);
-    dot(x,lanternY,44,10,13,9,'#ed7839');
-    dot(x,lanternY+3,45,8,10,7,butter);
-    pad(x,lanternY,51,10,3,10,ink);
-  }
-  dot(43,15,43,28,23,24,'#293455');
-  dot(45,21,46,22,21,15,brass);
-  dot(45,25,46,15,14,13,ink);
-
-  // A few foam scallops, never a full ring that could be read as a warning.
-  for (const side of [-1,1]) for(let i=0;i<4;i++) {
-    const x = side*(65+i*5), y=18-i*7, k=1+Math.sin(i*1.4+time*2.3)*.12;
-    dot(x,y,1.8,15*k,4,12*k,i%2?'#bce7db':'#e3f6de');
+  // Fine guardrail, stanchions and hand-sewn deck seams.
+  for (const i of [0,1,2,3])pad(side*(3+i*14),24,42,2.5,13,3,brown);
+  pad(side*25,24,48,48,3,4,honey);
+  if(close)for (const y of [8,15])pad(side*24,y,39,45,.8,1.3,brass);
+  line(46*side,36,78*side,49,26,4,honey);
+  if(aft) {
+    // Tall stern gallery with casement windows and a double terrace.
+    board(-63,-1,55,40,26,45,brown);
+    pad(-64,-2,68,46,7,51,brass);
+    pad(-64,-2,71,48,6,52,jade);
+    for(const x of [-76,-64,-52]){
+      pad(x,22,56,10,17,5,night);
+      pad(x,24,57,7,13,4,honey);
+      if(close)pad(x,26,58,8,2,1.2,'#a45339');
+    }
+    pad(-65,24,48,43,4,4,brass);
+    for (const x of [-84,-44]) {
+      pad(x,21,65,3.5,22,4,brown);
+      dot(x,21,76,7,8,7,honey);
+    }
+    pad(-64,21,72,42,4,4,red);
+    if(close)for(const x of [-76,-67,-58,-49])pad(x,21,84-6,3,7,3,brass);
+    pad(-65,21,81,42,3.4,3,honey);
+  } else {
+    // Raked bowsprit and gold toy duck in a tiny tricorn.
+    line(55,41,107,73,0,5,brown);
+    line(72,28,106,72,0,2.5,brass);
+    dot(107,0,73,7,7,7,honey);
+    pad(74,9,54,19,11,17,red,.22);
+    dot(79,9,65,24,25,23,'#ffd34d');
+    dot(89,15,62,16,8,11,'#ff8d38');
+    dot(83,19.6,68,4.4,5,3.6,night);
+    dot(77,20,64,5,3,2,'#f78966');
+    dot(77,9,75,24,6,24,night);
+    pad(77,9,78,16,9,15,indigo);
+    for(const s of [-1,1])pad(77+s*8,16,77,12,4,5,brass,s*.42);
+    dot(77,17,79,5,5,3,ivory);
   }
 }
 
-/** Only used on the Canvas fallback, never on the WebGL HUD overlay. */
-export function paintBlackSail(ctx:CanvasRenderingContext2D, ship:NonNullable<Game['pirateShip']>, time:number) {
-  if (ship.sunk >= 1) return;
-  const egg=(x:number,y:number,w:number,h:number,color:string)=>{
-    ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,w/2,h/2,0,0,Math.PI*2);ctx.fill();
-  };
-  const pad=(x:number,y:number,w:number,h:number,color:string)=>{
-    ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,Math.min(5,w/3,h/3));ctx.fill();
-  };
-  ctx.save();
-  ctx.translate(ship.x,ship.y);
-  ctx.globalAlpha *= 1-ship.sunk;
-  ctx.translate(0,2*Math.sin(time*2.8)+ship.sunk*65);
-  egg(0,1,154,68,'#633143');egg(0,-3,146,60,brass);egg(0,-4,132,51,'#c96d48');
-  pad(-46,-6,37,32,ink);pad(-46,-11,41,20,ocean);
-  for (const x of [-56,-45,-34]) pad(x,-8,6,10,butter);
-  for(const x of [-37,-12,13,38]){egg(x,20,14,13,brass);egg(x,20,9,9,ink);}
-  pad(-3,-36,5,71,ink);pad(10,-68,27,10,coral);
-  pad(-3,-35,77,53,brass);pad(-3,-35,73,49,felt);
-  ctx.strokeStyle=cream;ctx.lineWidth=1.2;ctx.setLineDash([4,4]);ctx.strokeRect(-34,-55,62,40);ctx.setLineDash([]);
-  egg(-3,-35,35,29,cream);egg(-11,-36,5,6,ink);egg(5,-36,11,11,ink);
-  egg(-3,-29,16,7,'#ffa343');pad(-4,-47,33,7,coral);egg(15,-48,8,8,coral);
-  egg(58,-9,27,26,'#ffd353');egg(68,-5,15,7,'#ff8a3b');egg(61,-12,4,5,ink);egg(54,-20,22,9,ocean);
-  egg(-4,-1,18,18,'#783046');egg(-4,-1,12,12,brass);
-  for(let i=0;i<3;i++){
-    ctx.save();ctx.translate(-4,-1);ctx.rotate(.12+i*Math.PI/3);pad(0,0,23,2.2,'#783046');ctx.restore();
+/** Upholstered vertical cloth gores: the middle billows, outer corners turn
+ * down. All trim, the cord and the appliqué ride their own mast. */
+function sail(t:Tools,x:number,y:number,z:number,w:number,h:number,cloth:string,edge:string,
+              gust:number,close:boolean,main=false) {
+  const angle=-.47, c=Math.cos(angle),s=Math.sin(angle);
+  const depth=main?11:7;
+  const clothTop=z+h*.5*c, yardY=y+h*.5*s;
+  const belly=main?4+gust:3+gust*.7;
+  const k=main?7:5, span=w/k;
+  t.pad(x,y, z,w*.96,h*.9,depth*.75,cloth,0,angle);
+  for(let i=0;i<k;i++) {
+    const a=2*i/(k-1)-1, u=x+(i-(k-1)/2)*span;
+    const offset=belly*(1-a*a);
+    const drop=2.5*a*a;
+    t.pad(u,y+c*offset,z-s*offset-drop,span*1.34,h+drop,depth,
+      main&&Math.abs(a)>.8?indigo:cloth,a*.085,angle);
+    if(close || main){
+      const v=-h*.48-drop;
+      t.pad(u,y+s*v+c*(offset+depth*.45),z+c*v-s*(offset+depth*.45),span*1.22,3.2,3,edge,-a*.15,angle);
+    }
   }
-  egg(-4,-1,6,6,butter);
+  t.pad(x,yardY,clothTop+1.6,w+8,4.4,5,brown);
+  for(const dir of [-1,1]){
+    t.dot(x+dir*(w*.5+3),yardY,clothTop+1.6,5.5,5.5,5.5,honey);
+    if(close&&main)for(const v of [-15,-6,3,12,21]) {
+      t.pad(x+dir*w*.429,y+s*v+c*5.75,z+c*v-s*5.75,1.7,4,1.7,ivory,0,angle);
+    }
+  }
+  if(!main)return;
+  const motif = (round:boolean,u:number,v:number,n:number,ww:number,hh:number,dd:number,tint:string,r=0)=>{
+    const dep=n+belly;
+    (round?t.dot:t.pad)(x+u,y+s*v+c*dep,z+c*v-s*dep,ww,hh,dd,tint,r,angle);
+  };
+  // Soft pirate's face; cross stitches under the beak read like crossed bones.
+  for(const dir of [-1,1])motif(false,0,-16,6,36,3.2,2,tan,dir*.27);
+  motif(true,0,1,6,38,33,9,ivory);
+  motif(true,-8,1,10.6,4.8,6,2,night);
+  motif(true,-9,2.4,11.8,1.7,1.7,1,ivory);
+  motif(true,-12,-4,10,5,3,1.5,'#ff9690');
+  motif(false,8,4,10,21,3.4,2,night,.48);
+  motif(true,8,0,11.2,12,12,4,night);
+  motif(true,0,-6,10.7,16,8,5,'#f18636');
+  motif(true,0,-5,12.1,16.7,6,3,'#ffb343');
+  motif(true,-1,12,8.9,34,14,7,red,.12);
+  motif(false,-1,9,12,35,4.3,3,cherry,.12);
+  motif(true,16,12,10,9,9,5,coral);
+  motif(false,20,16,10,11,4.5,3,red,.66);
+  if(close)for(const [u,v] of [[-10,13],[0,15],[8,16]])motif(true,u,v,12.6,3,3,1.6,ivory);
+}
+
+export function stampBlackSail(place: Place,time:number,zoom:number) {
+  const stern=loom(place,'stern'),bow=loom(place,'bow'),rig=loom(place,'rig'),wake=loom(place,'wake');
+  const gust=Math.sin(time*2.2),wave=Math.sin(time*3.5),close=zoom>=.78;
+  halfDeck(stern,-1,close);
+  halfDeck(bow,1,close);
+
+  // Three independent spars, raised fore and mizzen sails, and fore stays.
+  stern.line(-52,41,-60,145,-16,5,brown);
+  stern.line(-60,139,-88,72,-16,2.6,brass);
+  bow.line(52,36,44,137,-12,5,brown);
+  bow.line(44,131,106,73,-12,2.9,brown);
+  bow.line(43,121,76,42,-17,2.2,brass);
+  rig.line(3,35,-4,177,-15,6,brown);
+  rig.line(-3,166,-37,43,-16,2.5,brown);
+  rig.line(-3,166,39,41,-16,2.5,brown);
+  // Little striped pennants; the stays leave the hull with their own mast.
+  for(const part of [stern,bow]) {
+    const aft=part===stern;
+    const x=aft?-57:47,top=aft?137:132;
+    sail(part,x,-8,aft?104:85,aft?39:43,aft?34:40,ivory,red,gust,close);
+    sail(part,x-2,-12,aft?132:117,aft?28:31,aft?17:21,aft?red:jade,honey,-gust,close);
+    part.dot(x-3,-14,top+(aft?8:5),7,7,7,honey);
+    part.pad(x-12,-14,top+(aft?2:0),17,6,3,red,.13+wave*.06);
+  }
+  sail(rig,-1,0,91,63,53,night,honey,gust,close,true);
+  sail(rig,-2,-11,137,45,27,ivory,cherry,-gust,close);
+  // Lovingly patched black swallowtail over the mainmast.
+  rig.dot(-4,-15,178,7,7,7,honey);
+  rig.pad(-15,-15,167,22,14,4,night,.05);
+  for(const s of [-1,1])rig.pad(-30,-15,168+s*4+wave*2,15,6,4,night,-s*.26-wave*.07);
+  rig.dot(-14,-12.5,169,8.5,8,2.5,ivory);
+  if(close) for(const s of [-1,1])rig.dot(-14+2*s,-11,170,1.8,2,1,night);
+  for(const s of [-1,1])rig.pad(-14,-12,164,12,2,2,ivory,.29*s);
+  for(const s of [-1,1])for(let i=0;i<4;i++) {
+    const x=s*(69+i*5),y=18-i*6,k=1+Math.sin(time*2.6+i)*.15;
+    wake.dot(x,y,1.8,15*k,4,11*k,i%2?'#bde2db':'#e3f6de');
+  }
+}
+
+/** No WebGL: flat paper-theatre interpretation with the same breakup clock. */
+export function paintBlackSail(ctx:CanvasRenderingContext2D,ship:NonNullable<Game['pirateShip']>,time:number) {
+  if(ship.sunk>=1)return;
+  const part=(section:BlackSailSection,paint:()=>void)=>{
+    const q=blackSailMotion(section,ship.sunk,time);
+    if(q.alpha<=.04)return;
+    const hinge=section==='rig'?31:14;
+    ctx.save();
+    ctx.translate(ship.x+q.x,ship.y+q.y-q.z-hinge);
+    ctx.rotate(-q.roll+q.yaw*.45);
+    ctx.translate(0,hinge);ctx.globalAlpha*=q.alpha;
+    paint();ctx.restore();
+  };
+  const pad=(x:number,y:number,w:number,h:number,col:string)=>{
+    ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x-w*.5,y-h*.5,w,h,Math.min(5,w*.45,h*.45));ctx.fill();
+  };
+  const dot=(x:number,y:number,w:number,h:number,col:string)=>{
+    ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,w*.5,h*.5,0,0,Math.PI*2);ctx.fill();
+  };
+  const thread=(x:number,y:number,a:number,b:number,col:string,n:number)=>{
+    ctx.strokeStyle=col;ctx.lineWidth=n;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();
+  };
+  const sheet=(x:number,y:number,w:number,h:number,col:string,hem:string)=>{
+    ctx.beginPath();ctx.moveTo(x-w/2,y-h/2);
+    ctx.quadraticCurveTo(x,y-h/2-3,x+w/2,y-h/2);
+    ctx.quadraticCurveTo(x+w*.37,y,x+w*.55,y+h*.5);
+    ctx.quadraticCurveTo(x,y+h*.32,x-w*.55,y+h*.5);
+    ctx.quadraticCurveTo(x-w*.37,y,x-w/2,y-h*.5);ctx.fillStyle=col;ctx.fill();
+    ctx.strokeStyle=hem;ctx.lineWidth=2.3;ctx.stroke();
+    thread(x-w*.58,y-h*.5,x+w*.58,y-h*.5,brown,3);
+  };
+  part('wake',()=>{
+    for(const s of [-1,1])for(let i=0;i<4;i++)dot(s*(71+i*5),10-i*4,16,6,ivory);
+  });
+  for(const side of [-1,1])part(side===-1?'stern':'bow',()=>{
+    ctx.save();ctx.scale(side,1);
+    ctx.beginPath();ctx.moveTo(-.5,-18);ctx.lineTo(48,-18);ctx.lineTo(82,-29);
+    ctx.quadraticCurveTo(82,20,49,23);ctx.lineTo(-.5,23);ctx.fillStyle=cherry;ctx.fill();
+    ctx.beginPath();ctx.moveTo(-.5,-13);ctx.lineTo(47,-13);ctx.lineTo(79,-21);
+    ctx.lineTo(65,8);ctx.lineTo(-.5,8);ctx.fillStyle=indigo;ctx.fill();
+    thread(-.5,-13,48,-13,honey,3);thread(48,-13,80,-22,honey,3);
+    for(const x of [11,31,51]){pad(x,-2,13,13,brass);pad(x,-2,9,9,night);}
+    ctx.restore();
+    const aft=side<0, m=aft?-54:48;
+    thread(m,-17,m-5,aft?-113:-103,brown,5);
+    if(aft){
+      pad(-61,-34,41,28,brown);pad(-61,-47,46,6,jade);
+      for(const x of [-74,-61,-48])pad(x,-33,8,13,honey);
+      thread(-59,-110,-84,-49,brass,2);
+    }else{
+      thread(44,-102,105,-51,brown,2);
+      thread(59,-17,106,-51,brown,4);
+      dot(78,-39,24,25,honey);dot(88,-37,16,7,coral);
+      dot(82,-42,4,5,night);pad(77,-49,25,5,indigo);pad(77,-53,15,7,indigo);
+    }
+    sheet(m,aft?-69:-57,37,32,ivory,red);
+    sheet(m-3,aft?-98:-86,29,18,aft?red:jade,honey);
+  });
+  part('rig',()=>{
+    thread(3,-18,-4,-142,brown,5);
+    sheet(-1,-66,61,53,night,honey);sheet(-2,-110,42,23,ivory,cherry);
+    dot(0,-66,35,29,ivory);dot(-8,-67,5,6,night);dot(7,-67,12,12,night);
+    thread(1,-61,17,-74,night,2);
+    dot(0,-60,15,7,'#ff9946');pad(-1,-77,34,9,red);dot(17,-76,8,8,coral);
+    pad(-18,-133,28,13,night);dot(-17,-133,8,8,ivory);dot(-4,-142,5,5,honey);
+  });
+  if(ship.sunk>0){
+    const p=ship.sunk,span=Math.sin(p*Math.PI);
+    ctx.save();ctx.translate(ship.x,ship.y);ctx.globalAlpha*=span;
+    for(const bit of BLACK_SAIL_DEBRIS){
+      const x=Math.cos(bit.a)*bit.d*p, y=Math.sin(bit.a)*bit.d*p*.65;
+      dot(x,y,bit.w*1.4,6,'#dcfcf4');pad(x,y-bit.h*span,bit.w,7,bit.c);
+    }
+    ctx.restore();
+  }
   if(ship.hp>0){
-    ctx.fillStyle=ink; ctx.fillRect(-54,35,108,6);
-    ctx.fillStyle='#ff876b'; ctx.fillRect(-52,36,104*ship.hp/ship.maxHp,4);
+    ctx.save();ctx.translate(ship.x,ship.y);
+    ctx.fillStyle=night;ctx.fillRect(-54,35,108,6);
+    ctx.fillStyle='#ff876b';ctx.fillRect(-52,36,104*ship.hp/ship.maxHp,4);ctx.restore();
   }
-  ctx.restore();
   if(ship.puff&&ship.puff.duration>0){
     const p=ship.puff;
     ctx.save();ctx.fillStyle='rgba(254,113,69,.25)';ctx.strokeStyle='#ff813f';ctx.lineWidth=4;

@@ -1,0 +1,599 @@
+/* Shared by weapon/armor shop and the supplies tab. */
+.armory-purchase-v2{min-width:0;margin-block:5px}
+.armory-purchase-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0}
+.armory-purchase-metrics>div{min-width:0;border:1px solid #b4a682;border-radius:8px;background:#f4ecd8;color:#493625;text-align:center;padding:4px 2px}
+.armory-purchase-metrics>div:nth-child(2){background:#ffdf9e;border-color:#b28b4e}
+.armory-purchase-metrics dt{font-size:10px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.armory-purchase-metrics dd{font-variant-numeric:tabular-nums;font-size:17px;line-height:1.2;font-weight:900;margin:0}
+.armory-purchase-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px}
+.armory-buy-stepper{display:flex;gap:4px;align-items:center}
+.armory-purchase-controls>.armory-primary{flex:1 1 auto;white-space:normal;overflow-wrap:anywhere}
+.armory-purchase-receipt{margin:4px 0 0;font-size:11px;color:#436246;font-weight:800;line-height:1.22}
+@media(max-width:680px) and (orientation:landscape){.armory-purchase-metrics>div{padding-block:2px}.armory-purchase-metrics dd{font-size:14px}}
+
+/* The shop and loadout entry points use the same drawer. Keep one vertical
+   scroll container; never squeeze the catalogue rows below their content. */
+.plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-content {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-body {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  padding: 10px;
+  height: auto;
+  min-height: 100%;
+  grid-template-rows: auto;
+  overflow-wrap: anywhere;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-body:has(> .shop-browser) {
+  align-content: stretch;
+  grid-template-rows: auto;
+  height: auto;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-body:has(> .armory-loadout) {
+  height: auto;
+  grid-template-rows: auto auto;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-body > :not(.armory-loadout) {
+  min-width: 0;
+  overflow: visible;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-browser {
+  gap: 10px;
+  padding: 0;
+  height: auto;
+  grid-template-rows: auto;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-list-panel {
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  gap: 6px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-list-panel .shop-product-list {
+  overflow: visible;
+  grid-template-rows: none;
+  grid-auto-rows: minmax(min-content, 1fr);
+  gap: 8px;
+  padding: 2px 1px 4px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-product-list li { min-width: 0; display: grid; }
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-product-list .shop-product {
+  height: auto;
+  min-height: 52px;
+  padding: 7px 8px;
+  border-radius: 14px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-product > span:last-child { flex: 1; gap: 3px; }
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-product-list .shop-product .gear-meta {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-product-list .gear-meta > span,
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-body .truncate {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-product .shop-new-tag { margin: 0 0 0 .25rem; }
+.plush-ui .lobby-dialog[data-variant="armory"] .pl-page-controls {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail {
+  grid-template-columns: minmax(0, 2fr) minmax(205px, 3fr);
+  grid-template-rows: minmax(min-content, 1fr) auto;
+  align-items: stretch;
+  gap: 9px;
+  padding: 10px;
+  overflow: visible;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-detail::after { inset: 3px; border-width: 1px; }
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-detail .shop-exhibit {
+  min-height: 128px;
+  min-width: 0;
+  height: auto;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-detail .shop-intel {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  align-self: stretch;
+  gap: 5px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-intel h3 { line-height: 1.14; }
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-intel > p { line-height: 1.2; }
+.plush-ui .lobby-dialog[data-variant="armory"] .shop-intel > dl > div {
+  min-width: 0;
+  padding: 5px 3px;
+  text-align: center;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-v2 {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  margin: 6px 0 0;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-controls > .armory-primary {
+  min-width: 0;
+  white-space: normal;
+  padding-inline: 8px;
+  line-height: 1.15;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-buy-stepper { gap: 6px; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-receipt { text-align: end; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-supply-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 276px), 1fr));
+  gap: 10px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-supply-grid > li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-supply-grid > li > * { margin: 0; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-supply-grid .armory-purchase-v2 { margin-top: auto; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-supply-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-gear-line { flex-wrap: wrap; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-gear-actions { flex-wrap: wrap; max-width: 100%; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-gear-actions > button { white-space: normal; }
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-details[open] .armory-detail-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-detail-mods:empty { display: none; }
+
+@media (orientation: landscape) and (min-width: 640px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser {
+    grid-template-columns: minmax(0, 47fr) minmax(316px, 53fr);
+    align-content: stretch;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-list-panel { grid-area: 1 / 1; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail { grid-area: 1 / 2; }
+}
+@media (orientation: portrait), (max-width: 639px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail {
+    grid-template-columns: minmax(0, 2fr) minmax(min(100%, 190px), 3fr);
+  }
+}
+@media (max-width: 630px), (orientation: landscape) and (max-height: 560px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-header { padding: 4px 11px 5px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading {
+    min-height: 0;
+    padding: 0 2px;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading h2 {
+    font-size: 19px;
+    letter-spacing: .025em;
+    line-height: 1.15;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-balance { font-size: 12px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-balance strong { font-size: 15px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-toolbar { gap: 5px; margin-top: 5px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] :is(.armory-tabs, .armory-shop-filters) {
+    min-width: 0;
+    padding: 0;
+    gap: 5px;
+    flex-wrap: wrap;
+    overflow: visible;
+    touch-action: auto;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] :is(.armory-tabs, .armory-shop-filters, .lobby-dialog-heading, .pl-page-controls) button {
+    min-height: 32px;
+    padding: 2px 9px;
+    font-size: 13px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-body { padding: 7px; gap: 5px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser { gap: 7px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-list-panel { padding: 5px; gap: 4px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-list-heading { font-size: 13px; line-height: 1.15; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-product-list .shop-product {
+    padding: 5px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-product-list .shop-product .gear-meta {
+    font-size: 11px;
+    line-height: 1.13;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail { padding: 6px; gap: 6px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-detail .shop-intel { gap: 3px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-intel h3 { font-size: 16px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-intel > p { font-size: 12px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-intel > dl { gap: 2px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-intel > dl > div { padding: 1px 2px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-intel > dl :is(dt, dd) { line-height: 1.15; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-detail .shop-exhibit { min-height: 116px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-metrics > div { padding-block: 2px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-metrics dd { font-size: 14px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-purchase-controls > .armory-primary { font-size: 13px; }
+}
+@media (max-width: 630px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-balance {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-tabs {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-shop-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+@media (max-width: 374px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 125px auto auto;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-list-panel .shop-product-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Short landscape screens need the full width for prices and stock.
+   The heading sits beside the icon; metadata has its own full-width row. */
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 470px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product-list .shop-product {
+    display: grid;
+    grid-template-columns: 25px minmax(0, 1fr);
+    align-content: center;
+    min-height: 0;
+    row-gap: 2px;
+    letter-spacing: .015em;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product > span:last-child { display: contents; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product > :first-child { width: 25px; height: 25px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product .gear-meta { grid-column: 1 / -1; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel > dl :is(dt, dd) { line-height: 1.1; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-controls { margin-top: 4px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-receipt { margin-top: 2px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-list-heading { display: none; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-list-panel {
+    grid-template-rows: minmax(min-content, 1fr) auto;
+  }
+  .plush-ui .lobby-dialog[data-variant="armory"] .armory-body:has(> .shop-browser) { padding-block: 4px 6px; }
+  .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail { gap: 4px; }
+}
+/* The shared plush hover scales wide purchase rows past the card edge.
+   Keep its colour, loft and press feedback without resizing the hit target. */
+.plush-ui .lobby-dialog[data-variant="armory"] .armory-body button:enabled:is(:hover, :focus-visible):not(:active) {
+  scale: 1;
+}
+
+
+/* Landscape counter: one four-pocket shelf, one inspection mat and receipt.
+   All controls use fit-content rows. Leave normal overflow as a fallback for
+   browser text zoom rather than clipping the last row of a purchase. */
+.plush-ui .lobby-dialog[data-variant="armory"] .supply-counter {
+  .armory-supply-grid { grid-area: 1 / 2; grid-template-columns: minmax(0,1fr); }
+  .armory-supply-grid > li {
+    background: var(--pl-panel);
+    border: 2px solid #fffaf0;
+    border-radius: 16px;
+    outline: 1px dashed var(--pl-thread);
+    outline-offset: -5px;
+  }
+  .supply-intro { flex: 1; line-height: 1.25; }
+  .supply-intro img {
+    width: clamp(54px, 20dvh, 120px);
+    height: clamp(54px, 20dvh, 120px);
+    padding: 5px;
+    border-radius: 14px;
+    background: var(--ready-green);
+    outline: 1px dashed #ffedc9ba;
+    outline-offset: -4px;
+  }
+  .armory-supply-caption { font-size: clamp(16px, 2.4vw, 22px); margin-bottom: 3px; }
+  .supply-hint { display: block; font-size: 12px; color: #32614f; margin-top: 4px; }
+  .supply-carried { font-weight: bold; color: #215d50; }
+  .supply-actions { margin-top: 4px; border-top: 1px dashed var(--pl-thread); padding-top: 8px; }
+}
+.plush-ui .lobby-dialog[data-variant="armory"]:has(.armory-toolbar[data-counter="compact"]) {
+  --tap: clamp(34px, 10dvh, 44px);
+  width: min(960px, calc(100% - 10px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  height: calc(100dvh - 6px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: none;
+  bottom: calc(3px + env(safe-area-inset-bottom));
+  padding: 0;
+  border-width: 3px;
+  border-radius: 19px;
+  .lobby-dialog-header {
+    display: flex;
+    flex-flow: row-reverse nowrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 9px 7px;
+    gap: 7px;
+    min-width: 0;
+  }
+  .lobby-dialog-heading {
+    flex: 0 0 auto;
+    min-height: 0;
+    gap: 9px;
+    padding: 0;
+    flex-wrap: nowrap;
+  }
+  .lobby-dialog-heading h2, .armory-balance > span { display: none; }
+  .armory-balance { order: 0; width: auto; }
+  .armory-balance strong { font-size: clamp(12px, 2vw, 18px); color: #9c4327; }
+  .armory-toolbar {
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    margin: 0;
+    gap: clamp(8px, 2vw, 25px);
+  }
+  :is(.armory-tabs,.armory-shop-filters,.armory-filters) {
+    display: flex;
+    width: auto;
+    flex-wrap: nowrap;
+    padding: 0;
+    margin: 0;
+    gap: 5px;
+  }
+  .armory-tabs { flex: 0 0 auto; }
+  .armory-filters { min-width: 0; }
+  .armory-filters select {
+    min-height: var(--tap);
+    min-width: 0;
+    padding: 2px 4px;
+    background: #fff5db;
+    font-size: clamp(12px, 1.7vw, 15px);
+    border-radius: 10px;
+    color: #533c29;
+    font-weight: bold;
+  }
+  :is(.armory-toolbar,.lobby-dialog-heading) button {
+    min-height: var(--tap);
+    min-width: var(--tap);
+    padding: 2px clamp(6px, 1.1vw, 14px);
+    font-size: clamp(12px, 1.9vw, 16px);
+    line-height: 1.1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    border-radius: 10px;
+    --pl-key-depth: 1px;
+    --pl-key-drop: 3px;
+  }
+  .armory-shop-filters .armory-filter[aria-pressed=true] { --pl-key-tint: #ade4cf; --pl-key-sole: #4d806b; }
+  .lobby-dialog-content { scrollbar-gutter: auto; container-type: inline-size; }
+  .armory-body {
+    min-height: 100%;
+    height: 100%;
+    align-content: stretch;
+    grid-template-rows: minmax(0,1fr);
+    padding: 6px;
+    gap: 4px;
+  }
+  .armory-body:has(> .armory-loadout) { grid-template-rows: auto minmax(0,1fr); }
+  .armory-body:has(> .armory-loadout[open]) .owned-counter { display: none; }
+  .armory-body > .armory-loadout { margin: 0; height: auto; }
+  .armory-body > .armory-loadout summary { min-height: 32px; padding: 4px 9px; }
+  .armory-body:has(.armory-details[open]) > .armory-loadout { display: none; }
+  .armory-loadout .armory-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .armory-body:has(.armory-details[open]) { grid-template-rows: minmax(0,1fr); }
+  :is(.shop-browser,.owned-browser) {
+    display: grid;
+    height: 100%;
+    min-height: 0;
+    grid-template-columns: minmax(0, 44fr) minmax(296px, 56fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 7px;
+    margin: 0;
+  }
+  .shop-list-panel {
+    grid-area: 1 / 1;
+    align-content: stretch;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: 5px 5px 6px;
+    gap: 5px;
+  }
+  .shop-list-heading { display: none; }
+  .shop-list-panel .shop-product-list {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-template-rows: repeat(2,minmax(0,1fr));
+    gap: 7px;
+    padding: 1px 1px 3px;
+  }
+  .shop-product-list li { min-height: 0; }
+  .shop-product-list:has(> li:last-child:nth-child(-n+2)) { grid-template-rows: minmax(0,1fr); }
+  .shop-product-list:has(> li:only-child) { grid-template-columns: minmax(0,1fr); }
+  .shop-product-list .shop-product {
+    display: grid;
+    grid-template-columns: clamp(24px,4.4vw,40px) minmax(0,1fr);
+    align-content: center;
+    align-items: center;
+    min-height: 0;
+    padding: 4px 6px;
+    border-radius: 12px;
+    gap: 4px 5px;
+    letter-spacing: 0;
+    font-size: clamp(13px,1.86vw,17px);
+    --pl-key-depth: 1px;
+    --pl-key-drop: 3px;
+  }
+  .shop-product-list .shop-product[aria-pressed=true] {
+    --pl-key-tint: #b7ead7;
+    --pl-key-sole: #4d806b;
+    --pl-key-ink: #183f35;
+    outline: 2px solid #45735e;
+    outline-offset: -2px;
+  }
+  .shop-product-list .shop-product:focus-visible { outline: 3px solid #6c3f20; outline-offset: 1px; }
+  .shop-product-list .shop-product > :first-child { width: 100%; height: auto; aspect-ratio: 1; }
+  .shop-product-list .shop-product > span:last-child { display: contents; }
+  .shop-product-list .shop-product strong { line-height: 1.18; }
+  .shop-product-list .shop-product .gear-meta {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    line-height: 1.14;
+    font-size: clamp(11px,1.55vw,14px);
+    gap: 2px 6px;
+  }
+  .shop-product-list .shop-product .gear-meta > span { white-space: nowrap; }
+  .shop-list-panel .pl-page-controls {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+    gap: 7px;
+    align-items: center;
+    font-size: 13px;
+    padding: 0;
+  }
+  :is(.pl-page-controls,.armory-body) button:not(.shop-product) {
+    min-height: var(--tap);
+    padding: 2px 7px;
+    font-size: clamp(13px,1.9vw,16px);
+    letter-spacing: 0;
+    line-height: 1.13;
+    border-radius: 11px;
+    --pl-key-depth: 1px;
+    --pl-key-drop: 3px;
+  }
+  .armory-body .armory-step { min-width: max(38px, var(--tap)); font-size: 19px; }
+  .shop-browser .shop-detail {
+    grid-area: 1 / 2;
+    grid-template-columns: minmax(0, 43fr) minmax(175px,57fr);
+    grid-template-rows: minmax(0,1fr) auto;
+    margin: 0;
+    padding: 7px;
+    gap: 6px;
+    border-radius: 15px;
+    border-width: 2px;
+  }
+  .shop-detail .shop-exhibit { min-height: 0; }
+  .shop-intel h3 { font-size: clamp(15px,2.1vw,20px); line-height: 1.06; }
+  .shop-detail .shop-intel { gap: 3px; align-self: center; }
+  .shop-intel > dl { gap: 3px; }
+  .shop-intel > dl > div { padding: 2px 1px; }
+  .shop-intel > dl :is(dt, dd) { line-height: 1.1; }
+  .shop-intel > dl dt { color: #665038; }
+  .shop-intel > dl dd { font-size: clamp(11px, 1.55vw, 14px); }
+  .armory-purchase-metrics > div { padding: 3px 2px; border-color: #cfbb97; }
+  .armory-purchase-metrics dt { font-size: clamp(11px, 1.5vw, 13px); }
+  .armory-purchase-metrics dd { font-size: clamp(15px, 2vw, 18px); line-height: 1.18; }
+  .armory-purchase-controls { margin-top: 6px; }
+  .armory-purchase-controls > .armory-primary { font-size: clamp(14px, 2vw, 17px); }
+  .armory-purchase-receipt { font-size: clamp(11px, 1.5vw, 13px); line-height: 1.12; margin-top: 4px; }
+  .supply-counter .armory-supply-grid > li { gap: 5px; padding: 9px; min-height: 0; }
+  .supply-counter .supply-actions { margin-top: 0; padding-top: 6px; font-size: 12px; }
+  .supply-counter .supply-actions .armory-sell { max-width: 48%; }
+  .owned-counter { min-height: 0; }
+  .owned-browser .armory-owned-page { min-width: 0; }
+  .owned-browser .armory-gear-card {
+    height: 100%;
+    display: grid;
+    grid-template-rows: minmax(0,1fr) auto auto;
+    gap: 5px;
+    padding: 7px;
+  }
+  .owned-browser .owned-exhibit { display: grid; height: auto; min-height: 0; }
+  .owned-browser .armory-gear-line { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px; padding: 0; min-height: 0; }
+  .owned-browser .armory-gear-line .ready-gear-icon { display: none; }
+  .owned-browser .armory-gear-actions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1.5fr; gap: 7px; }
+  .owned-browser .armory-details summary { min-height: var(--tap); }
+  .owned-browser:has(.armory-details[open]) {
+    grid-template-columns: minmax(0,1fr);
+    .owned-list, .owned-exhibit { display: none; }
+    .armory-gear-card { grid-template-rows: auto minmax(0,1fr); }
+    .armory-gear-line { grid-template-columns: minmax(0,1fr) auto auto; }
+    .armory-gear-actions { grid-column: auto; }
+  }
+  .armory-details[open] .armory-detail-body { padding-block: 4px 0; gap: 6px; }
+  .armory-detail-body[data-weapon=true] .armory-detail-stats {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    align-items: center;
+    gap: 5px 12px;
+    dl { grid-template-columns: repeat(5,minmax(0,1fr)); }
+    dl > div { padding: 2px; text-align: center; }
+    .armory-prose { grid-area: 1 / 1 / 2 / 2; }
+    > div:last-child { grid-area: 2 / 1; }
+    dl { grid-area: 1 / 2; }
+    dl :is(dt,dd) { line-height: 1.16; font-size: 11px; }
+    button { grid-column: 2; }
+  }
+  .armory-detail-mods:not(:empty) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  /* On the smallest phones a pair of square pockets would wrap long
+     English names to four lines. Lay the same patches out like a ledger. */
+  .armory-body[data-editing=true] .owned-list .shop-product-list {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: repeat(3, minmax(0,1fr));
+    gap: 5px;
+    .shop-product .gear-meta { grid-column: 2; }
+    .shop-product > :first-child { grid-row: 1 / 3; }
+  }
+  @container (max-width: 684px) {
+    .shop-list-panel .shop-product-list {
+      grid-template-columns: minmax(0,1fr);
+      grid-template-rows: repeat(4, minmax(0,1fr));
+      gap: 5px;
+    }
+    .shop-list-panel .shop-product-list:has(> li:nth-child(2):last-child) { grid-template-rows: repeat(2,minmax(0,1fr)); }
+    .shop-list-panel .shop-product-list:has(> li:only-child) { grid-template-rows: minmax(0,1fr); }
+    .shop-product-list .shop-product {
+      font-size: 12px;
+      padding: 1px 4px;
+      gap: 1px 4px;
+      grid-template-columns: 23px minmax(0,1fr);
+    }
+    .shop-product-list .shop-product > :first-child { grid-row: 1 / 3; }
+    .shop-product-list .shop-product .gear-meta { grid-column: 2; gap: 1px 4px; font-size: 11px; }
+    .shop-product-list .shop-product .shop-new-tag { font-size: 10px; padding-inline: 2px; }
+    .shop-intel h3 { font-size: 14px; }
+    .armory-body .shop-browser .shop-product-list .gear-meta .gear-class { display: none; }
+    .armory-body .supply-counter .shop-product-list .gear-meta .supply-carried { display: none; }
+  }
+  @media (max-height: 348px) {
+    .shop-browser .shop-detail { gap: 4px; padding: 6px; }
+    .shop-intel > dl > div { padding-block: 1px; }
+    .shop-intel > dl { gap: 2px; }
+    .armory-purchase-metrics > div { display: grid; place-content: center; padding-block: 1px; }
+    .armory-purchase-metrics dd { font-size: 14px; }
+    .armory-purchase-metrics dt { font-size: 10px; }
+    .armory-purchase-controls { margin-top: 5px; }
+    .supply-hint { line-height: 1.1; font-size: 11px; margin-top: 2px; }
+    .supply-counter .armory-supply-grid > li { padding: 7px; gap: 4px; }
+    .supply-counter .supply-actions { padding-top: 4px; }
+    .armory-purchase-receipt { font-size: 10.8px; }
+    .armory-body .shop-list-panel .shop-product { padding-block: 1px; }
+    .armory-gear-line .truncate { line-height: 1.15; }
+    .armory-prose span { line-height: 1.2; }
+  }
+}
+

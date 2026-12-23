@@ -22,8 +22,13 @@ export function paintImpact(ctx: CanvasRenderingContext2D, impact: HudImpact, ag
   const life = kill ? .36 : crit ? .31 : .255;
   if (age < 0 || age >= life) return;
   const accent = kill ? '#ff8766' : crit ? '#ffda48' : armor ? '#7be8ff' : '#fffdf0';
-  const k = quietMotion() ? 0 : Math.max(0, 1 - age / .115) ** 2;
-  const gap = 8 + k * 3, outer = gap + (crit || kill ? 11 : 7);
+  const quiet = quietMotion();
+  // The arms compress against the target, then recover. A tiny seam pulse
+  // sits outside them; no whole-screen kick or additional hit-stop.
+  const contact = quiet ? 0 : Math.min(1, Math.max(0, age / .038));
+  const recovery = quiet ? 0 : Math.max(0, 1 - (age - .038) / .095);
+  const snap = quiet ? 0 : contact * recovery * (2 - recovery);
+  const gap = 9 - snap * 2.5, outer = gap + (crit || kill ? 11 : 7);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -44,6 +49,32 @@ export function paintImpact(ctx: CanvasRenderingContext2D, impact: HudImpact, ag
   }
   ctx.strokeStyle = '#392433'; ctx.lineWidth = kill || crit ? 6 : 5; ctx.stroke();
   ctx.strokeStyle = accent; ctx.lineWidth = kill || crit ? 3 : 2.5; ctx.stroke();
+  if (impact.kind==='hit') {
+    // Cross-ties stay on the four arms. No extra flash over the target.
+    const mid=(gap+outer)/2;
+    ctx.beginPath();
+    for(let i=0;i<4;i++){
+      ctx.moveTo(mid-2.4,mid+2.4);ctx.lineTo(mid+2.4,mid-2.4);
+      ctx.rotate(Math.PI/2);
+    }
+    ctx.strokeStyle='#392433';ctx.lineWidth=3.7;ctx.stroke();
+    ctx.strokeStyle='#ffe4a5';ctx.lineWidth=1.8;ctx.stroke();
+  }
+  if (!quiet && age < .16) {
+    const bloom = Math.min(1, age / .16);
+    const edge = 22 + bloom * (kill ? 9 : 5);
+    ctx.globalAlpha *= (1 - bloom) * .88;
+    ctx.beginPath();
+    for (let i = 0; i < 4; ++i) {
+      // Two short, rounded, thread-like dashes per quadrant.
+      const a = armor ? 0 : 3;
+      ctx.moveTo(edge, a); ctx.lineTo(edge + (kill || crit ? 4 : 2.6), a + 1);
+      ctx.moveTo(edge - 2, a - 4); ctx.lineTo(edge, a - 4.8);
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.strokeStyle = '#392433'; ctx.lineWidth = 4.1; ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 1.9; ctx.stroke();
+  }
   ctx.restore();
 }
 

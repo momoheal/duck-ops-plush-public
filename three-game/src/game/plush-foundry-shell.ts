@@ -8,21 +8,32 @@ type Stamp = (shape:'block'|'drum'|'smooth'|'hangarRoof',x:number,y:number,z:num
 export function foundryShell(stamp:Stamp,floor:Floor,w:number,d:number,t:number,link:boolean) {
   const sorting=floor.name==='分拣车间', furnace=floor.name==='炉前控制室';
   const west=-w*.5, east=w*.5, back=-d*.5, front=d*.5;
-  const steel='#416674', slate='#314655', teal='#4d8886', copper='#bb5640',
-    red='#963e31', brass='#eda059', ivory='#f6dca9', glass='#80c3c4';
+  const steel='#476471', slate='#34434d', teal='#557b79', copper='#ad523e',
+    red='#854135', brass='#d99761', ivory='#ecd3ad', glass='#87aa9c';
+  const rustPanels=['#ba6852','#a95c47','#bd705b'];
+  const tealPanels=['#567c7b','#527673','#608482'];
   const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:string,pitch=0,yaw=0,roll=0)=>
     stamp('block',x,y,z,w,h,d,c,pitch,yaw,roll);
   const disc=(x:number,y:number,z:number,w:number,h:number,c:string)=>
     stamp('drum',x,y,z,w,h,w,c);
+  // Felt edging: broad seam plus just a few stitches at the corners. The
+  // existing blocks/drums already share the scene's felt shader and batches.
+  const binding=(x:number,y:number,z:number,width:number,c:string,marked=false)=>{
+    box(x,y,z,width,9,11,c);
+    if(!marked)return;
+    for(const n of [-.44,-.39,.39,.44])box(x+width*n,y+5,z+1,9,4,5,ivory,0,0,-.18);
+  };
   const panes=(x:number,y:number,z:number,width:number,h:number,n:number)=>{
     box(x,y,z,width,h,8,slate);
     const cell=width/n;
     for(let j=0;j<n;j++) {
       const u=x-width*.5+cell*(j+.5);
-      box(u,y+4,z,cell-7,h-7,6,glass);
-      box(u,y+7,z+h*.27,cell-9,5,4,'#d1eaca');
+      // The light fabric sits inset in a dark frame, with the brighter top
+      // corner sewn in instead of painting the entire panel bright cyan.
+      box(u,y+4,z,cell-7,h-7,6,j%3===1?'#78988e':glass);
+      box(u-cell*.12,y+7,z+h*.20,cell*.42,4,4,'#c2c69e');
     }
-    box(x,y+4,z+h*.5,width+7,6,12,ivory);
+    binding(x,y+4,z+h*.5,width+7,brass);
     box(x,y+4,z-h*.5,width+7,6,12,steel);
   };
   // Pressed seams across a padded section keep big sheets rectangular. A single
@@ -30,13 +41,17 @@ export function foundryShell(stamp:Stamp,floor:Floor,w:number,d:number,t:number,
   const shed=(x:number,y:number,z:number,width:number,depth:number,rise:number,c:string)=>{
     const pitch=-Math.atan2(rise,depth),len=Math.hypot(rise,depth);
     const cols=Math.round(width/55);
-    box(x,y,z+rise*.5,width,13,len,c,pitch);
-    for(let j=0;j<=cols;j++) {
-      const u=x+width*(j/cols-.5);
-      box(u,y,z+rise*.5+6,j===0||j===cols?11:6,8,len+5,j===0||j===cols?brass:red,pitch);
+    // Broad individual quilt panels replace the thin rib strips one-for-one.
+    // Put the continuous backing under them to avoid holes/z-fighting.
+    box(x,y,z+rise*.5-2,width,10,len,c,pitch);
+    const quilts=Math.max(3,Math.ceil(cols*.60)), cell=width/quilts;
+    for(let j=0;j<quilts;j++) {
+      const u=x-width*.5+cell*(j+.5);
+      box(u,y,z+rise*.5+2,cell-3,17,len-2,rustPanels[j%3],pitch);
     }
-    box(x,y+depth*.5,z+rise+4,width+9,12,13,brass);
-    box(x,y-depth*.5,z,width+7,10,12,red);
+    for(const s of [-1,1])box(x+s*(width*.5-4),y,z+rise*.5+4,8,12,len+2,red,pitch);
+    binding(x,y+depth*.5,z+rise+4,width+9,brass,true);
+    binding(x,y-depth*.5,z,width+7,red);
     // Stepped infill under the two rakes closes the ends to the lower deck.
     for(const s of [-1,1])for(let k=1;k<=6;k++) {
       const h=rise*(k-.5)/6;
@@ -46,14 +61,20 @@ export function foundryShell(stamp:Stamp,floor:Floor,w:number,d:number,t:number,
   };
   const fan=(x:number,y:number,z:number,r:number)=>{
     box(x,y,z+6,r*2.25,15,r*2.25,slate);
-    disc(x,y,z+17,r*2,12,ivory); disc(x,y,z+24,r*1.76,6,slate);
-    for(let i=0;i<3;i++)box(x,y,z+28,r*1.52,5,r*.24,glass,0,t*.57+i*Math.PI/3);
+    disc(x,y,z+17,r*2,12,'#ad875f'); disc(x,y,z+24,r*1.76,6,slate);
+    for(let i=0;i<3;i++)box(x,y,z+28,r*1.48,5,r*.22,'#739992',0,t*.57+i*Math.PI/3);
     disc(x,y,z+31,r*.47,9,brass);
+    // A recessed embroidery cross makes each rotating hub read as a button.
+    box(x,y,z+35,r*.25,2,3,'#8b533e',0,t*.57+.32);
+    box(x,y,z+35,r*.25,2,3,'#8b533e',0,t*.57+Math.PI/2+.32);
   };
   const flue=(x:number,y:number,z:number,h:number)=>{
     disc(x,y,z+9,77,19,slate);
     disc(x,y,z+h*.5,54,h,red);
-    for(const p of [.22,.54,.82])disc(x,y,z+h*p,56,h*.105,ivory);
+    for(const band of [.22,.54,.82]){
+      disc(x,y,z+h*band,57,h*.118,'#c99f7a');
+      disc(x,y,z+h*(band+.045),58,4,'#e3bd8c');
+    }
     disc(x,y,z+h,64,13,slate);
     disc(x,y,z+h+8,48,5,'#402f2c');
     for(let i=0;i<3;i++){
@@ -129,14 +150,20 @@ export function foundryShell(stamp:Stamp,floor:Floor,w:number,d:number,t:number,
     // drops to its own service roof; the flues sit on a shared brick plinth.
     const core=w*.54, length=d-78, top=base+71;
     box(0,-21,base+34,core,70,length,red);
-    box(0,-21,top,core+12,15,length+14,copper);
+    box(0,-21,top-2,core+12,12,length+14,red);
     rim(0,-21,top+9,core+12,length+14,brass);
-    for(let i=-3;i<=3;i++)box(i*core/8,-21,top+9,6,7,length-7,red);
+    for(let i=0;i<6;i++){
+      const pad=core/6;
+      box(-core*.5+pad*(i+.5),-21,top+4,pad-3,16,length-7,rustPanels[i%3]);
+    }
     panes(0,-21+length*.5,base+32,core-8,51,6);
     for(const v of [-.05,.21])vent(0,d*v,top+10,core*.66,65);
     for(const s of [-1,1]){
       const x=s*(core+w)*.25;
-      box(x,0,base+1,(w-core)*.5-9,10,d-22,teal);
+      const sideW=(w-core)*.5-9;
+      box(x,0,base+1,sideW,10,d-22,steel);
+      const bank=(d-26)/4;
+      for(let b=0;b<4;b++)box(x,bank*(b-1.5),base+5,sideW-6,12,bank-3,tealPanels[(b+1)%3]);
       for(const f of [-.27,.04])fan(x,d*f,base+5,39);
       box(x,d*.305,base+14,64,20,121,steel);
       for(let j=0;j<6;j++)box(x,d*.305-40+j*16,base+27,47,6,6,ivory);

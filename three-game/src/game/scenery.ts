@@ -1,5 +1,7 @@
 import { paintEggEye } from './queen-promenade';
 import { drawMeadowProp } from './meadow-stitches';
+import { CAROUSEL_PALETTES, carouselHorsePose } from './playland-carousel';
+import { COASTER_CARS, COASTER_GAUGE, COASTER_SLEEPERS, COASTER_TRACK, coasterTrain } from './park-coaster';
 /**
  * 俯视角场景道具的 Canvas 程序化绘制。
  * 与 art_assets/generate.py 审查图共用同一套几何与配色（取自 render.ts），
@@ -1011,11 +1013,25 @@ export function drawScenery(ctx: CanvasRenderingContext2D, p: SceneryProp, time 
       ln(ctx,[[-74,-5],[-45,-18],[-13,-23],[19,-19],[47,-15],[76,-4]],'#995482',9);
       for(const dx of [-40,-17,10,34]) pg(ctx,[[dx-5,-15],[dx+6,-14],[dx+1,-5]],'#eadcb9');
     } else if (p.kind === 'park_roller_coaster') {
-      const loop: [number, number][] = [[-225,-44],[225,-44],[248,-24],[248,24],[225,44],[-225,44],[-248,24],[-248,-24],[-225,-44]];
-      ln(ctx, loop, '#5c4966', 25);
-      ln(ctx, loop, color, 9);
-      for (let x=-214;x<=214;x+=26) for (const y of [-44,44]) ln(ctx,[[x,y-11],[x,y+11]],'#efba9a',3);
-      for (let i=0;i<3;i++) rr(ctx,130+i*19,34,16,20,5,['#e7a58b','#a4c4bc','#db9cbd'][i]);
+      for(const side of [-COASTER_GAUGE,COASTER_GAUGE]) {
+        const rail=COASTER_TRACK.map((k):[number,number]=>[k.x+k.nx*side,k.y+k.ny*side]);
+        rail.push(rail[0]);
+        ln(ctx,rail,'#66526d',8);
+        ln(ctx,rail,'#a8d1be',3.6);
+      }
+      for(const k of COASTER_SLEEPERS) {
+        const vx=-Math.sin(k.yaw)*13,vy=Math.cos(k.yaw)*13;
+        ln(ctx,[[k.x-vx,k.y-vy],[k.x+vx,k.y+vy]],'#eac19d',2.4);
+      }
+      for(let i=COASTER_CARS-1;i>=0;i--){
+        const car=coasterTrain(time,i), color=['#df9788','#86c2b3','#c9a2c3'][i];
+        ctx.save();ctx.translate(car.x,car.y);ctx.rotate(car.yaw);
+        rr(ctx,-13,-10.8,26,21.6,5,color,'#573e53',1.6);
+        rr(ctx,-8,-6,10,12,3,'#745361');
+        rr(ctx,5,-8.5,8,17,4,'#efd4a6');
+        if(i===0)el(ctx,14,0,4.5,4,'#e8a564');
+        ctx.restore();
+      }
     } else if (p.kind === 'pyramid_plush') {
       pg(ctx,[[-w,-h],[w,-h],[w,h]],color);
       pg(ctx,[[-w,-h],[-w,h],[w,h]],'#a9784f');
@@ -1291,13 +1307,28 @@ export function drawScenery(ctx: CanvasRenderingContext2D, p: SceneryProp, time 
         const rimX=wheel?w*.84:w*.73, rimY=wheel?h*.76:h*.79;
         el(ctx,0,0,rimX,rimY,'#a9798f','#f2d1a9',3);
         for (let i=0; i<(wheel?8:6); i++) {
-          const a=i*Math.PI/(wheel?4:3)+time*(wheel?.19:.24);
-          const x=Math.cos(a)*rimX, y=Math.sin(a)*rimY;
+          const orbit=wheel?undefined:carouselHorsePose(time,i);
+          const a=i*Math.PI/4+time*.19;
+          const x=orbit?.x ?? Math.cos(a)*rimX, y=orbit?.y ?? Math.sin(a)*rimY;
           ln(ctx,[[0,0],[x,y]],'#dfb78e',2);
           if (wheel) {
             const seat = ['#d08792','#9ab7a3','#e5b877','#a496bd'][i%4];
             rr(ctx,x-9,y-5.5,18,11,3,seat,'#f6dbb7',1.2);
-          } else el(ctx,x,y,7,6,i%2?'#b6c8a8':'#f2d3ab');
+          } else if (orbit) {
+            const pal = CAROUSEL_PALETTES[i];
+            ctx.save(); ctx.translate(x, y); ctx.rotate(orbit.yaw);
+            el(ctx, -9.3, 0, 4.5, 2, pal.mane);
+            el(ctx, -1.8, 0, 9.4, 5.15, pal.coat, pal.hoof, .75);
+            el(ctx, 8.0, 0, 5.5, 3.95, pal.coat);
+            el(ctx, 11.5, 0, 3.25, 3.2, pal.muzzle);
+            for (const j of [-1, 1]) {
+              el(ctx, 6.8, j * 3.0, 1.35, 1.35, pal.mane);
+              el(ctx, 9.5, j * 2.75, 1.2, .94, pal.hoof);
+            }
+            el(ctx, -3, 0, 4.3, 4.65, pal.pad);
+            el(ctx, -3, 0, 3.4, 3.2, pal.saddle);
+            ctx.restore();
+          }
         }
         el(ctx,0,0,7,6,'#edd2a7');
       }

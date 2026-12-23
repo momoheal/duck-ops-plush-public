@@ -196,6 +196,9 @@ export default function ArmorPreview3D({ armorId, className }: { armorId: string
       }
       renderer.dispose();
       canvas.remove();
+      // This preview owns its detached canvas; retire only that context.
+      const gl = renderer.getContext();
+      if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
       sceneState.current = null;
     };
   }, []);

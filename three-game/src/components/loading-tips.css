@@ -14,3 +14,10 @@
   .plush-ui .deploy-loading-status:has(.loading-tip) {padding:6px 15px;gap:5px;}
   .plush-ui .boot-status .game-loading-label,.plush-ui .deploy-loading-status:has(.loading-tip)>span {font-size:14px;padding-block:3px;}
 }
+
+/* Keep the reading surface independent of light and dark loading artwork. */
+.plush-ui .deploy-loading-status:has(.loading-tip),
+.plush-ui .deploy-loading-status:has(.deploy-recovery){background:#20342f;color:#fff8e8}
+.plush-ui .deploy-recovery:focus{outline:3px solid #ffeb97;outline-offset:3px;box-shadow:0 0 0 3px #1c2927}
+@media (forced-colors:active){.plush-ui .deploy-recovery:focus{outline-color:Highlight}}
+@media (prefers-reduced-motion:reduce){.plush-ui .deploy-loading-track>span{animation:none!important}}

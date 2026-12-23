@@ -35,7 +35,30 @@ export function stampStatePalace(cx:number,south:number,zoom:number,open:boolean
     for(const s of sides)inlay(landing+s*22,-137,1.8,3,91,light);
     inlay(landing,-137,1.9,22,22,gold,Math.PI/4);
     inlay(landing,-137,2.3,13,13,gem,Math.PI/4);
-    if(open)return;
+    if(open){
+      // This gallery is stitched to the visible cutaway's north wall. It is
+      // shallow decoration; the lamp line and room furniture remain separate.
+      const wall=-277;
+      const pip=wing<0?'#b7909f':'#7da8a5';
+      const shade=wing<0?'#604260':'#365e63';
+      const field=wing<0?'#87617d':'#507e81';
+      const stitching='#d5b17e';
+      rect(0,wall-1,11,620,7,4,'#b88e70');
+      rect(0,wall,14,620,2,4,'#dfbd91');
+      for(const x of [-270,-127,127,270]){
+        const wide=Math.abs(x)<200;
+        const w=wide?132:61;
+        rect(x,wall,32,w+4,29,4,'#c59e77');
+        piece('distantRound',x,wall+2,32,w,27,4,shade,Math.PI/2);
+        rect(x,wall+3,28,w-8,17,3,field);
+        rect(x,wall+5,20,w-10,2,2,pip);
+        rect(x,wall+5,37,w-18,2,2,pip);
+        for(const offset of (wide?[-42,-21,0,21,42]:[-16,0,16])){
+          rect(x+offset,wall+5,29,offset===0?7:5,offset===0?7:5,2,stitching,Math.PI/4);
+        }
+      }
+      return;
+    }
 
     rect(0,-153,79,648,53,300,brick);
     rect(0,-2,47,648,92,8,brick);

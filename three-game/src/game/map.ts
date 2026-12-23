@@ -1,5 +1,17 @@
+import { addSkerriesBeaches } from './skerries-beaches';
+import { extendAviationCoast, addAviationIsland } from './aviation-island-layout';
+import type { AviationIslandPropKind } from './aviation-island-art';
+import { addMillBranch } from './mill-branch';
+import { addReefBranch } from './reef-branch';
+import { placeLandmark } from './east-landmarks';
+import { clearAuthoredDoorApproaches } from './door-clearance';
+import { districtGeometry } from './raid-districts';
+import { polishRoadContours } from './road-contours';
+import { addCacheRoute } from './trail-caches';
+import { buildBedroom } from './bedroom-map';
 import { dressWetlands } from './hatchery-wetlands';
-import { edgeMeadow, meadowPaths } from './meadow-fields';
+import { dressHatcheryRoseGarden } from './hatchery-rose-garden';
+import { edgeMeadow, meadowPaths, type WheatPlant } from './meadow-fields';
 import { furnishHaunt } from './playland-haunt';
 import { makeSeascape, type Seascape } from './seascape';
 import { CONTAINER_DEFS, ENEMIES, MAP_H, MAP_W, type EnemyType } from './data';
@@ -62,7 +74,7 @@ export interface Zone { name: string; x: number; y: number; w: number; h: number
 
 /** 俯视角场景道具：由程序化 Canvas 绘制，车头/船头默认朝上，rot 为顺时针旋转弧度。 */
 export interface SceneryProp {
-  kind: 'delivery_truck' | 'pickup_truck' | 'dump_truck' | 'container_truck'
+  kind: AviationIslandPropKind | 'delivery_truck' | 'pickup_truck' | 'dump_truck' | 'container_truck'
       | 'rowboat' | 'fishing_boat' | 'speedboat' | 'flatbed'
       | 'barrels' | 'bollard' | 'crane'
       | 'water_bucket' | 'trash_bin' | 'mailbox' | 'bench_park' | 'wood_bridge'
@@ -88,11 +100,15 @@ export interface SceneryProp {
       // 金砂绿洲（沙漠）：毛绒仙人掌、毛毡金字塔、狮身人面像、绿洲帐篷、棕榈
       | 'cactus_plush' | 'sand_dune_plush' | 'pyramid_plush' | 'sphinx_plush' | 'oasis_tent' | 'palm_plush'
       // 绒云乐园（游乐场）：巨型毛绒玩具、棉花糖摊与糖果摊
-      | 'plush_toy_bear' | 'plush_toy_fish' | 'cotton_candy' | 'candy_stand' | 'plush_ferris' | 'plush_carousel' | 'toy_train_shelf' | 'toy_train_plush' | 'desert_market' | 'obelisk_plush' | 'silo' | 'coop' | 'apiary' | 'trellis' | 'farmCart' | 'cropBed' | 'spool_tower' | 'spool_bloom' | 'park_wishing_pool' | 'park_teacup' | 'park_ribbon_tree' | 'park_popcorn' | 'park_macaron' | 'park_bell' | 'park_snack_stall' | 'park_toy_stall' | 'park_icecream_cart' | 'park_welcome_sign' | 'harbor_freighter' | 'harbor_beacon' | 'harbor_gantry' | 'plant_stack' | 'plant_console' | 'pyramid_portal'
+      | 'plush_toy_bear' | 'plush_toy_fish' | 'cotton_candy' | 'candy_stand' | 'plush_ferris' | 'plush_carousel' | 'toy_train_shelf' | 'toy_train_plush' | 'desert_market' | 'obelisk_plush' | 'silo' | 'coop' | 'apiary' | 'trellis' | 'farmCart' | 'cropBed' | 'spool_tower' | 'spool_bloom' | 'park_flowerbed' | 'park_garden_tree' | 'park_garden_shrub' | 'park_pendulum' | 'park_flying_swing' | 'park_sky_tower' | 'park_pirate_ship' | 'park_wishing_pool' | 'park_teacup' | 'park_ribbon_tree' | 'park_popcorn' | 'park_macaron' | 'park_bell' | 'park_snack_stall' | 'park_toy_stall' | 'park_icecream_cart' | 'park_welcome_sign' | 'harbor_freighter' | 'harbor_beacon' | 'harbor_gantry' | 'plant_stack' | 'plant_console' | 'pyramid_portal'
       // 载具试验场：毛绒靶标、轮胎堆
       | 'plush_target' | 'tire_stack_plush'
       // 鸭鸭岛：毛绒风车（农场地标）、稻草鸭（田块守望者）
       | 'windmill_plush' | 'scarecrow_duck'
+      | 'mill_branch_works' | 'mill_branch_belt' | 'mill_branch_wheel' | 'mill_branch_shutter' | 'mill_branch_sign' | 'mill_branch_rice' | 'mill_branch_rows' | 'mill_branch_culvert'
+      | 'skerries_stripe_lounger' | 'skerries_gingham_lounger' | 'skerries_sunshade' | 'skerries_picnic'
+      | 'reef_seastack' | 'reef_strata' | 'reef_shingle'
+      | 'reef_wreck' | 'reef_survey_lamp' | 'reef_log_box' | 'reef_rope_marker' | 'reef_tide_pool'
       // 盐雾货港：毛绒锚（泊位地标）、码头灯串（挂在两根杆子之间的彩灯，不挡路）
       | 'plush_anchor' | 'dock_light_string'
   // 赤炉工厂：毛绒坩埚（炉前广场地标）、齿轮组（立式咬合齿轮）
@@ -101,13 +117,17 @@ export interface SceneryProp {
   | 'plush_snowman' | 'ice_duck' | 'frost_watchtower' | 'frost_bunker' | 'gunship_helicopter'
   // 冰火空军基地：毛绒塔台（跑道中心地标）、熔岩毛绒火盆（熔岩焦土地标）
   | 'plush_tower' | 'plush_brazier' | 'large_radar_dish'
-  | 'plush_giant_egg' | 'plush_mushroom_house' | 'hatchery_fuel_pumps' | 'hatchery_fuel_shop'
+  | 'plush_giant_egg' | 'plush_mushroom_house' | 'hatchery_rose_garden' | 'hatchery_fuel_pumps' | 'hatchery_fuel_shop'
   // 金砂绿洲：毛绒骆驼（南缘补给线地标）、陶罐堆（补给站 / 集市货堆）
   | 'plush_camel' | 'pot_stack'
   // 绒云乐园：充气城堡（乐园广场主角）、气球拱门（广场南北入口的门户，不挡路）
   | 'plush_bouncy_castle' | 'balloon_arch' | 'park_ghost_portal' | 'park_roller_coaster'
   // 鸭王王宫：金鸭喷泉（旗庭正中的主角）、皇家马车（旗庭西南角停靠）
-  | 'golden_duck_fountain' | 'royal_carriage';
+  | 'golden_duck_fountain' | 'royal_carriage'
+  | 'bedroom_bed' | 'bedroom_desk' | 'bedroom_chair' | 'bedroom_castle' | 'bedroom_toybox'
+  | 'bedroom_cup' | 'bedroom_snacks' | 'bedroom_stocking' | 'bedroom_sweater' | 'bedroom_christmas_pants' | 'bedroom_santa_hat' | 'bedroom_candy_cane' | 'bedroom_crumbs'
+  | 'bedroom_gift' | 'bedroom_open_gift' | 'bedroom_window' | 'bedroom_nightlight'
+  | 'bedroom_xmas_tree' | 'bedroom_toy_train' | 'bedroom_rocking_horse' | 'bedroom_bunny';
   x: number;
   y: number;
   rot: number;
@@ -134,6 +154,7 @@ export interface GameMap {
    * Audit only: props that `withAssetCollisions()` silently moved or dropped.
    * Read by `scripts/probe-map-layout.mjs`; gameplay never looks at it.
    */
+  wheatPlants?: readonly WheatPlant[];
   propMoves?: { kind: string; from: [number, number]; to: [number, number] | null; why: string; at?: string; near?: string }[];
   floors: Floor[];
   decor: Decor[];
@@ -156,7 +177,7 @@ export interface GameMap {
   rescue?: RescueSpot;
 }
 
-export type RaidMapId = 'skerries' | 'spool' | 'island' | 'harbor' | 'foundry' | 'hatchery' | 'outpost' | 'mausoleum' | 'airbase' | 'desert' | 'playland' | 'vehicleRange';
+export type RaidMapId = 'skerries' | 'spool' | 'island' | 'harbor' | 'foundry' | 'hatchery' | 'outpost' | 'mausoleum' | 'airbase' | 'desert' | 'playland' | 'bedroom' | 'vehicleRange';
 
 export interface RaidMapDef {
   id: RaidMapId;
@@ -195,8 +216,8 @@ const ISLAND_PARKING_VEHICLES: readonly VehicleSpot[] = [
   { kind: 'pickupSilverado', x: 1483, y: 1474, heading: Math.PI / 2, paint: '#6a5550' },
 ];
 
-export const RAID_MAPS: readonly RaidMapDef[] = [
-  { id: 'island', name: '鸭鸭岛', requiredExtracts: 0, theme: '农场与军事基地', loot: '通用补给、军械和保险箱', boss: 'goose', weaponCacheBonus: ['m1911', 'revolver'], difficulty: '入门', build: () => withDriveableVehicles(buildMap(), [...ISLAND_VEHICLES, ...ISLAND_PARKING_VEHICLES], { characterId:'chick', x:1280, y:1110 }) },
+const RAID_MAP_DEFS: readonly RaidMapDef[] = [
+  { id: 'island', name: '鸭鸭镇', requiredExtracts: 0, theme: '农场与军事基地', loot: '通用补给、军械和保险箱', boss: 'goose', weaponCacheBonus: ['m1911', 'revolver'], difficulty: '入门', build: () => withDriveableVehicles(buildMap(), [...ISLAND_VEHICLES, ...ISLAND_PARKING_VEHICLES], { characterId:'chick', x:1336, y:1104 }) },
   { id: 'harbor', name: '盐雾货港', requiredExtracts: 1, theme: '水道、装卸场与集装箱', loot: '码头补给、武器箱和船长航海日志', boss: 'harborBoss', weaponCacheBonus: ['s12k'], difficulty: '普通', build: () => withDriveableVehicles(buildHarbor(), [
     { kind: 'pickupSilverado', x: 665, y: 615, heading: -Math.PI / 2, paint: '#a69a7c' },
     { kind: 'sedanCharger', x: 851, y: 1546, heading: Math.PI / 2, paint: '#5d4142' },
@@ -209,7 +230,7 @@ export const RAID_MAPS: readonly RaidMapDef[] = [
     { kind: 'sedanCrownVic', x: 136, y: 1574, heading: -Math.PI / 2, paint: '#a3b9aa' },
     { kind: 'sedanCharger', x: 270, y: 1697, heading: Math.PI / 2, paint: '#bda2c9' },
     { kind: 'pickupF150', x: 404, y: 1574, heading: -Math.PI / 2, paint: '#e8a7b8' },
-  ], { characterId:'hamster', x:1925, y:1320 }) },
+  ], { characterId:'hamster', x:2700, y:402 }) },
   { id: 'hatchery', name: '腐叶孵化场', requiredExtracts: 5, theme: '金羽步行街、八间商铺与鸭后别墅', loot: '巢穴补给、冰风 MP9 与鸭后金蛋', boss: 'broodQueen', difficulty: '精英 · 持续召怪', build: () => withDriveableVehicles(buildHatchery(), [], { characterId:'scout', x:915, y:1025 }) },
   { id: 'desert', name: '金砂绿洲', requiredExtracts: 6, theme: '沙漠绿洲、金字塔与狮身人面像', loot: '法老宝库、绿洲补给与圣甲虫', boss: 'pharaohFalcon', weaponCacheBonus: ['dusthowl'], difficulty: '精英 · 烈日法阵', build: () => withDriveableVehicles(buildDesert(), [
     { kind: 'pickupSilverado', x: 170, y: 650, heading: Math.PI / 2, paint: '#c99a4e' },
@@ -233,13 +254,94 @@ export const RAID_MAPS: readonly RaidMapDef[] = [
     { kind: 'pickupSilverado', x: 840, y: 120, heading: 0, paint: '#59634f' },
     { kind: 'sedanCharger', x: 1880, y: 120, heading: Math.PI, paint: '#46575a' },
   ]) },
-  { id: 'mausoleum', name: '鸭王王宫', requiredExtracts: 12, theme: '四境试炼、星月双廊与王座终庭', loot: '击败六名首领后开放王家宝库与御花园', boss: 'duckKing',
+  { id: 'mausoleum', name: '鸭王王宫', requiredExtracts: 12, theme: '四境试炼、星月双廊与王座终庭', loot: '击败六名首领后，御花园开启回家传送门', boss: 'duckKing',
     bosses: ['frostMarshal', 'ironGuard', 'flameAce', 'radarWarden', 'broodQueen', 'duckKing'], difficulty: '地狱 · 六首领', build: buildMausoleum },
   { id:'spool',name:'麦浪花丘',requiredExtracts:0,theme:'红谷仓、蜂蜜花田与玻璃温室',loot:'轻装补给与金麦穗',boss:'harvest',bosses:['harvest'],difficulty:'轻松 · 单首领',build:buildSpool },
   { id:'skerries',name:'晚霞群岛',requiredExtracts:0,theme:'东灯塔救小翼 · 北灯岛寻宝',loot:'失散邮件、金色船长帽、落日珍珠',boss:'blackSail',difficulty:'轻松 · 群岛救援',build:buildSkerries },
+  { id: 'bedroom', name: '圣诞卧室', requiredExtracts: 0, theme: '巨物卧室、玩具城堡与床底捷径', loot: '圣诞礼盒与猫猫珍藏', boss: 'cookieCat', difficulty: '普通 · 零食守卫', build: buildBedroom },
   { id: 'vehicleRange', name: '载具试验场', requiredExtracts: 0, theme: '装甲车、飞行与炮台操控试玩', loot: '自由练习 · 无装备消耗',
     boss: 'goose', difficulty: 'DEMO', build: buildVehicleRange },
 ];
+
+// Expand after the authored layout is finalized. No spawn, door, objective,
+// extraction, container or existing solid ID is translated or regenerated.
+interface EastTrail {
+  width: number;
+  entry: number;
+  bend: number;
+  trees: Tree['kind'];
+}
+
+const EAST_TRAILS: Partial<Record<RaidMapId, EastTrail>> = {
+  island: { width: 512, entry: 1968, bend: 832, trees: 'cedar' },
+  spool: { width: 448, entry: 1104, bend: 448, trees: 'broadleaf' },
+  harbor: { width: 480, entry: 1104, bend: 352, trees: 'palm' },
+  foundry: { width: 416, entry: 1232, bend: 464, trees: 'cedar' },
+  playland: { width: 480, entry: 1104, bend: 288, trees: 'broadleaf' },
+  hatchery: { width: 448, entry: 1152, bend: 512, trees: 'mushroom' },
+  desert: { width: 544, entry: 1024, bend: 384, trees: 'cactus' },
+  outpost: { width: 512, entry: 1104, bend: 400, trees: 'cedar' },
+  airbase: { width: 480, entry: 752, bend: 192, trees: 'cedar' },
+  mausoleum: { width: 416, entry: 1968, bend: 1140, trees: 'broadleaf' },
+};
+
+function extendEast(map: GameMap, id: RaidMapId): GameMap {
+  const spec = EAST_TRAILS[id];
+  if (!spec) return map;
+  const { width, entry, bend } = spec;
+  const x = map.w, end = x + width, outer = end - 90;
+  for (const wall of map.solids) {
+    if (wall.kind !== 'bound') continue;
+    if (wall.x === x) wall.x = end;
+    else if (wall.w >= x) wall.w += width;
+  }
+  // The royal garden must remain sealed from the outer path at every stage.
+  if (id === 'mausoleum') {
+    for (const s of map.solids) {
+      if (s.kind === 'castle_wall' && s.x + s.w >= x && s.w > s.h) s.w += width;
+    }
+  }
+  map.w = end;
+  // The old edge had an ornamental windbreak. Keep it outside the new lane.
+  for (const tree of map.trees) if (!tree.solid && tree.x >= x) tree.x += width;
+  const lanes = [
+    [x - 100, entry, outer, entry],
+    [outer, entry, outer, entry - 168, x + width * .56, (entry + bend) / 2, outer, bend, x + 100, bend],
+    [x + 100, bend, x + 100, entry - 156, x + 200, entry],
+  ];
+  map.roadWidths ??= map.roads.map(() => 60);
+  map.roads.push(...lanes);
+  map.roadWidths.push(76, 56, 44);
+  const seed = entry + width;
+  for (const tuft of scatterDecor(width, map.h, Math.ceil(width * map.h / 11000), seed)) {
+    map.decor.push({ ...tuft, x: x + tuft.x });
+  }
+  const random = mulberry32(seed);
+  for (let y = 94; y < map.h - 65; y += 185 + random() * 110) {
+    if (Math.abs(y - entry) < 130 || Math.abs(y - bend) < 105) continue;
+    for (let j = 0; j < 3; j++) {
+      map.trees.push({ x: end - 22 - random() * 20, y: y + j * 32, kind: spec.trees,
+        v: Math.floor(random() * 3), r: 21 + random() * 12, solid: false });
+    }
+  }
+  return map;
+}
+
+export const RAID_MAPS: readonly RaidMapDef[] = RAID_MAP_DEFS.map(def => ({
+  ...def,
+  build: () => {
+    const first = addSouthHouseDoors(def.build(), def.id, 80);
+    const second = addSouthHouseDoors(first, def.id, 60);
+    const layout = clearAuthoredDoorApproaches(addSouthHouseDoors(second, def.id, 60, false), def.id);
+    const dressed = placeLandmark(addCacheRoute(extendEast(layout, def.id), def.id, F_MOVE), def.id, F_MOVE);
+    // Polish only settled road contours, after the existing buildings, gates,
+    // props, routes, room entrances and interaction landmarks are positioned.
+    const completed = def.id === 'spool' ? addMillBranch(dressed, F_MOVE)
+      : def.id === 'skerries' ? addSkerriesBeaches(addAviationIsland(addReefBranch(dressed),F_MOVE|F_BULLET|F_SIGHT,F_VEHICLE_BANK))
+        : districtGeometry(dressed,def.id,F_MOVE);
+    return polishRoadContours(completed,def.id);
+  },
+}));
 
 export function getRaidMap(id: RaidMapId): RaidMapDef {
   return RAID_MAPS.find((map) => map.id === id) ?? RAID_MAPS[0];
@@ -325,7 +427,7 @@ export function buildTrainingMap(): GameMap {
     decor: scatterDecor(2150, 860, 100, 33), trees: [], water: [], pads: [],
     ...connectBuildingRoads([[1670, 380, 1970, 380]], garage.floors, []),
     vehicleSpots: [{ kind: 'pickupF150', x: 1450, y: 380, heading: 0 }],
-    containers: [{ type: 'weaponcase', x: 720, y: 356 }, { type: 'crate', x: 898, y: 408 }],
+    containers: [{ type: 'weaponcase', x: 350, y: 338 }, { type: 'crate', x: 898, y: 408 }],
     extractions: [{ id: 'A', name: '训练出口', x: 1970, y: 380, r: 100 }],
     spawns: [{ x: 150, y: 380, chick: [462, 380] }],
     enemySpots: [{ type: 'chicken', x: 462, y: 380, n: 2 }],
@@ -427,6 +529,7 @@ export const PROP_FOOTPRINT: Partial<Record<SceneryProp['kind'], [number, number
   cactus_plush: [22, 18], sand_dune_plush: [96, 47], pyramid_plush: [90, 90], sphinx_plush: [120, 60],
   oasis_tent: [46, 46], palm_plush: [34, 34],
   plush_toy_bear: [52, 52], plush_toy_fish: [60, 30], cotton_candy: [28, 28],
+  park_pendulum: [100, 64], park_flying_swing: [82, 82], park_sky_tower: [76, 76], park_pirate_ship: [154, 68],
   candy_stand: [34, 34], plush_ferris: [104, 34], plush_carousel: [70, 70],
   toy_train_shelf: [88, 88], toy_train_plush: [58, 14], desert_market: [62, 36], obelisk_plush: [20, 20],
   harbor_freighter:[245,76], harbor_beacon:[36,36], harbor_gantry:[133,70], plant_stack:[37,37], plant_console:[44,25], pyramid_portal:[93,46],
@@ -439,12 +542,12 @@ export const PROP_FOOTPRINT: Partial<Record<SceneryProp['kind'], [number, number
   plush_snowman: [44, 36], ice_duck: [32, 28],
   plush_tower: [56, 52], plush_brazier: [44, 40],
   plush_giant_egg: [62, 46], plush_mushroom_house: [46, 40],
-  hatchery_fuel_pumps: [65, 23], hatchery_fuel_shop: [85, 57],
+  hatchery_fuel_pumps: [65, 23], hatchery_fuel_shop: [85, 57], hatchery_rose_garden: [155, 76],
   frost_watchtower: [39, 39], frost_bunker: [62, 46], gunship_helicopter: [81, 70],
   large_radar_dish: [74, 72],
   plush_camel: [62, 24], pot_stack: [42, 36],
   plush_bouncy_castle: [84, 74], balloon_arch: [88, 16],
-  park_ghost_portal: [96, 25], park_roller_coaster: [250, 70],
+  park_ghost_portal: [96, 25], park_roller_coaster: [284, 70],
   golden_duck_fountain: [88, 70], royal_carriage: [66, 36],
 };
 
@@ -1013,6 +1116,131 @@ function connectBuildingRoads(roads: number[][], floors: Floor[], water: GameMap
   }
   return { roads: result, roadWidths, doorPaving };
 }
+
+/** Add a real, traversable south entrance without moving existing objects or
+ * bypassing scripted gates. The maps presented to this pass are fully dressed. */
+function addSouthHouseDoors(map: GameMap, id: RaidMapId, width: number, widthOfRoad = true): GameMap {
+  if (map.gauntlet || id === 'vehicleRange') return map;
+  const bounds = map.floors.filter(f=>f.roofed);
+  const lane = width + 8, half = lane / 2;
+  const oldRoadCount = map.roads.length - (map.doorPaving?.length ?? 0);
+  const roads = map.roads.slice(0,oldRoadCount);
+  const segments = roads.flatMap(path=>Array.from({length:path.length/2-1},(_,j)=>[path[j*2],path[j*2+1],path[j*2+2],path[j*2+3]] as const));
+  if (!segments.length) return map;
+  let next = map.solids.reduce((m,s)=>Math.max(m,s.id),0)+1;
+  for(const f of bounds){
+    if (f.pyramid || exteriorDoors(f).some(({door,side})=>door.horizontal&&side===1) ||
+        !exteriorDoors(f).length) continue;
+    const inset = f.wallInset ?? 0, face = f.y+f.h+inset;
+    const x0=f.x-inset,x1=f.x+f.w+inset;
+    // Only cut the room's own non-destructible facade slab, never an arena or gate.
+    const walls=map.solids.filter(s=>!s.dead&&s.t===0&&s.kind==='wall'&&s.hp===0&&(s.f&F_MOVE)!==0&&
+      Math.abs(s.y+s.h-face)<.01&&s.h>=12&&s.h<=30&&s.x>=x0-.01&&s.x+s.w<=x1+.01);
+    if (!walls.length || face+72>=map.h) continue;
+    const blockedBoxes=map.solids.filter(s=>!s.dead&&(s.f&F_MOVE)!==0).map(s=>({s,
+      x:s.t===0?s.x:s.x-s.r,y:s.t===0?s.y:s.y-s.r,w:s.t===0?s.w:s.r*2,h:s.t===0?s.h:s.r*2}));
+    const scenery=map.props.flatMap(p=>{
+      if (p.solid===false) return [];
+      const c=collisionPropBox(p), v=propBox(p);
+      if (!c) return [];
+      const w=Math.max(c.hw,v.hw),h=Math.max(c.hh,v.hh);
+      return [{x:p.x-w,y:p.y-h,w:w*2,h:h*2}];
+    });
+    const parked=(map.vehicleSpots??[]).map(v=>({x:v.x-61,y:v.y-61,w:122,h:122}));
+    const joinCandidates=(x:number,y:number)=>{
+      const found:{x:number;y:number;d:number}[]=[];
+      for(const [ax,ay,bx,by] of segments){
+        const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;
+        if(!l) continue;
+        const proj=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/l));
+        const cross=dx ? (x-ax)/dx : NaN;
+        for(const t of [cross,proj,0,.25,.5,.75,1]){
+          if(!Number.isFinite(t)||t<0||t>1)continue;
+          const nx=ax+t*dx,ny=ay+t*dy,d=Math.abs(nx-x)+Math.abs(ny-y);
+          if(d<720)found.push({x:nx,y:ny,d});
+        }
+      }
+      found.sort((a,b)=>a.d-b.d);
+      return found.filter((p,i,a)=>!i || Math.hypot(p.x-a[i-1].x,p.y-a[i-1].y)>4).slice(0,40);
+    };
+    let winner:{wall:Solid;x:number;road:number[];cost:number}|undefined;
+    for(const wall of walls){
+      for(const frac of [.5,.3,.7,.16,.84,.38,.62,.22,.43,.57,.78,...Array.from({length:Math.ceil(wall.w/8)},(_,i)=>(i*8+4)/wall.w)]){
+        const x=wall.x+wall.w*frac;
+        if(x-width/2<wall.x+7||x+width/2>wall.x+wall.w-7)continue;
+        if(winner && winner.cost<35)break;
+        const intersects=(ax:number,ay:number,bx:number,by:number,rx:number,ry:number, ignoreWall=false)=>{
+          if(Math.min(ax,bx)-rx<11||Math.min(ay,by)-ry<11||Math.max(ax,bx)+rx>map.w-11||Math.max(ay,by)+ry>map.h-11)return true;
+          const hits=(box:{x:number;y:number;w:number;h:number})=>segmentIntersectsRect(ax,ay,bx,by,box.x-rx,box.y-ry,box.x+box.w+rx,box.y+box.h+ry);
+          return blockedBoxes.some(b=>!(ignoreWall&&b.s===wall)&&hits(b)) || parked.some(hits) || (widthOfRoad && scenery.some(hits));
+        };
+        if(intersects(x,face-(widthOfRoad?52:41),x,face+(widthOfRoad?55:41),widthOfRoad?Math.min(26,width/2-5):17,15,true))continue;
+        if (!widthOfRoad) {
+          // Tight sites still get a walking entrance if a player-width route
+          // connects the landing to a pre-existing road without crossing obstacles.
+          const r=15, step=22, limit=25;
+          const queue:[number,number][]=[[0,0]], seen=new Set<number>([0]);
+          const nearRoad=(px:number,py:number)=>segments.some(([ax,ay,bx,by])=>{
+            const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;
+            const t=l?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l)):0;
+            return Math.hypot(px-(ax+dx*t),py-(ay+dy*t))<=18&&!intersects(px,py,ax+dx*t,ay+dy*t,r,r);
+          });
+          const landing=face+38;
+          if(intersects(x,landing,x,landing,r,r))continue;
+          let at=0, connected=false;
+          while(at<queue.length && at<1800){
+            const [ix,iy]=queue[at++],px=x+ix*step,py=landing+iy*step;
+            if(nearRoad(px,py)){connected=true;break;}
+            for(const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]){
+              const jx=ix+dx,jy=iy+dy,key=jx*(limit*2+1)+jy;
+              if(Math.abs(jx)>limit||Math.abs(jy)>limit||seen.has(key))continue;
+              seen.add(key);
+              if(!intersects(px,py,x+jx*step,landing+jy*step,r,r))queue.push([jx,jy]);
+            }
+          }
+          if(connected&&(!winner||at<winner.cost))winner={wall,x,road:[],cost:at};
+          if(winner)break;
+          continue;
+        }
+
+        const y=face+8;
+        // Keep the old road network intact; add a connected spur only if the
+        // entire paved width and both turns remain clear in the settled map.
+        for(const join of joinCandidates(x,y)){
+          if(winner && join.d>winner.cost)break;
+          if(Math.abs(join.x-x)<.005&&join.y>y+8){
+            if(!intersects(x,y,x,join.y,half+12,4)){
+              winner={wall,x,road:[x,y,x,join.y],cost:join.d};break;
+            }
+          }
+          for(const depth of [32,62,92,130,178,235,302]){
+            const ty=y+depth, len=depth+Math.abs(join.x-x)+Math.abs(join.y-ty)+12;
+            if(winner&&len>=winner.cost)continue;
+            if(Math.abs(join.x-x)<.005 || intersects(x,y,x,ty,half+12,4) ||
+              intersects(x,ty,join.x,ty,half+12,half+12) ||
+              intersects(join.x,ty,join.x,join.y,half+12,half+12))continue;
+            winner={wall,x,road:Math.abs(join.y-ty)<.005?[x,y,x,ty,join.x,join.y]:[x,y,x,ty,join.x,ty,join.x,join.y],cost:len};
+          }
+        }
+      }
+    }
+    if(!winner)continue;
+    const {wall,x,road}=winner;
+    const gap0=x-width/2,gap1=x+width/2;
+    const index=map.solids.indexOf(wall);
+    map.solids.splice(index,1,{...wall,w:gap0-wall.x},{...wall,id:next++,x:gap1,w:wall.x+wall.w-gap1});
+    (f.doors??=[]).push(doorPassage(x,wall.y+wall.h/2,width,wall.h,true));
+    if(!road.length) {
+      map.pads.push({type:'base',x:x-width*.55,y:face+3,w:width*1.1,h:29});
+      continue;
+    }
+    (map.roadWidths??=map.roads.map(()=>ROAD_EDGE_WIDTH)).push(lane);
+    map.roads.push(road);
+    (map.doorPaving??=[]).push({x:x-lane/2,y:face+8,w:lane,h:Math.min(road[3]-road[1],28),floor:f.name});
+  }
+  return map;
+}
+
 
 function railClearance(prop: SceneryProp, x: number, y: number): number {
   if (!prop.railLoop) return Infinity;
@@ -1868,7 +2096,7 @@ function buildHatchery(): GameMap {
       { x: 110, y: 430, chick: [560, 760] }, { x: 560, y: 150, chick: [1200, 600] },
       { x: 2200, y: 520, chick: [1850, 760] }, { x: 200, y: 1500, chick: [700, 1360] },
     ],
-    extractions: [{ id: 'A', name: '北岸吊桥', x: 120, y: 220, r: 72 }, { id: 'B', name: '东侧排水门', x: 2160, y: 1430, r: 72 }],
+    extractions: [{ id: 'A', name: '北岸小径', x: 120, y: 220, r: 72 }, { id: 'B', name: '东侧排水门', x: 2160, y: 1430, r: 72 }],
     enemySpots: [
       // Keep a full-size route through the court. The queen's 60-unit body is
       // wider than the regular enemy navigation margin.
@@ -1896,7 +2124,7 @@ function buildHatchery(): GameMap {
       { name: '南街商坊', x: -350, y: 900, w: 3000, h: 950 },
     ],
   }, 350, 250, 3000, 2100), 'hatchery');
-  return dressWetlands(map, overlapsRoad, propBox, mulberry32(84519));
+  return dressHatcheryRoseGarden(dressWetlands(map, overlapsRoad, propBox, mulberry32(84519)));
 }
 
 /** 霜锋哨站：两名首领分守冻土广场两端，冰湖把战场切成两条推进路线。 */
@@ -2420,7 +2648,7 @@ function openMapPatrols(points: ReadonlyArray<readonly [EnemyType, number, numbe
 }
 
 function buildSkerries():GameMap{
-  const w=3200,h=2400,coast=makeSeascape(w,h);
+  const w=3904,h=2400,coast=extendAviationCoast(makeSeascape(w,h));
   const rooms=buildRooms([
     // 双门机库：西门通停机坪，南门通码头；两排货架避开穿堂路线。
     {name:'空邮机库',x:1550,y:978,w:228,h:174,floor:'tile',roofStyle:'rounded',
@@ -2503,7 +2731,26 @@ function buildSkerries():GameMap{
     ['chicken', 802, 1768], ['chicken', 760, 550], ['lookout', 2566, 1768],
     ['chicken', 2440, 886], ['chicken', 1264, 1306], ['bandit', 2487, 2022],
     ['chicken', 2022, 627], ['chicken', 1557, 844],
+    // Tide pools: two solitary scouts at Windmill Cape and the west beach,
+    // two pairs on the south bank of Airmail and west of the lighthouse lodge.
+    ['tideCrab', 840, 240], ['tideCrab', 1080, 1100],
+    ['tideCrab', 1400, 1480], ['tideCrab', 1520, 1500],
+    ['tideCrab', 2380, 1020], ['tideCrab', 2400, 1100],
   ]));
+  // Hand-placed pairs lean away from one another. Append after the seeded groves
+  // and patrols so none of the existing tree rolls or gameplay footprints change.
+  const coconuts = [
+    [100,1260,25,3.2], [130,1130,23,.9], [290,730,24,2.7], [700,1060,28,.6], // harbour
+    [970,180,23,2.1], [1200,530,25,.2], // windmill cape
+    [1050,1390,22,3.5], [1820,1110,26,.6], // airfield
+    [2050,130,23,4], [2280,380,28,.8], // north beacon
+    [2930,1380,31,3.4], [3000,1310,24,.7], // east lighthouse
+    [2090,1930,25,2.5], [1110,1910,25,.4], [650,2200,25,3.3], [1640,1940,23,.1], // south coast
+  ];
+  for (const [x,y,r,v] of coconuts) {
+    if (free(x,y,r+5) && !map.containers.some(c=>Math.hypot(c.x-x,c.y-y)<r+64))
+      map.trees.push({x,y,r,v,kind:'palm',solid:false});
+  }
   return map;
 }
 
@@ -2576,16 +2823,54 @@ function buildSpool(): GameMap {
     ['chicken', 1012, 1096], ['chicken', 1474, 634], ['chicken', 676, 1264],
     ['chicken', 1138, 928], ['lookout', 1348, 298],
   ]));
-  return meadow;
+  return addMendingNook(meadow);
+}
+
+// Add personal-scale exploration after the seeded meadow is dressed. Keep
+// original world RNG, boxes and road approaches byte-for-byte until this point.
+function addMendingNook(map: GameMap): GameMap {
+  const wall = map.solids.find(s=>s.kind==='wall' && s.x===350 && s.y===245 && s.w===18 && s.h===380);
+  const barn = map.floors.find(f=>f.x===368 && f.y===263);
+  if(!wall || !barn || !barn.doors) return map;
+  const floorY=368.5, gap=104, top=floorY-gap/2, bottom=floorY+gap/2;
+  let id=map.solids.reduce((m,s)=>Math.max(m,s.id),-1)+1;
+  const tip={...wall,id:id++,y:bottom,h:wall.y+wall.h-bottom};
+  wall.h=top-wall.y;
+  map.solids.push(tip);
+  barn.doors.push(doorPassage(359,floorY,gap,18,false));
+  // Door paving and its approach roads share the same ordered suffix.
+  const split=map.roads.length-(map.doorPaving?.length ?? 0);
+  const widths=map.roadWidths ??= map.roads.map(() => ROAD_EDGE_WIDTH);
+  map.roads.splice(split,0,[160,floorY,342,floorY],[255,floorY,255,462,270,494]);
+  widths.splice(split,0,59,40);
+  map.pads.push({type:'base',x:218,y:468,w:113,h:147});
+  map.props.push(...([
+    ['signpost',309,427,.78],['wood_bench',305,553,.67],['potted_flower',247,553,.83],
+    ['potted_flower',318,510,.78],['hay_bale',307,594,.62],
+  ] as const).map(([kind,x,y,scale]):SceneryProp=>({kind,x,y,scale,rot:0,solid:false})));
+  const cache={type:'crate',x:263,y:589,fixedItem:'sock'};
+  map.containers.push(cache);
+  const def=CONTAINER_DEFS[cache.type];
+  map.solids.push({id:id++,t:0,x:cache.x-def.w/2,y:cache.y-def.h/2,w:def.w,h:def.h,r:0,
+    f:F_MOVE,kind:'container',v:0,stamp:0,dead:false,hp:0});
+  // Only remove decorative vegetation intersecting the newly tailored cloth.
+  map.trees=map.trees.filter(t=>t.solid!==false ||
+    !(t.x+t.r>213 && t.x-t.r<337 && t.y+t.r>460 && t.y-t.r<620)
+      && !overlapsRoad(map,t.x,t.y,t.r,t.r));
+  map.decor=map.decor.filter(d=>!(d.x>218 && d.x<331 && d.y>468 && d.y<615));
+  return map;
 }
 
 function buildPlayland(): GameMap {
   const w = 3600, h = 1800;
   const rooms = buildRooms([
-    { name: '玩具箱库房', x: 1620, y: 300, w: 480, h: 320, floor: 'concrete', doors: [['s', 0.45], ['w', 0.55]],
+    { name: '玩具箱库房', x: 1620, y: 300, w: 480, h: 320, floor: 'concrete', doors: [['s', 0.45], ['w', 0.55], ['e', .60]],
       loot: [['crate', 0.2, 0.25], ['weaponcase', 0.8, 0.3], ['safe', 0.5, 0.85]] },
     { name: '冰激凌小屋', x: 330, y: 1195, w: 380, h: 235, floor: 'wood', doors: [['n', .5], ['s', .5]] },
     { name: '缝影鬼屋', x: 2500, y: 315, w: 400, h: 250, floor: 'wood', doors: [['s', .5], ['e', .5]] },
+    { name: '冰淇淋店', x: 786, y: 368, w: 158, h: 104, floor: 'wood', doors: [['s', .5]], doorWidth: 96 },
+    { name: '汉堡店', x: 2360, y: 1114, w: 160, h: 102, floor: 'wood', doors: [['n', .5]], doorWidth: 96 },
+    { name: '乐园售票处', x: 2900, y: 1114, w: 160, h: 102, floor: 'wood', doors: [['n', .5]], doorWidth: 96 },
   ]);
   const extraCover: Cover[] = [
     ['sandbag', 760, 640, 190, 26], ['sandbag', 1560, 640, 190, 26],
@@ -2646,9 +2931,14 @@ function buildPlayland(): GameMap {
     {kind:'park_ribbon_tree',x:170,y:576,rot:0,scale:1},
     {kind:'park_popcorn',x:870,y:1280,rot:0,scale:1},
     {kind:'park_macaron',x:1460,y:1280,rot:0,scale:1},
+    ...([[730,433,.18],[994,471,-.26],[2350,1089,-.1],[2558,1092,.14],[2870,1094,-.08],[3068,1090,.12],
+      [2354,1249,.1],[2878,1252,-.12],[2934,701,.12],[3450,692,0]] as const).map(([x,y,rot]) =>
+      ({kind:'park_flowerbed' as const,x,y,rot,scale:.86,solid:false as const})),
+    ...([[738,469],[979,419],[2317,1152],[2565,1160],[2844,1160],[3076,1160],[2825,1242],[2880,696]] as const)
+      .map(([x,y],i)=>({kind:'palace_topiary' as const,x,y,rot:(i%3-1)*.25,scale:.64,solid:false as const})),
     {kind:'park_bell',x:1070,y:540,rot:0,scale:1},
   ];
-  return furnishHaunt(withBiomeArt({
+  const park = furnishHaunt(withBiomeArt({
     w, h, water: [], props,
     solids: raidSolids(w, h, [...rooms.cover, ...extraCover], [], [[1330, 410], [1200, 1350], [760, 900], [1640, 900]]),
     floors: [
@@ -2664,13 +2954,15 @@ function buildPlayland(): GameMap {
       [80, 760, 3500, 760], [80, 1040, 3500, 1040],
       [2700, 655, 2700, 1040], [3240, 635, 3240, 760],
       [3275, 1040, 3275, 1178], [3480, 1040, 3480, 1178],
+      [2440, 1040, 2440, 1102], [2980, 1040, 2980, 1102],
+      [865, 484, 1002, 484, 1002, 760],
       [500, 460, 500, 1040], [1840, 646, 1840, 710, 1900, 760, 1900, 1040],
       [1200, 480, 1200, 610], [1200, 1090, 1200, 1300],
     ],
     pads: [...rooms.pads, { type: 'parking', x: 90, y: 1510, w: 360, h: 250 }],
     containers: [
       ...rooms.containers,
-      { type: 'crate', x: 355, y: 528 }, { type: 'toolbox', x: 720, y: 360 }, { type: 'medbox', x: 555, y: 602 },
+      { type: 'crate', x: 355, y: 528, fixedItem:'park_lost_ticket' }, { type: 'toolbox', x: 720, y: 360 }, { type: 'medbox', x: 555, y: 602 },
       { type: 'medbox', x: 390, y: 1260 }, { type: 'duffel', x: 650, y: 1280 }, { type: 'crate', x: 420, y: 1370 },
       { type: 'toolbox', x: 1715, y: 1338 }, { type: 'medbox', x: 1995, y: 1226 }, { type: 'duffel', x: 1870, y: 1398 },
       { type: 'crate', x: 700, y: 900 }, { type: 'medbox', x: 1700, y: 900 },
@@ -2680,6 +2972,9 @@ function buildPlayland(): GameMap {
       { type: 'coin_pile', x: 800, y: 1560 }, { type: 'duffel', x: 1600, y: 1300 },
       { type: 'crate', x: 2585, y: 392 }, { type: 'duffel', x: 2840, y: 505 },
       { type: 'toolbox', x: 3055, y: 597 },
+      { type: 'treasure_chest', x: 3018, y: 1248, fixedItem:'park_souvenir' },
+      { type: 'treasure_chest', x: 2748, y: 1253 }, { type: 'crate', x: 3379, y: 678 },
+      { type: 'medbox', x: 967, y: 368 }, { type: 'crate', x: 2435, y: 1288 }, { type: 'toolbox', x: 2945, y: 1274 },
     ],
     spawns: [
       { x: 140, y: 500, chick: [560, 900] }, { x: 2260, y: 500, chick: [1840, 900] },
@@ -2688,6 +2983,9 @@ function buildPlayland(): GameMap {
     extractions: [{ id: 'A', name: '西乐园门', x: 240, y: 260, r: 74 }, { id: 'B', name: '东乐园门', x: 2160, y: 260, r: 74 }],
     enemySpots: [
       { type: 'teddyBear', x: 1200, y: 1140, n: 1 },
+      { type: 'bellFinch', x: 1100, y: 421, n: 1 }, { type: 'crumbMouse', x: 1410, y: 515, n: 1 },
+      { type: 'springHare', x: 2525, y: 690, n: 1 }, { type: 'crumbMouse', x: 2820, y: 1180, n: 1 },
+      { type: 'springHare', x: 3132, y: 928, n: 1 },
       { type:'smokeRunner', x: 946, y: 870, n: 1 },
       { type:'smokeRunner', x: 1500, y: 870, n: 1 },
       { type:'svdSharpshooter', x: 1120, y: 633, n: 1 },
@@ -2713,6 +3011,73 @@ function buildPlayland(): GameMap {
       { name: '东侧小食街', x: 2400, y: 1040, w: 580, h: 760 },
     ],
   }, 'playland'), F_MOVE | F_BULLET);
+  // Fixed display rides between the promenades. Keep seeded scenery and navigation unchanged.
+  park.props.push(
+    { kind: 'park_pendulum', x: 2510, y: 906, rot: -Math.PI / 2, scale: .86, solid: false },
+    { kind: 'park_flying_swing', x: 2455, y: 1410, rot: 0, scale: 1, solid: false },
+    { kind: 'park_sky_tower', x: 2910, y: 900, rot: 0, scale: 1, solid: false },
+    { kind: 'park_pirate_ship', x: 3330, y: 904, rot: 0, scale: 1, solid: false },
+  );
+  // Small ornamental islands frame the sunny promenade; not cover bodies.
+  // An island has a canopy anchor, an asymmetrical hedge and two flower skirts.
+  const beds = [
+    [320,345,-.2,0], [610,284,.2,1], [1120,298,-.18,2], [1470,398,.23,0],
+    [1940,370,-.15,1], [2380,324,.22,2], [2975,350,-.16,0], [3420,295,.28,2],
+    [600,900,-.14,1], [1025,899,.25,2], [1584,886,-.28,0], [2110,910,.18,1],
+    [2782,876,.19,2], [3075,911,-.14,1], [3513,907,-.15,0],
+    [274,1060,.23,0], [756,1170,-.26,2], [967,1173,.22,1], [1510,1171,-.15,0],
+    [1819,1130,-.28,1], [2080,1510,.13,2], [2260,1545,-.22,0],
+    [2637,1400,.15,1], [2852,1490,-.2,0], [3448,1672,.18,2],
+  ] as const;
+  const treeGreens=['#7fae56','#91b973','#699451'];
+  const shrubGreens=['#8bb55c','#a3bd6a','#6d9e60'];
+  const petals=['#fff4d1','#f7b4cd','#f5cd62'];
+  const portals=park.floors.flatMap(f=>(f.doors??[]));
+  const occupies=(x:number,y:number,rx:number,ry:number,ox:number,oy:number,rw:number,rh:number)=>
+    Math.abs(x-ox)<rx+rw && Math.abs(y-oy)<ry+rh;
+  const garden: SceneryProp[]=[];
+  const scatter=(kind:SceneryProp['kind'], x:number,y:number,rot:number,scale:number,paint:string) => {
+    const [a,b]=kind==='park_garden_tree'?[32,28]:kind==='park_garden_shrub'?[23,18]:[39,22];
+    const rx=(a*Math.abs(Math.cos(rot))+b*Math.abs(Math.sin(rot)))*scale;
+    const ry=(a*Math.abs(Math.sin(rot))+b*Math.abs(Math.cos(rot)))*scale;
+    if(x-rx<30||y-ry<30||x+rx>w-30||y+ry>h-30||overlapsRoad(park,x,y,rx,ry)||
+      overlapsDoor(portals,x,y,rx+6,ry+6)||railClearance(train,x,y)<Math.max(rx,ry)+26) return;
+    if(park.floors.some(f=>(f.roofed||f.x===3080&&f.y===1180)&&
+      occupies(x,y,rx+10,ry+10,f.x+f.w/2,f.y+f.h/2,f.w/2,f.h/2))) return;
+    // Reserve both ghost-house approaches and the landing zones on the new south shop exits.
+    if([[2700,622,85,106],[2935,436,104,79],[2440,1251,72,39],[3012,1252,68,40]]
+      .some(([ox,oy,rw,rh])=>occupies(x,y,rx,ry,ox,oy,rw,rh))) return;
+    if([...park.spawns,...park.extractions,...park.containers,...park.enemySpots]
+      .some(q=>occupies(x,y,rx,ry,q.x,q.y,'r' in q?q.r:32,'r' in q?q.r:32))) return;
+    if(park.props.some(p=>{const b=propBox(p);return occupies(x,y,rx+7,ry+7,b.x,b.y,b.hw,b.hh);}))return;
+    if(park.trees.some(t=>Math.hypot(x-t.x,y-t.y)<Math.max(rx,ry)+26))return;
+    if(garden.some(p=>Math.hypot(x-p.x,y-p.y)<32))return;
+    garden.push({kind,x,y,rot,scale,paint,solid:false});
+  };
+  for(const [i,[x,y,rot,tint]] of beds.entries()){
+    const side=i%2===0?1:-1;
+    scatter('park_garden_tree',x,y,rot,1+(i%3)*.15,treeGreens[tint]);
+    scatter('park_garden_shrub',x+side*53,y+18,rot+.28,.76+(i%4)*.14,shrubGreens[tint]);
+    scatter('park_flowerbed',x-side*39,y+44,rot-.13,.78+(i%3)*.1,petals[tint]);
+    scatter('park_flowerbed',x+side*31,y-41,rot+.08,.66+(i%3)*.1,petals[(tint+1)%3]);
+  }
+  park.props.push(...garden);
+
+  // Loading wicket: keep the path level with the warehouse aisle.
+  park.pads.push({type:'base',x:2101,y:444,w:240,h:94});
+  park.props.push(
+    {kind:'signpost',x:2163,y:417,rot:.1,scale:.8,solid:false},
+    {kind:'park_flowerbed',x:2320,y:553,rot:.1,scale:.65,solid:false},
+    {kind:'wood_bench',x:2318,y:416,rot:0,scale:.7,solid:false},
+  );
+  // Append after biome scatter to keep the old container order stable.
+  const parcel={type:'toolbox',x:2298,y:491,fixedItem:'magnet'};
+  const def=CONTAINER_DEFS[parcel.type];
+  park.containers.push(parcel);
+  park.solids.push({id:park.solids.reduce((n,s)=>Math.max(n,s.id+1),0),t:0,
+    x:parcel.x-def.w/2,y:parcel.y-def.h/2,w:def.w,h:def.h,r:0,
+    f:F_MOVE,kind:'container',v:0,stamp:0,dead:false,hp:0});
+  return park;
 }
 
 /** 鸭王王宫：双宝库提供顶级装备，鸭王在大厅轮换四种招式。 */
@@ -2970,8 +3335,7 @@ function buildMausoleum(): GameMap {
       ]),
     ],
     spawns: [{ ...entry, chick: [entry.x, entry.y] }],
-    extractions: [{ id: 'A', name: '西侧塌墙', x: 102, y: 1979, r: 67 },
-      { id: 'B', name: '东侧塌墙', x: 3298, y: 1979, r: 67 }],
+    extractions: [{ id: 'A', name: '归家星线门', x: center, y: 426, r: 66 }],
     enemySpots: [
       { type: 'frostMarshal', x: 523, y: 2353, n: 1 },
       { type: 'ironGuard', x: 2890, y: 2352, n: 1 },
@@ -3600,6 +3964,10 @@ export function buildMap(): GameMap {
     { type: 'bandit', x: 2400, y: 1510, n: 1 }, // warehouse approach
     { type: 'lookout', x: 2760, y: 2050, n: 1 }, // southeast rail district
   );
+  // Open the mall's south entry court after all seeded placement/loot settles.
+  // Changing the authored partition earlier would reseed the island's scattered scenery.
+  settled.solids = settled.solids.filter(s => !(s.t === 0 && s.kind === 'wall' &&
+    s.x === 1867 && s.y === 1045 && s.w === T && s.h === 79));
   return settled;
 }
 

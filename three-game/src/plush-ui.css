@@ -815,7 +815,7 @@
 .plush-ui .pl-loot-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pl-ink); font-size: .75rem; font-weight: 700; }
 .plush-ui .pl-loot-item b { color: var(--pl-red); font-family: "DuckOps Numbers", sans-serif; font-size: .85rem; }
 .plush-ui .pl-loot-item[data-lost="true"]::after {
-  content: "已丢失";
+  content: attr(data-lost-label);
   position: absolute;
   inset: 0;
   display: grid;
@@ -2607,4 +2607,60 @@
   .plush-ui .settings-controls details[open] {max-height:15dvh!important}
   .plush-ui .lobby-dialog:has(.lobby-settings) {max-height:96dvh}
   .plush-ui .lobby-dialog:has(.lobby-settings) .lobby-dialog-header {padding-block:4px;min-height:36px}
+}
+
+/* Quackhaul home felt binding. A soft raised edge, not a noise texture. */
+.plush-ui .lobby[data-stage="home"] .lobby-wordmark {
+  background:linear-gradient(173deg,#fff0cd 0%,#f7d9a6 58%,#efc68e);
+  color:#803c35;
+  border:4px solid #fff2d7;
+  border-radius:22px;
+  rotate:-1.2deg;
+  padding:.43em .73em .5em;
+  text-shadow:0 1.5px 0 #fff7e5;
+  box-shadow:0 0 0 2px #e5b17d,0 5px 0 2px #9e6b48,0 8px 20px #43312056,inset 0 2px 4px #fff8;
+}
+.plush-ui .lobby[data-stage="home"] .lobby-wordmark::before {background:none;box-shadow:none}
+.plush-ui .lobby[data-stage="home"] .lobby-wordmark::after {
+  inset:5px;border:1.5px dashed #b77b5e;border-radius:14px;box-shadow:none;
+}
+.plush-ui .lobby[data-stage="home"] :is(.lobby-home-actions,.lobby-tools) button.lobby-button {
+  --home-face:#ffedcf;--home-shade:#ebc79b;--home-lip:#f9dfb8;--home-thread:#b78c64;--home-rim:#a77851;
+  position:relative;
+  isolation:isolate;
+  border:2px solid var(--home-lip) !important;
+  border-image:none !important;
+  border-radius:16px !important;
+  background:linear-gradient(178deg,var(--home-face),var(--home-shade)) !important;
+  color:#4f3228;
+  padding-inline:clamp(8px,1.15vw,15px);
+  line-height:1.15;
+  text-shadow:none;
+  filter:none;
+  clip-path:none;
+  box-shadow:0 0 0 2px var(--home-lip),0 3px 0 2px var(--home-rim),0 4px 7px #50332347,inset 0 2px 3px #fffa !important;
+}
+.plush-ui .lobby[data-stage="home"] :is(.lobby-home-actions,.lobby-tools) button.lobby-button::before {content:none}
+.plush-ui .lobby[data-stage="home"] :is(.lobby-home-actions,.lobby-tools) button.lobby-button::after {
+  content:"";position:absolute;inset:3px;border:1px dashed var(--home-thread);border-radius:10px;
+  background:none;box-shadow:none;pointer-events:none;
+}
+.plush-ui .lobby[data-stage="home"] .lobby-home-actions button.lobby-primary {
+  --home-face:#ffda88;--home-shade:#efa85c;--home-lip:#fcd393;--home-thread:#a85e42;--home-rim:#a75d3f;
+  color:#5c2d22;
+}
+.plush-ui .lobby[data-stage="home"] :is(.lobby-home-actions,.lobby-tools) button.lobby-button:hover {filter:brightness(1.045)}
+.plush-ui .lobby[data-stage="home"] :is(.lobby-home-actions,.lobby-tools) button.lobby-button:focus-visible {
+  outline:3px solid #34887b;outline-offset:3px;
+}
+.plush-ui .lobby[data-stage="home"] :is(.lobby-home-actions,.lobby-tools) button.lobby-button:active {translate:0 2px}
+.plush-ui .lobby[data-stage="home"] .lobby-tools button.lobby-settings-trigger {padding-inline:0;color:#70402d}
+.plush-ui .lobby[data-stage="home"] .lobby-settings-trigger svg {display:block;flex:0 0 20px;width:20px;height:20px;color:#70402d;position:relative;z-index:1}
+@media(max-width:540px) and (orientation:portrait){
+  .plush-ui .lobby[data-stage="home"] .lobby-wordmark {font-size:clamp(1.2rem,6.4vw,1.7rem);padding:.42em .56em}
+  .plush-ui .lobby[data-stage="home"] .lobby-tools{gap:.38rem}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .plush-ui .lobby[data-stage="home"] .lobby-home-actions{gap:clamp(6px,1.8dvh,9px)}
+  .plush-ui .lobby[data-stage="home"] .lobby-home-actions button.lobby-button{font-size:clamp(12px,3.7dvh,17px)}
 }

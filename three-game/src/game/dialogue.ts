@@ -7,7 +7,7 @@ import { CAPTORS } from './captor-reunion';
 export const OPERATOR_SCENES = ["deploy","zone","loot","lowHealth","rescue","extract","failed","idle","travel","exit","boss"] as const;
 export type DialogueScene = typeof OPERATOR_SCENES[number];
 export type BuddyScene = Extract<DialogueScene, 'travel' | 'zone' | 'loot' | 'lowHealth' | 'exit' | 'idle'>;
-export const DIALOGUE_BOSSES = ["blackSail","harvest","goose","harborBoss","foundryBoss","broodQueen","frostMarshal","ironGuard","flameAce","radarWarden","pharaohFalcon","teddyBear","duckKing"] as const satisfies readonly EnemyType[];
+export const DIALOGUE_BOSSES = ["blackSail","harvest","goose","harborBoss","foundryBoss","broodQueen","frostMarshal","ironGuard","flameAce","radarWarden","pharaohFalcon","teddyBear","duckKing","cookieCat"] as const satisfies readonly EnemyType[];
 export type DialogueBoss = typeof DIALOGUE_BOSSES[number];
 export type DialogueSpeaker = CharacterId | DialogueBoss;
 
@@ -43,9 +43,13 @@ export const BUDDY_PAIRS = [
 ] as const satisfies readonly (readonly [CharacterId, CharacterId, BuddyScene])[];
 
 const BUDDY_COOLDOWN = 32;
-const PRIORITY = { ambient: 0, deploy: 1, combat: 2, rescue: 3, intro: 4, result: 5 } as const;
+const PRIORITY = { ambient: 0, deploy: 1, keepsake: 1.5, combat: 2, rescue: 3, intro: 4, result: 5 } as const;
 type DialogueKind = keyof typeof PRIORITY;
-export interface DialogueBeat { speaker: DialogueSpeaker; key: string }
+export interface DialogueBeat {
+  speaker: DialogueSpeaker;
+  key: string;
+  chat?: { zh: string; en: string; compactEN?: string; compactZH?: string; radio: boolean; toy: boolean };
+}
 export interface DialogueLine extends DialogueBeat { alpha: number }
 interface Sequence {
   id: string;
@@ -54,6 +58,7 @@ interface Sequence {
   index: number;
   age: number;
   expires: number;
+  heard?: () => void;
 }
 
 export function operatorBeats(speaker: CharacterId, scene: DialogueScene): [DialogueBeat, DialogueBeat] {
@@ -121,6 +126,20 @@ export class RaidDialogue {
     return { ...current.beats[current.index], alpha };
   }
 
+  // Queue behind scripted rescues and boss warnings. Duplicates in one
+  // raid (including the companion's free pattern) never repeat the line.
+  keepsake(item: import('./home-keepsakes').HomeKeepsake | undefined, operator: CharacterId, pattern = false) {
+    if (!item) return;
+    const id = 'keepsake.' + item.id;
+    if (this.played.has(id)) return;
+    this.played.add(id);
+    const zh = pattern ? item.name.zh + '绣样！' + item.zh : item.zh;
+    const en = pattern ? item.name.en + ' pattern! ' + item.en : item.en;
+    this.enqueue(id, 'keepsake', [{
+      speaker: 'duck', key: id, chat: { zh, en, radio: operator !== 'duck', toy: false },
+    }]);
+  }
+
   get resultPending() {
     return this.pending('result');
   }
@@ -156,6 +175,29 @@ export class RaidDialogue {
     }
     const kind = scene === 'deploy' ? 'deploy' : scene === 'lowHealth' ? 'combat' : 'ambient';
     this.enqueue(scene, kind, [this.variant(operator, scene)], kind === 'deploy' ? Infinity : 8);
+  }
+
+  hasChat(id: string) {
+    return this.current?.id === 'bedroom.' + id && !!this.current.heard;
+  }
+
+  cancelChat(id?: string) {
+    if (this.current?.heard && (id === undefined || this.hasChat(id))) this.current = undefined;
+  }
+
+  get canChat() {
+    return (!this.current || (this.current.kind === 'ambient' && !this.current.heard))
+      && this.waiting.every(s => s.kind === 'ambient' && !s.heard);
+  }
+
+  /** An explicit interaction can take over generic idle chatter, never an intro,
+   *  an active exchange, a combat warning, a rescue, or a raid result. */
+  chat(id: string, beats: readonly DialogueBeat[], heard: () => void) {
+    if (!this.canChat || !beats.length) return false;
+    this.waiting.length = 0;
+    this.current = {id:'bedroom.' + id, kind:'ambient', beats, index:0, age:0, expires:Infinity, heard};
+    this.nextSoloAt = this.time + lineDuration('ambient') * beats.length + 4;
+    return true;
   }
 
   private crewRadio?: readonly DialogueBeat[];
@@ -203,6 +245,31 @@ export class RaidDialogue {
     ] : rescueBeats(player, partner));
   }
 
+  parkTicket(operator: CharacterId, step:'locked'|'found'|'claimed') {
+    const id='story.park.ticket.'+step;
+    if (this.played.has(id)) return;
+    this.played.add(id);
+    this.enqueue(id,'ambient',[{speaker:operator,key:id}],7);
+  }
+
+  hauntDoor(outside: boolean): boolean {
+    const id = 'story.haunt.exit';
+    if (!outside) {
+      // Even a delayed line behind a boss intro must not play back inside.
+      if (this.current?.id === id) this.current = undefined;
+      this.waiting = this.waiting.filter(s => s.id !== id);
+      return false;
+    }
+    if (!this.played.has('rescue') || this.played.has(id)) return false;
+    this.played.add(id);
+    // A fast exit replaces the rest of the generic rope exchange, not a boss
+    // introduction or a result. Don't wait ten seconds to react to the door.
+    if (this.current?.id === 'rescue') this.current = undefined;
+    this.waiting = this.waiting.filter(s => s.id !== 'rescue');
+    this.enqueue(id, 'rescue', [{ speaker: 'hamster', key: id }, {speaker:'hamster',key:'story.haunt.ticketJoke'}]);
+    return true;
+  }
+
   bossIntro(operator: CharacterId, boss: DialogueBoss, enemy: number) {
     const id = entranceId(enemy);
     if (this.played.has(id)) return;
@@ -247,7 +314,7 @@ export class RaidDialogue {
     while (true) {
       let best = -1;
       for (const [index, sequence] of this.waiting.entries()) {
-        if (warning && sequence.kind === 'combat') continue;
+        if (warning && (sequence.kind === 'combat' || sequence.kind === 'keepsake')) continue;
         if (best < 0 || PRIORITY[sequence.kind] > PRIORITY[this.waiting[best].kind]) best = index;
       }
       const next = best >= 0 ? this.waiting[best] : undefined;
@@ -266,7 +333,10 @@ export class RaidDialogue {
       }
       dt -= remaining;
       current.age = 0;
-      if (++current.index >= current.beats.length) this.current = undefined;
+      if (++current.index >= current.beats.length) {
+        this.current = undefined;
+        current.heard?.();
+      }
     }
   }
 }

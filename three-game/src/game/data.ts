@@ -45,40 +45,40 @@ export const LOOT: ItemDef[] = [
   L('corn', '玉米棒', '🌽', 0, 900),
   L('bolt', '螺丝钉', '🔩', 0, 1400),
   L('tissue', '卷纸', '🧻', 0, 1000),
-  L('sock', '旧袜子', '🧦', 0, 600),
+  L('sock', '星星袜', 'snug:sock', 0, 600),
   L('can', '午餐肉罐头', '🥫', 1, 3200),
   L('battery', '电池', '🔋', 1, 4200),
   L('torch', '手电筒', '🔦', 1, 3800),
   L('wrench', '扳手', '🔧', 1, 4800),
   L('coffee', '速溶咖啡', '☕', 1, 2900),
   L('magnet', '强力磁铁', '🧲', 1, 3500),
-  L('radio', '军用对讲机', '📻', 2, 12500),
-  L('hdd', '机械硬盘', '💽', 2, 14800),
-  L('watch', '机械表', '⌚', 2, 16500),
+  L('radio', '鸭掌邮票', 'snug:radio', 2, 12500),
+  L('hdd', '风车八音盒', 'snug:hdd', 2, 14800),
+  L('watch', '白兔怀表', 'snug:watch', 2, 16500),
   L('scope', '望远镜', '🔭', 2, 13200),
   L('pad', '游戏手柄', '🎮', 2, 11000),
-  L('chem', '化学试剂', '🧪', 2, 15500),
-  L('tablet', '军用平板', '📱', 3, 36000),
-  L('drone', '侦察无人机', '🚁', 3, 48000),
-  L('camera', '古董相机', '📷', 3, 32000),
-  L('chip', '加密芯片', '💾', 3, 42000),
-  L('micro', '显微镜', '🔬', 3, 38000),
-  L('vase', '古董花瓶', '🏺', 4, 118000),
-  L('gold', '一袋金币', '💰', 4, 135000),
-  L('laptop', '军用笔记本', '💻', 4, 108000),
+  L('chem', '瓶中灯塔', 'snug:chem', 2, 15500),
+  L('tablet', '月牙弯针', 'snug:tablet', 3, 36000),
+  L('drone', '双座糖果轮', 'snug:drone', 3, 48000),
+  L('camera', '草莓相机', 'snug:camera', 3, 32000),
+  L('chip', '窗格地址牌', 'snug:chip', 3, 42000),
+  L('micro', '蝴蝶放大镜', 'snug:micro', 3, 38000),
+  L('vase', '鲸鱼花瓶', 'snug:vase', 4, 118000),
+  L('gold', '巧克力金币', 'snug:gold', 4, 135000),
+  L('laptop', '围巾小夜灯', 'snug:laptop', 4, 108000),
   L('crown', '鸭王王冠', '👑', 4, 168000),
-  L('statue', '神秘石像', '🗿', 4, 125000),
-  L('heart', '鸭之心', '💎', 5, 980000),
-  L('tear', '池塘之泪', '🔮', 5, 720000),
-  L('brain', '量子鸭脑', '🧠', 5, 650000),
-  L('trophy', '黄金奖杯', '🏆', 5, 540000),
-  L('rocket', '火箭模型', '🚀', 5, 480000),
+  L('statue', '晚安蛋', 'snug:statue', 4, 125000),
+  L('heart', '熊熊对讲机', 'snug:heart', 5, 980000),
+  L('tear', '红结驼铃', 'snug:tear', 5, 720000),
+  L('brain', '枕边星绣章', 'snug:brain', 5, 650000),
+  L('trophy', '胡萝卜奖杯', 'snug:trophy', 5, 540000),
+  L('rocket', '萝卜火箭', 'snug:rocket', 5, 480000),
   // 空军基地专属战利品
   L('rivet', '航空铆钉', '🔩', 0, 1200),
   L('pilot_badge', '飞行员徽章', '🎖️', 2, 14000),
-  L('flight_log', '飞行记录仪', '📔', 3, 38000),
-  L('jet_part', '引擎部件', '⚙️', 4, 130000),
-  L('ace_helmet', '王牌头盔', '🪖', 5, 520000),
+  L('flight_log', '纸飞机地图', 'snug:flight_log', 3, 38000),
+  L('jet_part', '彩虹风车', 'snug:jet_part', 4, 130000),
+  L('ace_helmet', '飞行鸭玩偶', 'snug:ace_helmet', 5, 520000),
 ];
 
 export const LOOT_BY_RARITY: ItemDef[][] = [0, 1, 2, 3, 4, 5].map((r) => LOOT.filter((i) => i.rarity === r));
@@ -175,6 +175,7 @@ export interface WeaponDef {
 
 export const NPC_LOADOUTS: Record<string, WeaponDef> = {
   pistol: { id: 'pistol', name: 'M9 鸭牌手枪', short: 'M9', tier: 0, dmg: 26, rate: 4.6, mag: 12, reload: 1.0, spread: 0.035, pellets: 1, speed: 1350, range: 720, shake: 0.1, kick: 3, noise: 520, sound: 'pistol', value: 3000, len: 12, color: '#2b2b2e', pierce: 0, rarity: 0 },
+  chicago: { id: 'chicago', name: '汤普森冲锋枪', short: '汤普森', tier: 4, dmg: 24, rate: 12, mag: 48, reload: 2.4, spread: .075, pellets: 1, speed: 1450, range: 770, shake: .093, kick: 2.7, noise: 630, sound: 'smg', value: 76000, len: 24, color: '#343551', pierce: 0, rarity: 3 },
   smg: { id: 'smg', name: 'MP5 冲锋枪', short: 'MP5', tier: 1, dmg: 17, rate: 11, mag: 30, reload: 1.5, spread: 0.075, pellets: 1, speed: 1400, range: 680, shake: 0.085, kick: 2.5, noise: 600, sound: 'smg', value: 18000, len: 18, color: '#303338', pierce: 0, rarity: 1 },
   shotgun: { id: 'shotgun', name: 'M870 霰弹枪', short: 'M870', tier: 2, dmg: 19, rate: 1.7, mag: 8, reload: 1.9, spread: 0.26, pellets: 9, speed: 1150, range: 450, shake: 0.34, kick: 9, noise: 750, sound: 'shotgun', value: 32000, len: 24, color: '#5a3d26', pierce: 0, rarity: 2 },
   rifle: { id: 'rifle', name: 'M4A1 突击步枪', short: 'M4A1', tier: 3, dmg: 28, rate: 8.5, mag: 30, reload: 1.9, spread: 0.04, pellets: 1, speed: 1650, range: 950, shake: 0.13, kick: 3.5, noise: 800, sound: 'rifle', value: 42000, len: 25, color: '#3a3f36', pierce: 0, rarity: 2 },
@@ -225,7 +226,7 @@ export const NPC_LOADOUTS: Record<string, WeaponDef> = {
 const powerScale: Record<string, number> = {
   minigun: .75, m4legend: .78, aa12: .8, rpg: .79, hk416: .81, ironbreaker: .8,
   teddy: .86, qbz: .88, dusthowl: .88, s12k: .89, blackstar: .9,
-  sr25: .89, dmr: .9, ak: .92, shotgun: .94, aug: .93, lmg: .92,
+  sr25: .89, dmr: .9, ak: .92, shotgun: .94, aug: .93, lmg: .92, chicago: .92,
   sniper: .91, awmlegend: .93, barrett: .82,
 };
 export const WEAPONS: Record<string, WeaponDef> = { ...NPC_LOADOUTS, ...TOYS };
@@ -385,11 +386,11 @@ export function weaponItem(id: string): ItemDef {
   return { id: 'w_' + id, name: w.name, icon: `gear:w_${id}`, rarity: w.rarity, value: w.value, kind: 'weapon', weapon: id };
 }
 
-export type EnemyType = 'bellFinch' | 'springHare' | 'crumbMouse' | 'blackSail' | 'harvest' | 'fuseDuck' | 'aegisDuck' | 'gelDuck' | 'chicken' | 'bandit' | 'elite' | 'armored' | 'lookout' | 'shield' | 'hen' | 'goose' | 'harborBoss' | 'foundryBoss'
+export type EnemyType = 'tideCrab' | 'bellFinch' | 'springHare' | 'crumbMouse' | 'blackSail' | 'harvest' | 'fuseDuck' | 'aegisDuck' | 'gelDuck' | 'chicken' | 'bandit' | 'elite' | 'armored' | 'lookout' | 'shield' | 'hen' | 'goose' | 'harborBoss' | 'foundryBoss'
   | 'broodQueen' | 'frostMarshal' | 'ironGuard' | 'duckKing' | 'flameAce' | 'radarWarden'
-  | 'pharaohFalcon' | 'teddyBear' | 'svdSharpshooter' | 'smokeRunner';
+  | 'pharaohFalcon' | 'teddyBear' | 'svdSharpshooter' | 'smokeRunner' | 'plushRoach' | 'cookieCat';
 
-export type BossSkillKind = 'surf' | 'dropAnchor' | 'highTide' | 'reap' | 'charge' | 'pulse' | 'slam' | 'summon'
+export type BossSkillKind = 'cookieSwipe' | 'cookiePounce' | 'cookieVolley' | 'cookieBox' | 'cookieToy' | 'cookieTreat' | 'surf' | 'dropAnchor' | 'highTide' | 'reap' | 'charge' | 'pulse' | 'slam' | 'summon'
   | 'strafe' | 'napalm' | 'scan' | 'icewall' | 'mines'
   // H1：六只 BOSS 的专属新招。都复用一个现有招式的结算（伤害路径与单次伤害不变），只改布局/次数。
   | 'quake' | 'anchorRing' | 'slagRain' | 'sporeSplit' | 'iceBox' | 'gunRun'
@@ -436,9 +437,10 @@ export interface BossEncounter {
   phaseAt: number;
   phases: [BossPhase, BossPhase];
   trophy: ItemDef;
-  /** Guaranteed high-tier reward rolls, in addition to the trophy and base bonus. */
-  /** Signature guns awarded when this boss is defeated. */
+  /** Signature pool. Defaults to the encounter's own equipment. */
   weaponDrops?: string[];
+  /** Reserve one of the six slots for a signature item on every victory. */
+  guaranteedWeapon?: boolean;
 }
 
 // Felt colors shared by the overhead and 3D desert enemy silhouettes.
@@ -477,6 +479,20 @@ export interface EnemyDef {
 export const LASER_WEAPONS: ReadonlySet<string> = new Set(['dmr', 'sr25', 'sniper', 'awmlegend']);
 
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
+  plushRoach: { id:'plushRoach', name:'饼屑绒蟑螂', hp:37, armor:0, r:12, speed:205, vision:370, reaction:.18, accuracy:0, score:340, weapons:[], dmgMul:0, bulletSpeed:0, prefMin:0, prefMax:0, burst:[0,0], melee:7, boss:false },
+  cookieCat: {
+    id:'cookieCat', name:'饼干大王·胖团', hp:2160, armor:80, r:34, speed:222, vision:690, reaction:.28,
+    accuracy:0, score:36500, weapons:[], dmgMul:0, bulletSpeed:0, prefMin:0, prefMax:68, burst:[0,0], melee:24, boss:true,
+    encounter:{
+      skill:'cookiePounce', phaseCycles:[
+        ['cookiePounce','cookieSwipe','cookieBox','cookieVolley','cookiePounce','cookieSwipe','cookieToy','cookieTreat'],
+        ['cookiePounce','cookieSwipe','cookieBox','cookiePounce','cookieVolley','cookieSwipe','cookieToy','cookiePounce','cookieTreat']
+      ], skillLabels:{cookieSwipe:'闪电爪',cookiePounce:'飞扑',cookieVolley:'饼干齐射',cookieBox:'礼盒捉迷藏',cookieToy:'拨礼物',cookieTreat:'饼香诱饵'}, ringColor:'#ffd499',
+      warning:'横跳躲飞扑，穿过饼干间隙；踩亮饼干盘能引胖团开小差。', phaseWarning:'肚子饿了！胖团越扑越快，饼干也更多了。', phaseAt:.50,
+      phases:[{windup:.5,cooldown:.84,damage:33,range:294},{windup:.42,cooldown:.64,damage:39,range:350}],
+      trophy:L('cookie_cat_bell','胖团的饼干铃铛','🔔',5,580000), weaponDrops:['teddy','aa12'],
+    }
+  },
   svdSharpshooter: { id:'svdSharpshooter', name:'SVD 神射手', hp:105, armor:38, r:15, speed:123, vision:860,
     reaction:.55, accuracy:.025, score:2400, weapons:['dmr'], dmgMul:.44, bulletSpeed:960,
     prefMin:430, prefMax:680, burst:[1,1], melee:0, boss:false },
@@ -486,6 +502,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   fuseDuck: { id: 'fuseDuck', name: '自爆鸭', hp: 55, armor: 0, r: 15, speed: 184, vision: 430, reaction: 0.12, accuracy: 0, score: 720, weapons: [], dmgMul: 0, bulletSpeed: 0, prefMin: 150, prefMax: 265, burst: [0, 0], melee: 6, boss: false },
   aegisDuck: { id: 'aegisDuck', name: '护盾鸭', hp: 92, armor: 115, r: 17, speed: 87, vision: 480, reaction: 0.7, accuracy: 0.18, score: 2400, weapons: ['smg'], dmgMul: 0.22, bulletSpeed: 700, prefMin: 110, prefMax: 240, burst: [3, 5], melee: 0, boss: false, frontArmor: true },
   gelDuck: { id: 'gelDuck', name: '粘液鸭', hp: 71, armor: 0, r: 16, speed: 131, vision: 430, reaction: 0.12, accuracy: 0, score: 720, weapons: [], dmgMul: 0, bulletSpeed: 0, prefMin: 150, prefMax: 265, burst: [0, 0], melee: 6, boss: false },
+  tideCrab: { id: 'tideCrab', name: '红绒招潮蟹', hp: 34, armor: 0, r: 13, speed: 174, vision: 282, reaction: .26, accuracy: 0, score: 270, weapons: [], dmgMul: 0, bulletSpeed: 0, prefMin: 0, prefMax: 0, burst: [0, 0], melee: 8, boss: false },
   bellFinch: { id: 'bellFinch', name: '铃铛雀', hp: 22, armor: 0, r: 10, speed: 168, vision: 532, reaction: .24, accuracy: 0, score: 230, weapons: [], dmgMul: 0, bulletSpeed: 0, prefMin: 0, prefMax: 0, burst: [0, 0], melee: 0, boss: false },
   springHare: { id: 'springHare', name: '弹簧绒兔', hp: 32, armor: 0, r: 12, speed: 197, vision: 355, reaction: .2, accuracy: 0, score: 300, weapons: [], dmgMul: 0, bulletSpeed: 0, prefMin: 0, prefMax: 0, burst: [0, 0], melee: 7, boss: false },
   crumbMouse: { id: 'crumbMouse', name: '面包屑鼠', hp: 24, armor: 0, r: 10, speed: 231, vision: 345, reaction: .27, accuracy: 0, score: 240, weapons: [], dmgMul: 0, bulletSpeed: 0, prefMin: 0, prefMax: 0, burst: [0, 0], melee: 3, boss: false },
@@ -502,20 +519,21 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     prefMin:130,prefMax:240,burst:[2,3],melee:0,boss:true,
     encounter:{skill:'reap',skillName:'隔垄收割',skillCycle:['reap'],skillLabels:{reap:'隔垄收割'},
       warning:'离开亮起的麦垄，站到两垄之间。',phaseWarning:'多收一垄，注意脚下。',phaseAt:.45,
-      phases:[{windup:1.75,cooldown:10,damage:12,range:400},{windup:1.45,cooldown:8,damage:15,range:440}],
+      phases:[{windup:1.38,cooldown:8,damage:21,range:400},{windup:1.12,cooldown:6.5,damage:26,range:440}],
       trophy:L('gold_wheat','丰收金麦穗','🌾',4,48000)},
   },
   goose: {
     id: 'goose', name: '鹅老大', hp: 1144, armor: 120, r: 26, speed: 130, vision: 650, reaction: 0.4,
-    accuracy: 0.15, score: 15000, weapons: ['lmg'], dmgMul: 0.2, bulletSpeed: 700,
+    accuracy: 0.15, score: 15000, weapons: ['chicago'], dmgMul: 0.2, bulletSpeed: 700,
     prefMin: 150, prefMax: 380, burst: [10, 16], melee: 0, boss: true,
     encounter: {
       skill:'quake', skillCycle:['quake'], skillName:'三段震地', skillLabels:{quake:'三段震地'},
       warning:'杏色三重环出现时，向外跑，踩点翻滚，墙挡不住。', phaseWarning:'震圈扩大。', phaseAt: 0.5,
       phases: [
-        { windup: 1.25, cooldown: 8, damage: 12, range: 300 },
-        { windup: 1.0, cooldown: 5.5, damage: 17, range: 400 },
+        { windup: 1.25, cooldown: 7.2, damage: 14, range: 300 },
+        { windup: 1.0, cooldown: 5.5, damage: 19, range: 400 },
       ],
+      guaranteedWeapon: true,
       trophy: L('goose_crest', '鹅老大羽冠', '🪶', 4, 120000),
     },
   },
@@ -528,7 +546,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       phaseCycles:[['surf','summon','dropAnchor'],['highTide','dropAnchor','surf','summon']],
       skillLabels:{surf:'海浪冲击',summon:'船长号令',dropAnchor:'抛锚重击',highTide:'狂暴潮汐'},
       warning:'横移躲开扇形浪，离开锚印。搜船长拿钥匙，开北灯岛宝箱。',phaseWarning:'三重潮汐向外推进，侧移或翻滚！',
-      phases:[{windup:1.25,cooldown:6,damage:13,range:350},{windup:1,cooldown:5,damage:16,range:390}],
+      phases:[{windup:1.08,cooldown:5.6,damage:19,range:350},{windup:.86,cooldown:4.8,damage:23,range:390}],
       summon:{types:['bandit'],counts:[2,2]},trophy:L('gold_captain_hat','金色船长帽','gold_captain_hat',4,96000)
     },
   },
@@ -538,10 +556,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     prefMin: 90, prefMax: 240, burst: [1, 1], melee: 0, boss: true,
     encounter: {
       skill:'charge', skillCycle:['charge'], skillName:'铁钩冲撞', skillLabels:{charge:'铁钩冲撞'},
-      warning:'蓝色箭头出现时，横移引它撞墙，趁晕眩反击。', phaseWarning:'冲得更远。', phaseAt: 0.5,
+      warning:'双箭头出现时，横移引它撞墙，趁晕眩反击。', phaseWarning:'冲得更远。', phaseAt: 0.5,
       phases: [
-        { windup: 1.15, cooldown: 9, damage: 17, range: 360 },
-        { windup: 0.85, cooldown: 6.5, damage: 24, range: 470 },
+        { windup: .72, cooldown: 7.5, damage: 24, range: 360 },
+        { windup: .58, cooldown: 5.8, damage: 31, range: 470 },
       ],
       trophy: L('captain_log', '船长航海日志', '📕', 4, 96000),
     },
@@ -552,10 +570,10 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     prefMin: 180, prefMax: 300, burst: [5, 8], melee: 0, boss: true,
     encounter: {
       skill:'pulse', skillCycle:['pulse'], skillName:'炉心热浪', skillLabels:{pulse:'炉心热浪'},
-      warning:'橙色热浪圈出现时，躲进实墙后切断视线。', phaseWarning:'热浪范围扩大。', phaseAt: 0.45,
+      warning:'迎着橙色热浪翻滚，或躲到实墙后。', phaseWarning:'热浪范围扩大。', phaseAt: 0.45,
       phases: [
-        { windup: 1.3, cooldown: 9.5, damage: 18, range: 250 },
-        { windup: 1.1, cooldown: 6.5, damage: 25, range: 340 },
+        { windup: 1.25, cooldown: 8, damage: 38, range: 250 },
+        { windup: 1.05, cooldown: 6.5, damage: 48, range: 340 },
       ],
       trophy: L('furnace_core', '封存炉芯', '🧿', 5, 260000),
     },
@@ -600,8 +618,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       skill:'ironBarrage', skillCycle:['ironBarrage'], skillName:'铁幕齐射', skillLabels:{ironBarrage:'铁幕齐射'},
       warning:'绯红并排弹道出现时，绕到侧后方避开正面齐射。', phaseWarning:'三列增至五列。', phaseAt: 0.5,
       phases: [
-        { windup: 1.3, cooldown: 8, damage: 22, range: 380 },
-        { windup: 1.0, cooldown: 6, damage: 30, range: 480 },
+        { windup: .72, cooldown: 7.2, damage: 24, range: 380 },
+        { windup: .58, cooldown: 5.6, damage: 31, range: 480 },
       ],
       trophy: L('iron_badge', '铁壁统领勋章', '🛡️', 5, 540000),
       weaponDrops: ['ironbreaker'],
@@ -647,8 +665,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       skill:'sunScorch', skillCycle:['sunScorch'], skillName:'日光灼烧', skillLabels:{sunScorch:'日光灼烧'},
       warning:'金色日轮出现时，走出光斑，等余热散去。', phaseWarning:'再添两处日斑。', phaseAt: 0.5,
       phases: [
-        { windup: 1.25, cooldown: 8.5, damage: 22, range: 300 },
-        { windup: 1.0, cooldown: 6, damage: 28, range: 375 },
+        { windup: 1.25, cooldown: 7.5, damage: 32, range: 300 },
+        { windup: 1.0, cooldown: 6, damage: 39, range: 375 },
       ],
       trophy: L('pharaoh_scarab', '法老圣甲虫', '🪲', 5, 600000),
       weaponDrops: ['dusthowl', 'sphinxshot'],
@@ -656,15 +674,15 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   // --- 绒云乐园（游乐场）首领：毛绒熊王，把整个乐园当成自己的毛绒箱 ---
   teddyBear: {
-    id: 'teddyBear', name: '毛绒熊王', hp: 2028, armor: 130, r: 30, speed: 118, vision: 680, reaction: 0.4,
+    id: 'teddyBear', name: '毛绒熊王', hp: 2028, armor: 130, r: 30, speed: 153, vision: 680, reaction: 0.4,
     accuracy: 0.15, score: 30000, weapons: ['smg'], dmgMul: 0.24, bulletSpeed: 720,
     prefMin: 180, prefMax: 400, burst: [5, 8], melee: 0, boss: true,
     encounter: {
       skill:'fissure', skillCycle:['fissure'], skillName:'指向裂地', skillLabels:{fissure:'指向裂地'},
-      warning:'玫红锯齿裂纹出现时，横跳离开裂纹，墙挡不住。', phaseWarning:'红眼狂暴，裂地分三道。', phaseAt: 0.5,
+      warning:'熊掌锁定后横移，避开扑击和裂地。', phaseWarning:'红眼狂暴，裂地分三道。', phaseAt: 0.5,
       phases: [
-        { windup: 1.3, cooldown: 9.5, damage: 22, range: 320 },
-        { windup: 1.0, cooldown: 6.5, damage: 28, range: 410 },
+        { windup: 1.14, cooldown: 7.2, damage: 34, range: 320 },
+        { windup: .95, cooldown: 5.5, damage: 42, range: 410 },
       ],
       trophy: L('teddy_crown', '熊王纽扣冠', '🧸', 5, 560000),
       weaponDrops: ['teddy', 'carnage'],
@@ -717,7 +735,7 @@ export type CharacterId = 'pilot' | 'duck' | 'tank' | 'scout' | 'hamster' | 'rab
 export type CharacterTraitType =
   | 'explosionResistance' | 'reloadSpeed' | 'moveSpeed' | 'lootSpeed' | 'hpBonus'
   | 'luck' | 'rollDistance' | 'firstShotDamage' | 'armoredDamageResistance'
-  | 'gunshotNoiseReduction' | 'extraContainerLoot' | 'lowHealthMoveSpeed';
+  | 'gunshotNoiseReduction' | 'extraContainerLoot' | 'lowHealthMoveSpeed' | 'vehicleTurn';
 
 interface CharacterTraitEffect {
   type: CharacterTraitType;
@@ -755,7 +773,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     secondaryTrait: { type: 'firstShotDamage', value: 0.20 } },
   { id:'pilot', name:'小翼', role:'飞行员', speed:254, armorScale:.9, armorBonus:0, minArmor:12, feathers:['#ffe0a1','#a37843','#fff3d1','#ce3728'],
     specialty:{categories:['手枪','冲锋枪'],damageBonus:.1,description:'手枪与冲锋枪伤害 +10%'},
-    trait:{type:'rollDistance',value:.2,description:'翻滚距离 +20% · 搜索快 12%'},
+    trait:{type:'vehicleTurn',value:.2,description:'民用汽车与邮机转向 +20% · 搜索快 12%'},
     secondaryTrait:{type:'lootSpeed',value:.12} },
   { id: 'tank', name: '铁头', role: '重甲', speed: 192, armorScale: 1, armorBonus: 45, minArmor: 0, feathers: ['#b0bca1', '#728573', '#d8dbb9'],
     specialty: { categories: ['霰弹枪', '发射器'], damageBonus: 0.12, blastRadiusBonus: 0.10, description: '霰弹近距伤害 +12% · 发射器爆炸半径 +10%' },
@@ -786,7 +804,8 @@ export function getCharacter(id?: string): CharacterDef {
 }
 
 // ---------- per-character talent trees (角色养成) ----------
-export type TalentStat = 'moveSpeed' | 'damage' | 'armor' | 'hp' | 'reload' | 'lootSpeed' | 'rollCd' | 'capacity';
+export type TalentStat = 'moveSpeed' | 'damage' | 'armor' | 'hp' | 'reload' | 'lootSpeed' | 'rollCd' | 'capacity'
+  | 'vehicleTurn' | 'vehicleAcceleration';
 
 export interface TalentNode {
   id: string;
@@ -899,8 +918,8 @@ export const TALENTS: Record<CharacterId, TalentNode[]> = {
     T('pilot_belt','安全带','生命 +12','🧵',32000,1,1,{hp:12}),
     T('pilot_shell','防风夹克','护甲再 +20','🛡',65000,1,2,{armor:20}),
     T('pilot_wind','顺风','移速 +4%','🍃',13000,2,0,{moveSpeed:.04}),
-    T('pilot_dive','俯冲','移速再 +4%','🪶',31000,2,1,{moveSpeed:.04}),
-    T('pilot_return','返航','移速再 +5% · 生命 +8','🛩',71000,2,2,{moveSpeed:.05,hp:8}),
+    T('pilot_dive','轻踏油门','移速再 +4% · 民用汽车与邮机加速响应 +12%','🪶',31000,2,1,{moveSpeed:.04,vehicleAcceleration:.12}),
+    T('pilot_return','稳稳返航','移速再 +5% · 生命 +8 · 民用汽车与邮机转向 +8%','🛩',71000,2,2,{moveSpeed:.05,hp:8,vehicleTurn:.08}),
   ],
   chick: [
     T('chick_peck', '啄食搜索', '搜索快 10%', '🐣', 12000, 0, 0, { lootSpeed: 0.1 }),
@@ -923,7 +942,7 @@ export function talentById(characterId: CharacterId, id: string): TalentNode | u
 
 /** 某角色已点天赋的聚合效果。 */
 export function talentEffects(characterId: CharacterId, owned: readonly string[]): Record<TalentStat, number> {
-  const out: Record<TalentStat, number> = { moveSpeed: 0, damage: 0, armor: 0, hp: 0, reload: 0, lootSpeed: 0, rollCd: 0, capacity: 0 };
+  const out: Record<TalentStat, number> = { moveSpeed: 0, damage: 0, armor: 0, hp: 0, reload: 0, lootSpeed: 0, rollCd: 0, capacity: 0, vehicleTurn: 0, vehicleAcceleration: 0 };
   for (const node of TALENTS[characterId]) {
     if (!owned.includes(node.id)) continue;
     for (const [stat, value] of Object.entries(node.effects)) out[stat as TalentStat] += value;

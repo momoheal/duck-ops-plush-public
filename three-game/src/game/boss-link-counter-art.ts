@@ -1,13 +1,14 @@
-type Key = 'ironGuard' | 'teddyBear' | 'duckKing';
+type Key = 'ironGuard' | 'teddyBear' | 'duckKing' | 'foundryBoss';
 const TAU = Math.PI * 2;
 
 /** Three hand-sewn counter tokens. The full-size ground outline stays outside this emblem. */
 export function drawCounterToken(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, id: string, cue: string, locked: boolean) {
-  const k: Key = id === 'ironGuard' || id === 'teddyBear' ? id : 'duckKing';
+  const k: Key = id === 'ironGuard' || id === 'teddyBear' || id === 'foundryBoss' ? id : 'duckKing';
   const [edge, dark, light] = {
     ironGuard: ['#26384b','#4b6b78','#aec3cc'],
     teddyBear: ['#652e4c','#bf608e','#ffc5d9'],
     duckKing: ['#69364f','#be7951','#ffdb8b'],
+    foundryBoss: ['#29483e','#4d775a','#c1ebac'],
   }[k];
   ctx.save();
   ctx.translate(x,y);
@@ -16,7 +17,7 @@ export function drawCounterToken(ctx: CanvasRenderingContext2D, x: number, y: nu
   ctx.lineCap = 'round';
   const path = (s: number, offset: number) => {
     ctx.beginPath();
-    if(k === 'ironGuard'){
+    if(k === 'ironGuard'||k==='foundryBoss'){
       for(let i=0;i<8;i++){
         const a=(i+.5)*TAU/8;
         const x=Math.cos(a)*s, y=Math.sin(a)*s+offset;
@@ -53,6 +54,12 @@ export function drawCounterToken(ctx: CanvasRenderingContext2D, x: number, y: nu
       ctx.beginPath();ctx.ellipse(dx,dy,.12,.16,dx,0,TAU);ctx.fill();ctx.stroke();
     }
     ctx.beginPath();ctx.ellipse(0,.22,.34,.23,0,0,TAU);ctx.fill();ctx.stroke();
+  } else if(k==='foundryBoss'){
+    ctx.beginPath();ctx.arc(0,0,.42,0,TAU);ctx.fill();ctx.stroke();
+    ctx.fillStyle=edge;
+    for(const dx of [-.15,.15])for(const dy of [-.15,.15]){
+      ctx.beginPath();ctx.arc(dx,dy,.075,0,TAU);ctx.fill();
+    }
   }else{
     ctx.beginPath();ctx.moveTo(-.39,.36);ctx.lineTo(-.52,-.17);ctx.lineTo(-.19,.01);
     ctx.lineTo(0,-.39);ctx.lineTo(.19,.01);ctx.lineTo(.51,-.17);ctx.lineTo(.39,.36);

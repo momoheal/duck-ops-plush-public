@@ -1,0 +1,336 @@
+/* Pocket lobby: four isolated responsive passes. Desktop layouts remain intact. */
+
+/* 08 — arrival card and safe home actions. Keep the existing artwork under an ink fade. */
+@media (orientation: portrait) {
+  html .plush-ui .lobby[data-stage="home"] {
+    background:
+      linear-gradient(180deg,#3b271f84,transparent 21%,transparent 49%,#5b3b2cb0 69%,#684832 88%),
+      url('../assets/plush-cover.webp') 69% 30% / auto 86% no-repeat,
+      #684832;
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-layout {
+    height:100dvh;
+    padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
+      calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-header {
+    flex-wrap:nowrap; align-items:flex-start; gap:5px;
+  }
+  html .plush-ui .lobby .lobby-wordmark {
+    min-width:0; text-shadow:0 2px 7px #3f261ee0; overflow-wrap:anywhere; font-size:clamp(17px,6.2vw,45px);
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-tools {
+    flex:none; gap:4px; flex-wrap:nowrap; align-items:center;
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-tools .lobby-button {padding:3px 7px; min-height:38px}
+  html .plush-ui .lobby[data-stage="home"] .lobby-home {
+    min-height:0; gap:8px; justify-content:flex-end; padding:0 2px 3px;
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-home .plush-account {
+    position:static; align-self:flex-start; margin:0;
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-home-actions {
+    align-self:center; width:min(100%,430px); padding:8px; gap:6px;
+    border:1px solid #eed3a76b; border-radius:16px;
+    background:#4c3427bc; box-shadow:inset 0 0 0 3px #2f1b1a42,0 7px 20px #2f1b1a42;
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-home-actions button.lobby-button {
+    min-width:0; height:auto; min-height:42px; padding:4px 6px;
+    line-height:1.12; font-size:clamp(13px,4vw,18px); white-space:normal; overflow-wrap:anywhere;
+  }
+  html .plush-ui .lobby[data-stage="home"] .lobby-home-actions button.lobby-primary {
+    min-height:49px; font-size:clamp(16px,4.7vw,22px); letter-spacing:.018em;
+  }
+}
+@media (orientation:landscape) and (max-height:389px) {
+  html .plush-ui .lobby.tactical-lobby[data-stage="home"] .lobby-home-actions {
+    padding:6px; border-radius:14px; border:1px solid #dcc09380;
+    background:#533522a6; box-shadow:inset 0 0 0 2px #3123234a;
+  }
+}
+
+/* 09 — pocket cast board. Put the selected plush and a readable flip sheet on separate rows. */
+@media (orientation:portrait) and (max-width:660px) {
+  html .plush-ui .lobby[data-stage] .lobby-layout {
+    padding-inline:calc(8px + env(safe-area-inset-left)) calc(8px + env(safe-area-inset-right)); gap:6px;
+  }
+  html .plush-ui .lobby[data-stage]:not([data-stage="home"]) .lobby-header {
+    min-width:0; row-gap:4px; align-items:start;
+  }
+  html .plush-ui .lobby[data-stage]:not([data-stage="home"]) .lobby-tools {
+    display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+    width:100%; min-width:0; gap:4px; margin:0;
+  }
+  html .plush-ui .lobby .lobby-tools .stepper {
+    grid-column:1; min-width:0; width:100%; margin:0;
+  }
+  html .plush-ui .lobby .lobby-tools .stepper li {min-width:0}
+  html .plush-ui .lobby .lobby-tools .stepper button {
+    font-size:12px; min-height:37px; padding:2px 4px; line-height:1.05; white-space:normal;
+  }
+  html .plush-ui .lobby .lobby-tools .lobby-button {min-height:38px; padding:3px 7px; white-space:nowrap}
+  html .plush-ui .lobby .lobby-tools .lobby-settings-trigger {padding-inline:5px; width:38px}
+  html .plush-ui .lobby .lobby-preparation {grid-template:minmax(0,1fr) auto / minmax(0,1fr); min-height:0; width:100%}
+  html .plush-ui .lobby .lobby-step-body {min-height:0; min-width:0; overscroll-behavior:contain; padding:2px 2px 5px}
+  html .plush-ui .lobby .lobby-step-actions {
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+    padding:3px 2px; gap:4px; min-width:0;
+  }
+  html .plush-ui .lobby .lobby-step-actions > .lobby-button {
+    min-width:0; min-height:43px; margin:0; padding:5px 8px; line-height:1.08; white-space:normal;
+    text-wrap:balance; font-size:clamp(12px,3.6vw,17px);
+  }
+  html .plush-ui .lobby .lobby-step-actions .lobby-primary {grid-column:3; max-width:35vw}
+  html .plush-ui .lobby .lobby-step-actions > :not(.lobby-button) {min-width:0; justify-self:center}
+  html .plush-ui .lobby .lobby-step-actions .kit-empty-toggle {
+    min-width:0; display:flex; flex-wrap:wrap; gap:2px 5px; font-size:11px; line-height:1.08;
+  }
+  html .plush-ui .lobby[data-stage="character"] .operator-layout {
+    display:grid; grid-template:minmax(115px,42%) minmax(0,1fr)/minmax(0,1fr);
+    min-height:0; height:100%; align-items:stretch; align-content:stretch; gap:5px;
+  }
+  html .plush-ui .lobby[data-stage="character"] .operator-layout .carousel-shell {
+    container-type:size; min-height:0; height:auto;
+  }
+  html .plush-ui .lobby .operator-layout .carousel-track {
+    --card-width:min(30cqw,66cqh,160px);
+  }
+  html .plush-ui .lobby .operator-layout .tactical-char-copy {
+    padding:4px 5px 6px; min-width:0;
+  }
+  html .plush-ui .lobby .operator-layout .tactical-char-copy > strong {
+    font-size:clamp(12px,4cqw,18px); overflow-wrap:anywhere;
+  }
+  html .plush-ui .lobby .operator-layout .tactical-char[aria-pressed=true] .tactical-char-copy > strong {
+    font-size:clamp(14px,5cqw,23px);
+  }
+  html .plush-ui .lobby[data-stage="character"] .operator-layout .operator-dossier {
+    min-height:0; height:100%; display:grid; grid-template-rows:minmax(0,1fr);
+  }
+  html .plush-ui .lobby .operator-layout .operator-dossier .pl-flip-faces {min-height:0; height:100%; overflow:hidden}
+  html .plush-ui .lobby .operator-layout .operator-dossier .pl-flip-face {
+    height:100%; min-height:0; align-content:start; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-gutter:stable; padding:0 10px 9px; gap:5px;
+  }
+  html .plush-ui .lobby .operator-layout .operator-dossier .operator-dossier-heading {
+    position:sticky; top:0; z-index:1; min-height:36px;
+    background:#fff0d9; border-bottom:1px dashed #bc936688;
+    align-items:start; flex-wrap:wrap; padding:5px 105px 5px 0; gap:1px 5px;
+  }
+  html .plush-ui .lobby .operator-layout .operator-dossier .operator-dossier-heading h3 {font-size:17px; line-height:1.1}
+  html .plush-ui .lobby .operator-layout .operator-dossier .pl-flip-toggle {min-height:32px; top:5px; right:8px}
+  html .plush-ui .lobby .operator-layout .operator-dossier-grid > div:nth-child(n+3) {
+    grid-template-columns:minmax(65px,.8fr) minmax(0,1.5fr);
+  }
+  html .plush-ui .lobby .operator-layout .operator-dossier-grid dd {overflow-wrap:anywhere}
+}
+@media (orientation:landscape) and (min-width:540px) and (max-height:385px) {
+  html .plush-ui .lobby .operator-layout .operator-dossier .operator-dossier-heading {
+    padding-inline-end:95px; gap:2px 5px;
+    border-bottom:1px dashed #bd926859;
+  }
+}
+
+/* 10 — equipment swatches, fixed navigation plus local content, no squeeze to unreadable icons. */
+@media (orientation:portrait) and (max-width:660px) {
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room {padding:3px 5px 9px; width:100%;}
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-tabs {
+    grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:3px;
+    background:#f5e1bb; border:1px solid #bd967966; border-radius:11px;
+  }
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-tabs button {
+    min-width:0; min-height:38px; padding:2px 4px; font-size:13px; overflow-wrap:anywhere;
+  }
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-model {
+    min-block-size:clamp(102px,24dvh,195px); aspect-ratio:2.6;
+    background:radial-gradient(ellipse at 47% 56%,#f8e4bd,#d4b48d);
+  }
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-heading :is(button,.lobby-button) {
+    min-height:34px; padding:3px 8px; flex:none; max-width:48%; white-space:normal;
+  }
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-description dl div {min-width:0; overflow-wrap:anywhere}
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-picker .lc-arrow {min-width:32px; min-height:43px}
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-supply-summary {gap:5px; flex-wrap:wrap;}
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-supply-list:has(.lc-supply-step) {grid-template-columns:minmax(0,1fr);}
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-supply-head {min-width:0;}
+  html .plush-ui .lobby[data-stage="equipment"] .lc-room .lc-supply-head h3 {overflow-wrap:anywhere;}
+}
+
+/* 11 — armory product family and purchase points stay in one dedicated surface. */
+@media (orientation:portrait) and (max-width:660px) {
+  html .plush-ui .lobby-dialog[data-variant="armory"] {
+    width:calc(100% - 12px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-width:none; height:min(740px,calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height:calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius:17px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-header {padding:4px 7px 5px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) auto; gap:4px; align-items:center;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading h2 {
+    align-self:center; font-size:clamp(15px,4.7vw,20px); overflow-wrap:anywhere; line-height:1.13;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .armory-balance {flex-wrap:wrap; gap:2px; line-height:1.05;text-align:right;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading button {min-height:35px}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .armory-body {
+    min-height:0; padding:6px; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto;
+    align-content:start; gap:7px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-list-panel {
+    grid-area:1/1; padding:5px; gap:4px; min-width:0; height:auto; align-self:start;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-list-heading {
+    font-size:12px; letter-spacing:.02em; padding:0; margin:0; line-height:1.1;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product-list {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:none;
+    grid-auto-rows:minmax(41px,auto); gap:3px; overflow:visible;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product {
+    display:flex; align-items:center; gap:4px; min-width:0; min-height:40px;
+    height:100%; padding:3px 4px; white-space:normal; line-height:1.12; overflow-wrap:anywhere;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product > :first-child {
+    width:24px; height:24px; flex:none;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product :is(strong,small) {
+    font-size:11px; line-height:1.13; overflow-wrap:anywhere;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product .gear-meta {line-height:1; font-size:9px}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .pl-page-controls {padding:2px 0 0; margin:0;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .pl-page-controls:empty {display:none;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail {
+    grid-area:2/1; grid-template-columns:minmax(0,.8fr) minmax(0,1fr); gap:5px; padding:6px;
+    min-width:0; align-self:start; block-size:auto; background:#fff1d7;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-exhibit {min-width:0; min-height:74px}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel {min-width:0; gap:3px}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel h3 {font-size:15px; overflow-wrap:anywhere;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-v2 {
+    grid-column:1/-1; min-width:0; margin:0; padding:4px 6px; gap:4px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-metrics {
+    grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-v2 :is(dt,dd) {font-size:11px;line-height:1.09;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-controls {gap:5px; margin-top:4px}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-controls button {min-height:35px}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-receipt {margin:2px 0 0;font-size:11px;}
+}
+
+
+@media (orientation:portrait) and (max-width:660px){
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck]{
+    grid-template:auto minmax(0,1fr)/minmax(0,1fr); align-items:stretch; gap:7px;
+    --hit:43px; --copy:13px; --space:6px;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-tabs{
+    grid-template-rows:auto; grid-area:1/1;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-tabs button{
+    border-radius:7px; min-height:52px; padding:3px; gap:1px;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-tabs b{font-size:13px;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-tabs small{font-size:10px;line-height:1.1}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-tabs button > :first-child{width:20px;height:20px}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] :is(.lc-card,.lc-supply){
+    grid-area:2/1; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon{
+    grid-template:auto auto auto auto/minmax(0,1fr); align-content:start;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon > :is(.lc-model,.lc-description,.lc-picker,.lc-actions){
+    grid-area:auto; min-width:0;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon .lc-model{
+    min-block-size:clamp(108px,23dvh,195px); height:auto; aspect-ratio:3.4;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-picker{
+    grid-template-columns:auto minmax(0,1fr) auto;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-strip button{
+    font-size:11px; min-width:0;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-actions{
+    padding:3px 0; justify-content:flex-start; align-content:start;
+  }
+}
+
+
+@media (orientation:portrait) and (max-width:660px){
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon > .lc-total {grid-area:auto; grid-row:4; min-height:26px;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon > .lc-actions {grid-row:5;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon > .lc-picker {grid-row:3;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] :is(.lc-supply,.lc-supply[data-mode=manual]) {
+    grid-template:auto auto auto auto auto/minmax(0,1fr); align-content:start;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] :is(.lc-supply,.lc-supply[data-mode=manual]) >
+    :is(.lc-supply-head,.lc-supply-modes,.lc-supply-list,.lc-supply-budget,.lc-supply-summary) {grid-area:auto;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply .lc-supply-head {min-height:42px;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply .lc-supply-list img {width:25px;height:25px}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply .lc-supply-list {
+    grid-template:repeat(3,minmax(39px,auto))/repeat(2,minmax(0,1fr)); margin:0;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply[data-mode=manual] .lc-supply-list {
+    grid-template:auto/minmax(0,1fr);
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply .lc-supply-summary {justify-content:space-between}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-armor-grid {align-items:stretch}
+}
+
+
+/* The minimum-width phone gets a full-width balance row, not a cramped third column. */
+@media (orientation:portrait) and (max-width:660px) {
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading {
+    grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto;
+    padding:0; min-height:0;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading h2 {grid-area:1/1; line-height:1.15;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading > button {grid-area:1/2; justify-self:end;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .lobby-dialog-heading .armory-balance {
+    grid-area:2/1/3/-1; align-self:center; justify-content:space-between; padding-block:0;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-list-panel .shop-product-list > li {min-width:0; min-height:0}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product-list .shop-product {min-height:43px; gap:3px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product .gear-meta {
+    display:flex; flex-wrap:wrap; gap:1px 4px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product .gear-meta :is(small,span) {font-size:9px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail .shop-intel dl div {padding:2px; line-height:1.08;}
+}
+
+
+/* Keep weapon actions and the Buy button in reach on the shortest supported phone. */
+@media (orientation:portrait) and (max-width:360px) and (max-height:640px) {
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon .lc-model {
+    min-block-size:94px; block-size:94px; aspect-ratio:auto;
+  }
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon > .lc-actions {grid-row:4;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-weapon > .lc-total {grid-row:5;}
+  html .plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-actions button {font-size:12px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser {gap:4px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-list-panel {padding-block:3px; gap:3px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product-list {
+    grid-auto-rows:minmax(44px,auto); gap:2px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product-list .shop-product {
+    min-height:44px; padding:2px 3px; gap:3px;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-product .gear-meta .gear-class {display:none;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-list-panel .pl-page-controls button {min-height:29px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-exhibit {
+    min-height:73px; block-size:86px; align-self:center;
+  }
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-detail {gap:3px; padding:5px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .armory-purchase-controls {margin-top:2px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel h3 {font-size:13px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel > p {font-size:10px; line-height:1.06;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel > dl {gap:2px;}
+  html .plush-ui .lobby-dialog[data-variant="armory"] .shop-browser .shop-intel > dl :is(dt,dd) {font-size:10px; line-height:1.04;}
+}
+

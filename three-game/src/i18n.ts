@@ -1,3 +1,6 @@
+import { COMBAT_EN, formatCombatLine } from './game/combat-en';
+import { COMBAT_ENTITY_EN } from './game/combat-en-entities';
+import { KEEPSAKE_TEXT } from './game/boss-keepsakes';
 import { CREW_TEXT } from './game/crew-banter';
 import { useSyncExternalStore } from 'react';
 import { TOY_TRANSLATIONS } from './game/plush-toys';
@@ -9,7 +12,25 @@ const STORAGE_KEY = 'duckops3d-locale';
 const DEFAULT_LOCALE: Locale = import.meta.env.MODE === 'english' ? 'en' : 'zh';
 
 const ENTRIES: [string, string][] = [
+  ['击败胖团 · 从星线门撤离','Defeat Chonk · Extract through the Threadgate'],
+  ['东灯塔救小翼 · 北灯岛挑战黑帆船长','Rescue Wing at East Lighthouse · Defeat Black Sail at North Beacon'],
+  ['伙伴被困在缝影鬼屋 · 沿星星地毯去营救','A buddy is trapped in the haunted house · Follow the star rug'],
+  ['击败首领 · 紫色标记是营救点 · 带队友撤离','Defeat the boss · Purple diamond: rescue · Extract with your buddy'],
+  ['已安全撤离',' extracted safely'],
+  ['黑帆号 · 离开橘色落点，可击沉船只','Black Sail · Step clear of the orange marker. The ship can be sunk.'],
+  ['黑帆号船身断裂 · 正在下沉','Black Sail has broken apart and is sinking.'],
+  ['西园失物箱','West Lost & Found'],
+  ['售票处纪念箱','Ticket Booth Prize Chest'],
+  ['走失的乐园票根','Lost Park Ticket Stub'],
+  ['云轨毛毡纪念章','Cloudrail Felt Badge'],
+  ['需要票根 · 去西园入口旁的失物箱','Ticket needed · Search the lost-and-found by the west gate'],
+  ['票根已登记 · 去东园售票处换纪念章','Ticket found · Redeem it at the east booth'],
+  ['腾出背包空间，再回来领纪念章','Make space in your backpack and come back for the badge'],
+  ['腾出背包空间，再回来取雾针岛护甲','Make space, then return for the Mistneedle armor.'],
+  ['腾出背包空间，再回来取珍珠','Make room in your pack, then return for the pearl.'],
+  ['腾出背包空间，再回来取线索里的物品','Make room, then return for the clue item.'],
   ...TOY_TRANSLATIONS,
+  ...KEEPSAKE_TEXT,
   ['英雄行动 · ', 'Heroic · '],
   ['麦浪花丘', 'Wheatfield Hills'], ['晚霞群岛', 'Sunset Isles'], ['轻松', 'Easy'], ['单首领', 'One boss'], ['群岛救援', 'Island rescue'],
   ['红谷仓、蜂蜜花田与玻璃温室', 'Barns, honey fields and glasshouses'], ['轻装补给与金麦穗', 'Light supplies and golden wheat'],
@@ -49,6 +70,9 @@ const ENTRIES: [string, string][] = [
   ['护甲破损 · 已自动切换','Armor broken · Auto-equipped'], ['[E] 离开','[E] Exit'],
   ['未营救','Locked'], ['营救并成功撤离后可选','Rescue and extract to unlock'],
   ['日光灼烧','Solar Scorch'], ['圣甲虫冲锋','Scarab Rush'], ['指向裂地','Fissure'], ['熊王冲撞','Teddy Charge'],
+  ['飞身扑击','Bear Pounce'], ['连环掌印','Paw Parade'], ['熊掌锁定后横移，避开扑击和裂地。','Sidestep the paw mark and fissures.'],
+  ['双箭头出现时，横移引它撞墙，趁晕眩反击。','Sidestep the chevrons and let Ironhook hit a wall. Strike while stunned.'],
+  ['迎着橙色热浪翻滚，或躲到实墙后。','Roll through the heat wave or take cover.'],
   ['熊掌震场','Teddy Tremor'], ['游乐 · 熊掌震场','Playland · Teddy Tremor'],
   ['红眼狂暴','Red-Eye Rage'], ['毛绒熊王 · 红眼狂暴','Teddy King · Red-Eye Rage'],
   ['王权定身','Royal Bind'], ['定身','Rooted'], ['定身 · 翻滚解除','Rooted · Roll to break free'],
@@ -74,8 +98,30 @@ const ENTRIES: [string, string][] = [
   ["预热", "Heat"], ["爆炸半径", "Blast radius"],
   ["金砂绿洲", "Golden Sands Oasis"],
   ["绒云乐园", "Cloudstitch Park"],
+  ["圣诞卧室", "Christmas Bedroom"],
+  ["巨物卧室、玩具城堡与床底捷径", "Giant bedroom, toy castle and under-bed shortcut"],
+  ["圣诞礼盒与猫猫珍藏", "Christmas presents and the cat's hoard"],
+  ["普通 · 零食守卫", "Normal · Snack guardian"],
+  ["卧室门缝", "Bedroom Door Gap"],
+  ["时空隧道·雪光", "Snowlight Portal"],
+ ["星线门", "Threadgate"], ["归家星线门", "Homeward Threadgate"],
+  ["走廊夜灯", "Hall Night-Light"],
+  ["时空隧道·星光", "Starlight Portal"],
+  ["玩具箱与床底", "Toy Box & Under the Bed"],
+  ["零食书桌", "Snack Desk"],
+  ["玩具城堡", "Toy Castle"],
+  ["饼干地毯", "Cookie Rug"],
+  ["圣诞礼物角", "Christmas Gift Corner"],
+  ["从床底绕行，搜圣诞礼盒 · 小心饼干地毯上的猫", "Slip under the bed and search the presents. Watch the cat on the cookie rug."],
   ["法老金雕", "Pharaoh Falcon"],
   ["毛绒熊王", "Teddy King"],
+  ['红绒招潮蟹','Velvet Fiddler Crab'],
+  ['饼屑绒蟑螂','Crumb Roach'],['饼干大王·胖团','Chonk, King of Cookies'],
+  ['礼盒捉迷藏','Box Peekaboo'],['拨礼物','Gift Slide'],['饼香诱饵','Cookie Bait'],
+  ['闪电爪','Quick Swipe'],['飞扑','Pounce'],['饼干齐射','Cookie Volley'],
+  ['横跳躲飞扑，穿过饼干间隙；踩亮饼干盘能引胖团开小差。','Sidestep pounces, slip between cookies and step on the glowing plate to distract Chonk.'],
+  ['肚子饿了！胖团越扑越快，饼干也更多了。','Chonk is hungry! Faster pounces, more cookies!'],
+  ['胖团的饼干铃铛','Chonk’s Cookie Bell'],
   ["栗栗", "Chestnut"],
   ["跳跳", "Hopper"],
   ["浪条", "Ripple"],
@@ -152,6 +198,7 @@ const ENTRIES: [string, string][] = [
   ["乐园广场", "Park Plaza"],
   ["毛绒玩具游乐场、缝影鬼屋与云轨过山车", "Plush park, Stitchshadow House and Cloudrail Coaster"],
   ["缝影鬼屋", "Stitchshadow House"],
+  ["栗栗被困在缝影鬼屋 · 沿星星地毯找她", "Chestnut is trapped in Stitchshadow House · Follow the stars"],
   ["云轨站台", "Cloudrail Station"],
   ["云轨过山车", "Cloudrail Coaster"],
   ["月缝剧场", "Moonstitch Theatre"],
@@ -309,6 +356,9 @@ const ENTRIES: [string, string][] = [
   ['向北挑战四将军 · 城堡内迎战鸭后与鸭王', 'Head north through four generals · Face the Broodqueen and King in the castle'],
   ['宝库、御花园和撤离点将在双首领击败后开放', 'Defeat both royal bosses to open the vaults, garden, and exits'],
   ['击败另一位首领才会解除王家封印', 'Defeat the other royal boss to break the seal'],
+  ['王座双首领倒下后，御花园的归家星线门才会开启', 'Defeat both royal bosses to open the Homeward Threadgate'],
+  ['归家星线门已开启 · 由王座大厅北门进入御花园', 'Threadgate open · Take the throne hall’s north door'],
+  ['击败六名首领后，御花园开启回家传送门', 'Defeat all six bosses to open the garden portal home'],
   ['闸门已开放 · 下一站：', 'Gate open · Next: '],
   ['烈焰机库', 'Flame Hangar'], ['雷达指挥厅', 'Radar Command Hall'], ['中央旗庭', 'Central Flag Court'],
   ['西侧塌墙', 'West Wall Breach'], ['东侧塌墙', 'East Wall Breach'],
@@ -318,7 +368,7 @@ const ENTRIES: [string, string][] = [
   ['御花园北门', 'Royal Garden North Gate'], ['宝库东廊', 'East Vault Passage'],
   ['王家西宝库', 'West Royal Vault'], ['王家东宝库', 'East Royal Vault'], ['御花园', 'Royal Garden'],
   // Core UI and raid language
-  ['小鸭特攻', 'DuckOps'], ['搜 · 打 · 撤', 'Loot · Fight · Extract'],
+  ['鸭鸭快撤！', 'Quackhaul'], ['搜 · 打 · 撤', 'Loot · Fight · Extract'],
   ['搜刮物资，活着撤离', 'Loot gear and make it out alive'], ['行动开始 · 搜刮物资，活着撤离', 'Raid started · Loot gear and make it out alive'],
   ['行动', 'Raid'], ['战区', 'Zone'], ['地图标记 ·', 'Map markers ·'], ['选择战区', 'Select Zone'], ['当前战区', 'Current Zone'],
   ['撤离点', 'Extraction Point'], ['撤离', 'Extract'], ['正式撤离', 'successful extractions'], ['撤离成功', 'Extraction successful'],
@@ -327,7 +377,9 @@ const ENTRIES: [string, string][] = [
   ['存活', 'Survived'], ['失踪', 'MIA'], ['撤离成功', 'Extracted'], ['剩余时间', 'Time left'], ['背包价值', 'Loot value'], ['带出物资', 'Loot extracted'], ['击杀奖励', 'Kill reward'], ['损失物资', 'Loot lost'], ['本局得分', 'Raid score'], ['最高分', 'Best score'],
   ['仓库', 'Stash'], ['仓库余额', 'Stash balance'], ['仓库配装', 'Stash loadout'], ['仓库配装 · 无装备费', 'Stash loadout · No gear cost'], ['仓库配装 ·', 'Stash loadout ·'], ['仓库还是空的。撤离时带回枪械和护甲，或在商店购买。', 'Your stash is empty. Extract weapons and armor, or buy them in the shop.'],
   ['出击/撤离', 'Raids / extracts'], ['选择角色', 'Choose a character'], ['选择出击装备', 'Choose a loadout'], ['选择已拥有的枪或护甲，或在「药品与投掷物」里配置携带量。', 'Select a weapon or armor you own, or set carried quantities under Medical & Throwables.'],
-  ['开始行动', 'Start Raid'], ['新手行动', 'Training Raid'], ['新手行动完成', 'Training complete'], ['新手行动结束', 'Training ended'], ['重玩新手行动', 'Replay Training'], ['直接开始正式行动', 'Start a full raid'], ['开始正式行动', 'Start a full raid'], ['再次部署', 'Deploy Again'], ['重新部署', 'Redeploy'], ['重开训练', 'Restart Training'], ['再练一次', 'Train Again'], ['返回大厅', 'Return to Lobby'], ['继续行动', 'Resume Raid'], ['行动暂停', 'Raid Paused'], ['放弃行动 · 返回大厅', 'Abandon Raid · Return to Lobby'],
+  ['开始行动', 'Start Raid'], ['起步补给箱', 'Starter supply box'], ['新手行动', 'Training Raid'], ['新手行动完成', 'Training complete'], ['新手行动结束', 'Training ended'], ['重玩新手行动', 'Replay Training'], ['直接开始正式行动', 'Start a full raid'], ['开始正式行动', 'Start a full raid'], ['再次部署', 'Deploy Again'], ['重新部署', 'Redeploy'], ['重开训练', 'Restart Training'], ['再练一次', 'Train Again'], ['返回大厅', 'Return to Lobby'], ['继续行动', 'Resume Raid'], ['行动暂停', 'Raid Paused'], ['放弃行动 · 返回大厅', 'Abandon Raid · Return to Lobby'],
+  ['先下车 · 搜索旁边的起步补给箱', 'Get out first · Search the nearby starter box'],
+  ['先搜索身边的起步补给箱 · 拿齐物资再练手', 'Search the starter box first · Practice after collecting supplies'],
   ['免费', 'Free'], ['免费部署', 'Free deployment'], ['免费训练 · 搜箱、射击、撤离', 'Free training · Loot, fight, extract'], ['新手行动免费，可以随时重开', 'Training is free. Restart any time.'],
   ['搜刮物资，挑战各战区的首领，在倒计时结束前', 'Loot gear, challenge each zone’s boss, and'], ['活着撤离', 'extract before time runs out'], ['。带回的物资会存入仓库。', '. Extracted gear goes to your stash.'],
   ['搜刮物资，挑战各战区的首领，在倒计时结束前活着撤离。带回的物资会存入仓库。', 'Loot gear, challenge each zone’s boss, and extract before time runs out. Extracted gear goes to your stash.'],
@@ -345,7 +397,7 @@ const ENTRIES: [string, string][] = [
   ['移速', 'Move speed'], ['% · 甲', '% · Armor'], ['仓库 ·', 'Stash ·'], [' 件', ' items'], ['物资', 'Loot'], ['装备费 ¥', 'Loadout cost: Coins '], ['装备费', 'Loadout cost'], ['仓库配装 · 无装备费', 'Stash loadout · No gear cost'], ['当前战区', 'Current Zone'], ['正式行动', 'Full Raid'],
   // Characters, maps, enemies, weapons, loot and upgrades
   ['小黄', 'Sunny'], ['均衡', 'Balanced'], ['铁头', 'Ironhead'], ['重甲', 'Heavy Armor'], ['快羽', 'Swiftwing'], ['侦察', 'Scout'],
-  ['鸭鸭岛', 'Duckling Isle'], ['农场与军事基地', 'Farm and Military Base'], ['通用补给、军械和保险箱', 'General supplies, weapons and safes'], ['入门', 'Beginner'],
+  ['鸭鸭镇', 'Duck Town'], ['农场与军事基地', 'Farm and Military Base'], ['通用补给、军械和保险箱', 'General supplies, weapons and safes'], ['入门', 'Beginner'],
   ['盐雾货港', 'Saltmist Harbor'], ['水道、装卸场与集装箱', 'Waterways, cargo yards, and containers'], ['码头补给、武器箱和船长航海日志', 'Dock supplies, weapon crates, and the Captain’s Log'], ['赤炉工厂', 'Redforge Works'], ['铸造线、炉前广场与控制室', 'Foundry line, furnace yard, and control room'], ['控制室机箱、保险箱和封存炉芯', 'Control-room computer cases, safes, and the Sealed Core'], ['困难', 'Hard'], ['腐叶孵化场', 'Rotleaf Hatchery'], ['沼泽育雏棚、孵化控制室与巢穴', 'Swamp brood sheds, hatchery control room, and nest'], ['巢穴补给、冰风 MP9 与鸭后金蛋', 'Nest supplies, Icewind MP9, and the Broodqueen’s Golden Egg'], ['精英 · 持续召怪', 'Elite · Summons reinforcements'], ['霜锋哨站', 'Frostedge Outpost'], ['冰封机库、雷达站与冻土广场', 'Frozen hangars, radar station, and permafrost yard'], ['军械库、传说枪械与双首领战利品', 'Armories, legendary weapons, and double-boss loot'], ['噩梦 · 双首领', 'Nightmare · Double Boss'], ['鸭王王宫', 'Duck King Palace'], ['王宫回廊、双宝库与王座大厅', 'Palace corridors, twin vaults, and throne hall'], ['双宝库至臻物资、RPG 与鸭王御座', 'Mythic loot from both vaults, an RPG, and the Duck King’s Throne'], ['地狱 · 四招轮换', 'Hell · Four rotating attacks'],
   ['湖畔小屋', 'Lakeside Cabin'], ['船屋', 'Boathouse'], ['红色谷仓', 'Red Barn'], ['农舍', 'Farmhouse'], ['便利店', 'Convenience Store'], ['指挥部', 'Command HQ'], ['民居A', 'Residence A'], ['民居B', 'Residence B'], ['民居C', 'Residence C'], ['民居D', 'Residence D'], ['一号仓库', 'Warehouse 1'], ['二号仓库', 'Warehouse 2'], ['车站', 'Station'], ['工具棚', 'Tool Shed'], ['入口训练场', 'Entry Training Ground'], ['军械室', 'Armory'], ['训练出口', 'Training Exit'],
   ['北岸补给站', 'North Shore Supply Point'], ['南侧货棚', 'South Cargo Shed'], ['港区办公室', 'Harbor Office'], ['船长仓储', 'Captain’s Storehouse'], ['码头仓库', 'Dock Warehouse'], ['南部堆场', 'South Yard'], ['中央装卸场', 'Central Loading Yard'], ['主码头引道', 'Main Dock Approach'], ['登船码头', 'Boarding Pier'], ['南侧堆货区', 'South Cargo Stack'], ['北岸登船梯', 'North Shore Boarding Stairs'], ['南门货运道', 'South Gate Freight Road'], ['货港入口', 'Harbor Entrance'], ['装卸通道', 'Loading Corridor'], ['外港闸口', 'Outer Harbor Gate'],
@@ -366,14 +418,15 @@ const ENTRIES: [string, string][] = [
   ['西街集市', 'West Market'],
   ['南街商坊', 'South Arcade'],
   ['金羽步行街、八间商铺与鸭后别墅', 'Golden Feather Promenade, eight shops and the Broodqueen Villa'],
-  ['育雏大棚', 'Brood Greenhouse'], ['孵化控制室', 'Hatchery Control Room'], ['饲料仓', 'Feed Store'], ['观察哨', 'Watch Post'], ['孵化工棚', 'Hatchery Shed'], ['东侧巢室', 'East Nest Chamber'], ['东北孵卵室', 'Northeast Incubation Room'], ['南巢育成房', 'South Brood Room'], ['孵化中庭', 'Hatchery Atrium'], ['鸭后孵化巢', 'Broodqueen’s Nest'], ['西侧腐叶道', 'West Rotleaf Path'], ['北岸吊桥', 'North Shore Suspension Bridge'], ['东侧排水门', 'East Drain Gate'], ['北缘育雏棚', 'North Brood Shed'], ['西侧育雏棚', 'West Brood Shed'], ['中央孵化中庭', 'Central Hatchery Atrium'], ['鸭后蛋巢', 'Broodqueen’s Egg Nest'], ['南侧腐叶区', 'South Rotleaf Field'], ['南巢育成区', 'South Brood Area'],
+  ['育雏大棚', 'Brood Greenhouse'], ['孵化控制室', 'Hatchery Control Room'], ['饲料仓', 'Feed Store'], ['观察哨', 'Watch Post'], ['孵化工棚', 'Hatchery Shed'], ['东侧巢室', 'East Nest Chamber'], ['东北孵卵室', 'Northeast Incubation Room'], ['南巢育成房', 'South Brood Room'], ['孵化中庭', 'Hatchery Atrium'], ['鸭后孵化巢', 'Broodqueen’s Nest'], ['西侧腐叶道', 'West Rotleaf Path'], ['北岸小径', 'North Shore Trail'], ['东侧排水门', 'East Drain Gate'], ['北缘育雏棚', 'North Brood Shed'], ['西侧育雏棚', 'West Brood Shed'], ['中央孵化中庭', 'Central Hatchery Atrium'], ['鸭后蛋巢', 'Broodqueen’s Egg Nest'], ['南侧腐叶区', 'South Rotleaf Field'], ['南巢育成区', 'South Brood Area'],
   ['冰封机库', 'Frozen Hangar'], ['雷达站', 'Radar Station'], ['北兵营', 'North Barracks'], ['补给仓', 'Supply Depot'], ['指挥所', 'Command Post'], ['南机修库', 'South Repair Garage'], ['冰塔观测所', 'Ice Tower Observatory'], ['雪下军械库', 'Buried Armory'], ['冰封中庭东场', 'East Frozen Courtyard'], ['冰封中庭南岸', 'South Frozen Courtyard'], ['霜羽元帅雪丘', 'Frostfeather Marshal’s Snowbank'], ['铁壁统领擂台东场', 'Ironwall Arena East'], ['铁壁统领擂台南场', 'Ironwall Arena South'], ['西侧冻土路', 'West Permafrost Road'], ['东侧广场', 'East Plaza'], ['北岭撤离台', 'North Ridge Extraction'], ['南岭运输口', 'South Ridge Freight Gate'], ['北缘雷达雪坡', 'North Radar Slope'], ['西侧机库与元帅雪丘', 'West Hangar and Marshal’s Snowbank'], ['冻土中央走廊', 'Central Permafrost Corridor'], ['铁壁擂台与东哨所', 'Ironwall Arena and East Watch'], ['南侧运输坡', 'South Freight Slope'], ['冰塔观测哨', 'Ice Tower Watch'],
   ['王座大厅', 'Throne Hall'], ['西宝库', 'West Vault'], ['东宝库', 'East Vault'], ['禁卫营', 'Royal Guard Barracks'], ['鸭王私人宝库', 'Duck King’s Private Vault'], ['回廊哨', 'Corridor Watch'], ['南库', 'South Vault'], ['西侧碑亭', 'West Stele Pavilion'], ['东侧祭殿', 'East Shrine'], ['碑林回廊', 'Stele Gallery'], ['王陵广场', 'Royal Tomb Plaza'], ['王家秘库前厅', 'Royal Treasury Foyer'], ['神道', 'Sacred Way'], ['西门神道', 'West Gate Sacred Way'], ['东陵货运口', 'East Tomb Freight Gate'], ['北侧神道与殿廊', 'North Sacred Way and Hallway'], ['西侧禁卫与西宝库', 'West Guards and West Vault'], ['东侧王家秘库', 'East Royal Treasury'], ['南侧外陵与运输道', 'South Outer Tomb and Freight Road'], ['西侧碑亭与碑林', 'West Pavilion and Stele Gallery'],
   ['湖畔码头', 'Lakeside Pier'], ['直升机坪', 'Helipad'], ['下水道井口', 'Sewer Hatch'], ['火车站台', 'Train Platform'], ['湖畔', 'Lakeside'], ['农场', 'Farm'], ['加油站', 'Gas Station'], ['村庄', 'Village'], ['军事基地', 'Military Base'], ['仓库区', 'Warehouse District'], ['铁路货场', 'Rail Yard'],
   ['普通', 'Standard'], ['优秀', 'Uncommon'], ['精良', 'Rare'], ['史诗', 'Epic'], ['传说', 'Legendary'], ['至臻', 'Mythic'],
-  ['面包屑', 'Bread Crumbs'], ['旧报纸', 'Old Newspaper'], ['玉米棒', 'Corn Cob'], ['螺丝钉', 'Screw'], ['卷纸', 'Toilet Paper'], ['旧袜子', 'Old Sock'], ['午餐肉罐头', 'Canned Luncheon Meat'], ['电池', 'Battery'], ['手电筒', 'Flashlight'], ['扳手', 'Wrench'], ['速溶咖啡', 'Instant Coffee'], ['强力磁铁', 'Strong Magnet'], ['军用对讲机', 'Military Radio'], ['机械硬盘', 'Hard Drive'], ['机械表', 'Mechanical Watch'], ['望远镜', 'Binoculars'], ['游戏手柄', 'Game Controller'], ['化学试剂', 'Chemical Reagent'], ['军用平板', 'Military Tablet'], ['侦察无人机', 'Recon Drone'], ['古董相机', 'Antique Camera'], ['加密芯片', 'Encrypted Chip'], ['显微镜', 'Microscope'], ['古董花瓶', 'Antique Vase'], ['一袋金币', 'Bag of Coins'], ['军用笔记本', 'Military Laptop'], ['鸭王王冠', 'Duck King’s Crown'], ['神秘石像', 'Mysterious Idol'], ['鸭之心', 'Duck Heart'], ['池塘之泪', 'Tears of the Pond'], ['量子鸭脑', 'Quantum Duck Brain'], ['黄金奖杯', 'Golden Trophy'], ['火箭模型', 'Rocket Model'], ['鸭力汽水', 'Duck Power Soda'], ['柑橘汽水', 'Citrus Soda'], ['瓶装水', 'Bottled Water'], ['盐味薯片', 'Salted Chips'], ['罐装咖啡', 'Canned Coffee'], ['备用电池组', 'Spare Battery Pack'],
+  ['面包屑', 'Bread Crumbs'], ['旧报纸', 'Old Newspaper'], ['玉米棒', 'Corn Cob'], ['螺丝钉', 'Screw'], ['卷纸', 'Toilet Paper'], ['星星袜', 'Star Stocking'], ['午餐肉罐头', 'Canned Luncheon Meat'], ['电池', 'Battery'], ['手电筒', 'Flashlight'], ['扳手', 'Wrench'], ['速溶咖啡', 'Instant Coffee'], ['强力磁铁', 'Strong Magnet'], ['鸭掌邮票', 'Duck Stamp'], ['风车八音盒', 'Windmill Music Box'], ['白兔怀表', 'Bunny Watch'], ['望远镜', 'Binoculars'], ['游戏手柄', 'Game Controller'], ['瓶中灯塔', 'Bottled Beacon'], ['月牙弯针', 'Moon Needle'], ['双座糖果轮', 'Candy Wheel'], ['草莓相机', 'Berry Camera'], ['窗格地址牌', 'Window Tag'], ['蝴蝶放大镜', 'Butterfly Lens'], ['鲸鱼花瓶', 'Whale Vase'], ['巧克力金币', 'Choco Coins'], ['围巾小夜灯', 'Scarf Lamp'], ['鸭王王冠', 'Duck King’s Crown'], ['晚安蛋', 'Goodnight Egg'], ['熊熊对讲机', 'Teddy Radio'], ['红结驼铃', 'Ribbon Bell'], ['枕边星绣章', 'Pillow Star'], ['胡萝卜奖杯', 'Carrot Cup'], ['萝卜火箭', 'Carrot Rocket'], ['鸭力汽水', 'Duck Power Soda'], ['柑橘汽水', 'Citrus Soda'], ['瓶装水', 'Bottled Water'], ['盐味薯片', 'Salted Chips'], ['罐装咖啡', 'Canned Coffee'], ['备用电池组', 'Spare Battery Pack'],
   ['绷带', 'Bandage'], ['急救针', 'Medkit'], ['破片手雷', 'Fragmentation Grenade'], ['烟雾弹', 'Smoke Grenade'], ['闪光弹', 'Flashbang'], ['燃烧瓶', 'Molotov'], ['范围爆发伤害，可引爆油桶', 'Area blast damage; can detonate fuel barrels'], ['烟雾持续 9 秒，阻断敌人视线', 'Smoke lasts 9 seconds and blocks enemy vision'], ['范围内敌人目眩 2.6 秒，停止射击', 'Blinds enemies in range for 2.6 seconds'], ['地面燃烧 6 秒，持续灼烧范围内目标', 'Burns the ground for 6 seconds, damaging targets in range'],
   ['一级护甲', 'Level 1 Armor'], ['二级护甲', 'Level 2 Armor'], ['三级护甲', 'Level 3 Armor'], ['四级护甲', 'Level 4 Armor'], ['五级护甲', 'Level 5 Armor'], ['六级护甲', 'Level 6 Armor'],
+  ['汤普森冲锋枪', 'Thompson SMG'], ['汤普森', 'Thompson'],
   ['M9 鸭牌手枪', 'M9 Duck Pistol'], ['MP5 冲锋枪', 'MP5 SMG'], ['M870 霰弹枪', 'M870 Shotgun'], ['M4A1 突击步枪', 'M4A1 Assault Rifle'], ['AWM 狙击步枪', 'AWM Sniper Rifle'], ['M249 轻机枪', 'M249 Light Machine Gun'], ['MP9 冲锋枪', 'MP9 SMG'], ['AK47 突击步枪', 'AK-47 Assault Rifle'], ['SVD 精确射手步枪', 'SVD Marksman Rifle'], ['渐变之影 M4A1', 'Gradient Shadow M4A1'], ['M4·影', 'M4 Phantom'], ['龙纹 AWM', 'Dragon AWM'], ['AWM·龙', 'AWM Dragon'], ['M134 火神炮', 'M134 Minigun'], ['RPG 火箭筒', 'RPG Launcher'], ['冰风 MP9', 'Icewind MP9'], ['冰MP9', 'Ice MP9'], ['玄铁破壁者', 'Blacksteel Breaker'], ['破壁者', 'The Breaker'], ['AA12 雷霆霰弹', 'AA12 Thunder Shotgun'], ['HK416 疾风突击', 'HK416 Assault'], ['巴雷特 M82 重狙', 'Barrett M82 Sniper'], ['AA12', 'AA12'], ['HK416', 'HK416'], ['M82', 'M82'],
   ['其他', 'Other'], ['发射器', 'Launchers'], ['霰弹枪', 'Shotguns'], ['手枪', 'Pistols'], ['精确射手', 'Marksman Rifles'], ['狙击枪', 'Sniper Rifles'], ['冲锋枪', 'SMGs'], ['机枪', 'Machine Guns'], ['突击步枪', 'Assault Rifles'], ['通用枪械', 'General Firearms'], ['武器属性', 'Weapon Stats'], ['武器', 'Weapon'], ['护甲', 'Armor'], ['伤害', 'Damage'], ['射速', 'Fire Rate'], ['弹匣', 'Magazine'], [' 发', ' rounds'], ['散布', 'Spread'], ['装填', 'Reload'], [' 秒', ' sec'], ['穿透', 'Penetration'], ['范围爆发伤害，可引爆油桶', 'Area blast damage; can detonate fuel barrels'], [' · 半径 ', ' · Radius '], ['爆炸', 'Explosive'], ['% 护甲', '% armor'], ['无视', 'Ignores '], ['命中冰缓', 'Slows on hit'], [' 弹丸 · 收束改造专属', ' pellets · Shotgun choke mod'],
   ['暴走鸡', 'Raging Chick'], ['鸭匪', 'Duck Raider'], ['精英鸭匪', 'Elite Duck Raider'], ['护甲鸭', 'Armored Duck'], ['哨戒鸭', 'Sentry Duck'], ['盾卫鸭', 'Shield Duck'], ['投弹母鸡', 'Bomber Hen'], ['鹅老大', 'Goose Boss'], ['震地波无视掩体并击退，翻滚可躲；它会呼叫附近同伴围攻', 'The shockwave ignores cover and knocks you back; dodge-roll to evade. The boss calls nearby allies to swarm you.'], ['震地更频繁、范围更大，呼叫的鸭匪更多', 'More frequent, wider shockwaves and more raiders summoned'], ['鹅老大羽冠', 'Goose Boss Crest'],
@@ -385,10 +438,12 @@ const ENTRIES: [string, string][] = [
   ['跑刀', 'Knife Run'], ['零成本', 'No Cost'], ['M9 手枪 · 1 绷带', 'M9 Pistol · 1 Bandage'], ['突击', 'Assault'], ['MP5 · 二级甲 · 绷带×2 · 急救针 · 手雷', 'MP5 · Level 2 Armor · 2 Bandages · Medkit · Grenade'], ['重装', 'Heavy'], ['火力压制', 'Suppressive Fire'], ['M4A1 · 四级甲 · 绷带×3 · 急救针×2 · 手雷×2', 'M4A1 · Level 4 Armor · 3 Bandages · 2 Medkits · 2 Grenades'],
   ['扩容背包', 'Expanded Backpack'], ['每级 +4 格', '+4 slots per level'], ['20 格', '20 slots'], ['翻滚训练', 'Roll Training'], ['每级翻滚冷却 −0.07 秒', 'Roll cooldown −0.07 sec per level'], ['0.72 秒', '0.72 sec'], ['轻装疾行', 'Lightfoot'], ['每级移速 +6%', 'Move speed +6% per level'], [' 格', ' slots'],
   ['轻量扳机', 'Light Trigger'], ['扩容弹鼓', 'Drum Magazine'], ['自动化枪机', 'Full-Auto Conversion'], ['战术准镜', 'Tactical Optic'], ['竞赛枪管', 'Match Barrel'], ['快拉枪机', 'Quick Bolt'], ['弹链箱', 'Belt Box'], ['重型弹头', 'Heavy Warhead'], ['集束弹头', 'Cluster Warhead'], ['稳定枪机', 'Stable Bolt'], ['高装药', 'Hot Load'], ['穿甲弹', 'Armor-Piercing Ammo'], ['扩容弹匣', 'Extended Magazine'], ['轻量复进', 'Light Recoil Spring'], ['收束器', 'Choke'], ['快速弹夹', 'Fast Reload'], ['高爆战斗部', 'High-Explosive Warhead'], ['射速 +30%（手枪专属）', 'Fire rate +30% (pistols only)'], ['弹匣容量 +100%（冲锋枪/霰弹/机枪专属）', 'Magazine +100% (SMG/shotgun/LMG)'], ['射速 ×2.2 · 单发伤害 −25% · 散布 +15%（霰弹枪转全自动）', 'Fire rate ×2.2 · Damage −25% · Spread +15% (full-auto shotgun)'], ['散布 −40% · 射程 +15%（突击/狙击专属）', 'Spread −40% · Range +15% (rifles/snipers)'], ['伤害 +18% · 射程 +8%（狙击/精确射手专属）', 'Damage +18% · Range +8% (snipers/DMR)'], ['射速 +35% · 装填 −20%（狙击枪专属）', 'Fire rate +35% · Reload −20% (snipers)'], ['弹匣容量 +75%（机枪专属）', 'Magazine +75% (LMG)'], ['直击伤害 +60% · 爆炸伤害 +15%（火箭筒专属）', 'Direct hit +60% · Blast +15% (RPG)'], ['爆炸范围 +45% · 爆炸伤害 −15% · 直击 −15%（火箭筒清群弹头）', 'Blast radius +45% · Blast −15% · Direct −15% (RPG crowd round)'], ['后坐 −35% · 枪口上跳 −20%（不加散布）', 'Recoil −35% · Muzzle rise −20% (no spread penalty)'], ['伤害 +25% · 爆炸伤害 +25%', 'Damage +25% · Blast damage +25%'], ['穿透 +2', 'Penetration +2'], ['弹匣容量 +50%', 'Magazine capacity +50%'], ['射速 +20%', 'Fire rate +20%'], ['散布 −45%（仅霰弹枪）', 'Spread −45% (shotguns only)'], ['装填时间 −40%', 'Reload time −40%'], ['爆炸伤害 +40% · 范围 +15%（仅火箭筒）', 'Blast damage +40% · Radius +15% (RPG only)'], ['射速+30%', 'Fire rate +30%'], ['弹匣+100%', 'Magazine +100%'], ['全自动', 'Full auto'], ['准镜', 'Optic'], ['伤害+18%', 'Damage +18%'], ['射速+35%', 'Fire rate +35%'], ['弹匣+75%', 'Magazine +75%'], ['直击+60%', 'Direct +60%'], ['范围+45%', 'Radius +45%'], ['后坐−35%', 'Recoil −35%'], ['伤害+25%', 'Damage +25%'], ['穿透+2', 'Penetration +2'], ['弹匣+50%', 'Magazine +50%'], ['射速+20%', 'Fire rate +20%'], ['散布−45%', 'Spread −45%'], ['装填−40%', 'Reload −40%'], ['爆炸+40%', 'Blast +40%'], ['自修复涂层', 'Self-Repair Coating'], ['强化框架', 'Reinforced Frame'], ['复合插板', 'Composite Plates'], ['破甲应急', 'Emergency Breaker'], ['脱战 4 秒后每秒恢复 5 点护甲', 'Restore 5 armor per second after 4 seconds out of combat'], ['护甲上限 +25%', 'Armor cap +25%'], ['护甲吸收比例 60% → 78%', 'Armor absorption 60% → 78%'], ['护甲打空时免疫伤害 1.2 秒（CD 10 秒）', 'Become invulnerable for 1.2 seconds when armor breaks (10 sec cooldown)'], ['自动回甲', 'Armor Regen'], ['上限+25%', 'Armor cap +25%'], ['吸收78%', '78% absorption'], ['破甲无敌', 'Break Shield'], ['绷带×', 'Bandage ×'], ['急救针×', 'Medkit ×'], ['自定义配装', 'Custom Loadout'], ['仅携带入库装备', 'Use stashed gear only'],
-  ['全部', 'All'], ['伤害', 'Damage'], ['射速', 'Fire Rate'], ['弹匣', 'Magazine'], ['散布', 'Spread'], ['装填', 'Reload'], ['穿透', 'Penetration'], ['治疗 40 点生命', 'Restore 40 health'], ['治疗 90 点生命', 'Restore 90 health'], ['拥有的装备', 'Owned Gear'], ['药品与投掷物', 'Medical & Throwables'], ['购买装备', 'Buy Gear'], ['角色强化', 'Character Upgrades'], ['卸下', 'Unequip'], ['携带药品/投掷物 ×', 'Carry medical/throwables ×'], ['可用余额', 'Available balance'], ['先在仓库买入并持有药品/投掷物，再勾选本次携带量；出击时从库存扣除，成功撤离后归还并加上路上搜到的补给。投掷物携带总数上限', 'Buy and hold medical supplies or throwables in your stash, then select how many to carry. They are deducted on deployment and returned after a successful extraction, along with any supplies found in the field. Throwable carry limit: '], ['，库存无上限。', '; stash capacity is unlimited.'], ['库存', 'In stock'], ['· 携带', '· Carrying'], ['· 单价 ¥', '· Unit price: Coins '], ['买入 ¥', 'Buy · Coins '], ['卖出 ¥', 'Sell · Coins '], ['减少携带', 'Reduce carried amount'], ['增加携带', 'Increase carried amount'], ['RPM · 弹匣 ', 'RPM · Magazine '], ['伤 ', 'DMG '], ['· 在库', '· In stash'], ['购买', 'Buy'], ['永久强化，对所有角色生效。等级越高，升级费用越贵。', 'Permanent upgrades apply to all characters. Higher levels cost more.'], ['当前', 'Current'], ['等级 ', 'Level '], ['已满级', 'Max level'], ['升级 ¥', 'Upgrade · Coins '], ['排序方式', 'Sort by'], ['按价值', 'Value'], ['按稀有度', 'Rarity'], ['按名称', 'Name'], ['· 护甲', '· Armor'], ['已配装 · 卸下', 'Equipped · Unequip'], ['配装', 'Equip'], ['已配装的物品无法卖出', 'Equipped items cannot be sold'], ['卖出一件', 'Sell one'], ['改造槽', 'Mod Slots'], ['护甲改装', 'Armor Mods'], ['已满 · 同类改造不可重复', 'Full · Duplicate mods are not allowed'], ['这个分类还没有装备，去商店买一件吧。', 'No gear in this category. Buy something in the shop.'], ['仓库还是空的。撤离时带回枪械和护甲，或在商店购买。', 'Your stash is empty. Extract weapons and armor, or buy them in the shop.'], ['武器改造按枪种开放：手枪可装轻量扳机，冲锋枪与机枪有扩容弹鼓/弹链箱，霰弹枪可改自动化枪机或收束器，突击步枪与狙击枪有战术准镜，狙击枪另有竞赛枪管与快拉枪机，火箭筒可在高爆、重型、集束三种弹头间选择；普通枪 2 槽、传说枪 3 槽。护甲 1–6 级可选，五/六级甲有 3 个改装槽（自动回甲、上限 +25%、吸收 78%、破甲 1.2 秒无敌）。已配装物品不可卖出；药品与投掷物在仓库买入后按携带量带入行动。', 'Weapon mods depend on weapon type: pistols take a light trigger, SMGs and LMGs get drum/belt magazines, shotguns can convert to full-auto or take a choke, rifles and snipers get a tactical optic, snipers also take a match barrel or quick bolt, and RPGs choose between high-explosive, heavy, or cluster warheads. Standard guns have 2 slots; legendary guns have 3. Choose from Armor Levels 1–6; Level 5 and 6 armor have 3 mod slots (regen, +25% cap, 78% absorption, or 1.2 sec break shield). Equipped gear cannot be sold. Buy medical supplies and throwables in the stash, then carry what you need into a raid.'],
+  ['全部', 'All'], ['伤害', 'Damage'], ['射速', 'Fire Rate'], ['弹匣', 'Magazine'], ['散布', 'Spread'], ['装填', 'Reload'], ['穿透', 'Penetration'], ['治疗 40 点生命', 'Restore 40 health'], ['治疗 90 点生命', 'Restore 90 health'], ['拥有的装备', 'Owned Gear'], ['药品与投掷物', 'Medical & Throwables'], ['购买装备', 'Buy Gear'], ['角色强化', 'Character Upgrades'], ['卸下', 'Unequip'], ['携带药品/投掷物 ×', 'Carry medical/throwables ×'], ['可用余额', 'Available balance'], ['，库存无上限。', '; stash capacity is unlimited.'], ['库存', 'In stock'], ['· 携带', '· Carrying'], ['· 单价 ¥', '· Unit price: Coins '], ['买入 ¥', 'Buy · Coins '], ['卖出 ¥', 'Sell · Coins '], ['减少携带', 'Reduce carried amount'], ['增加携带', 'Increase carried amount'], ['RPM · 弹匣 ', 'RPM · Magazine '], ['伤 ', 'DMG '], ['· 在库', '· In stash'], ['购买', 'Buy'], ['永久强化，对所有角色生效。等级越高，升级费用越贵。', 'Permanent upgrades apply to all characters. Higher levels cost more.'], ['当前', 'Current'], ['等级 ', 'Level '], ['已满级', 'Max level'], ['升级 ¥', 'Upgrade · Coins '], ['排序方式', 'Sort by'], ['按价值', 'Value'], ['按稀有度', 'Rarity'], ['按名称', 'Name'], ['· 护甲', '· Armor'], ['已配装 · 卸下', 'Equipped · Unequip'], ['配装', 'Equip'], ['已配装的物品无法卖出', 'Equipped items cannot be sold'], ['卖出一件', 'Sell one'], ['改造槽', 'Mod Slots'], ['护甲改装', 'Armor Mods'], ['已满 · 同类改造不可重复', 'Full · Duplicate mods are not allowed'], ['这个分类还没有装备，去商店买一件吧。', 'No gear in this category. Buy something in the shop.'], ['仓库还是空的。撤离时带回枪械和护甲，或在商店购买。', 'Your stash is empty. Extract weapons and armor, or buy them in the shop.'], ['武器改造按枪种开放：手枪可装轻量扳机，冲锋枪与机枪有扩容弹鼓/弹链箱，霰弹枪可改自动化枪机或收束器，突击步枪与狙击枪有战术准镜，狙击枪另有竞赛枪管与快拉枪机，火箭筒可在高爆、重型、集束三种弹头间选择；普通枪 2 槽、传说枪 3 槽。护甲 1–6 级可选，五/六级甲有 3 个改装槽（自动回甲、上限 +25%、吸收 78%、破甲 1.2 秒无敌）。已配装物品不可卖出；药品与投掷物在仓库买入后按携带量带入行动。', 'Weapon mods depend on weapon type: pistols take a light trigger, SMGs and LMGs get drum/belt magazines, shotguns can convert to full-auto or take a choke, rifles and snipers get a tactical optic, snipers also take a match barrel or quick bolt, and RPGs choose between high-explosive, heavy, or cluster warheads. Standard guns have 2 slots; legendary guns have 3. Choose from Armor Levels 1–6; Level 5 and 6 armor have 3 mod slots (regen, +25% cap, 78% absorption, or 1.2 sec break shield). Equipped gear cannot be sold. Buy medical supplies and throwables in the stash, then carry what you need into a raid.'],
   ['货物价值', 'Loot value'], ['地图标记', 'Map markers'], ['正式撤离次数', 'successful extractions'], ['背包满', 'Backpack full'], ['搜索中', 'Searching'], ['搜索中…', 'Searching…'], ['已搜完', 'Searched'], ['空空如也', 'Empty'], ['关闭 · 离开自动关闭', 'Close · closes automatically when you leave'], ['[E] 关闭 · 离开自动关闭', '[E] Close · closes automatically when you leave'], ['[E] 搜索 ·', '[E] Search ·'], ['搜索 ·', 'Search ·'], ['护甲', 'Armor'], ['无护甲', 'No Armor'], ['换弹中…', 'Reloading…'], ['丢弃最低价值', 'Drop Lowest Value'], ['背包 · 点枪/甲装备 · 点其他丢弃', 'Backpack · Tap to equip / drop'], ['鼠标', 'Mouse'], ['· 阶段', '· Phase'], ['冲撞', 'Charge'], ['震地', 'Quake'], ['冲击', 'Impact'], ['召唤', 'Summon'], ['新手行动', 'Training Raid'],
   ['击退挡路的小鸡（右半屏拖动开火）', 'Defeat the blocking chick (drag the right half to fire)'], ['向右走进军械室，点「搜索」拾取冲锋枪', 'Move right into the armory and tap “Search” to pick up the SMG'], ['击退军械室的 2 名鸭匪', 'Defeat the 2 raiders in the armory'], ['搜第二个补给箱 · 点背包可换上掉落的枪', 'Search the second supply crate · Open the backpack to equip the dropped gun'], ['前往绿色撤离点', 'Reach the green extraction point'], ['撤离点遭伏击！击退 2 名鸭匪', 'Ambush at the extraction point! Defeat 2 raiders'], ['留在撤离区内坚守 6 秒', 'Stay inside the extraction zone for 6 seconds'], ['击退挡路的小鸡（鼠标瞄准射击）', 'Defeat the blocking chick (aim and fire with the mouse)'], ['向右走进军械室，按 E 拾取冲锋枪', 'Move right into the armory and press E to pick up the SMG'], ['搜第二个补给箱 · 点背包装备掉落的枪', 'Search the second supply crate · Open the backpack to equip the dropped gun'], ['目标：拾取武器 → 击退鸭匪 → 搜刮 → 安全撤离', 'Goal: Pick up a weapon → Defeat raiders → Loot → Extract safely'],
-  ['背包 · 丢弃最低价值', 'Backpack · Drop lowest value'], ['丢弃最低价值', 'Drop Lowest Value'], ['撤离点遭伏击！', 'Ambush at the extraction point!'], ['撤离点：', 'Extraction points: '], ['广告复活', 'Revive via ad'], ['重返战场 · 物资保留', 'Back to the fight · Keep your loot'], ['复活成功！立刻转移，敌人暂时被击退', 'Revived! Move now; nearby enemies are pushed back temporarily'], ['治疗被打断', 'Healing interrupted'], ['已丢弃', 'Dropped'], ['已装备', 'Equipped'], ['生命值已满', 'Health is full'], ['没有医疗物资', 'No medical supplies'], ['切换至', 'Switched to'], ['没有投掷物', 'No throwables'], ['投出', 'Threw'], ['鸡蛋！', 'Egg!'], ['背刺!', 'Backstab!'], ['格挡', 'Blocked'], ['破甲!', 'Armor broken!'], [' 出现了！双首领战', ' appeared! Double boss fight'], [' 出现了！', ' appeared!'], ['注意首领技能预警', 'Watch for boss attack warnings'], ['的遗体', ' remains'], ['击败', 'Defeated'], [' 名首领存活', ' bosses remain'], ['还有', 'Remaining: '], ['搜刮它的遗体获取顶级物资', 'Loot its remains for top-tier gear'], ['闪避', 'Dodge'], ['护甲已损坏！', 'Armor broken!'], ['护甲碎裂', 'Armor shattered'], ['应急护盾！', 'Emergency shield!'], ['破甲应急护盾启动 · 1.2 秒免疫', 'Emergency break shield active · 1.2 sec immunity'], ['背包物资全部丢失', 'All backpack loot lost'], ['带出物资 ¥', 'Loot extracted · Coins '], ['行动时间耗尽 · 失踪', 'Time expired · MIA'], ['背包已满 · 可以考虑撤离了', 'Backpack full · Consider extracting'], ['背包已满，丢弃', 'Backpack full, drop'], ['绷带 +1', 'Bandage +1'], ['急救针 +1', 'Medkit +1'], ['装备', 'Gear'], [' · 点背包可装备', ' · Open backpack to equip'], ['拾取', 'Picked up'], ['获得新武器：', 'New weapon: '], [' · 背包已满', ' · Backpack full'], ['物品：', 'Item: '], ['发现', 'Found'], ['★ 大红出货 ★', '★ High-tier loot! ★'], ['武器到手！', 'Weapon acquired!'], ['军械室附近出现鸭匪，开火击退它们', 'Raiders near the armory! Open fire and push them back'], ['补给到手', 'Supplies acquired'], ['前往绿色撤离点，注意最后的埋伏', 'Head to the green extraction point and watch for a final ambush'], ['挡路的小鸡还剩', 'Chicks remaining: '], ['通路打开', 'Path clear'], ['向右进入军械室，搜武器箱拿枪', 'Head right into the armory and search the weapon crate'], ['鸭匪还剩', 'Raiders remaining: '], ['鸭匪已清除', 'Raiders cleared'], ['它们掉了枪！点「背包」点带绿点的枪即可换装', 'They dropped a weapon! Open “Backpack” and tap the green-marked gun to equip it'], ['搜第二个补给箱，然后前往撤离点', 'Search the second supply crate, then head to extraction'], ['提示：点背包 → 点绿色的枪 → 换上鸭匪的武器', 'Tip: Open Backpack → Tap the green-marked gun → Equip the raider’s weapon'], ['埋伏击退！', 'Ambush repelled!'], ['留在撤离区内完成撤离', 'Stay inside the extraction zone to complete the extraction'], [' · 坚守 ', ' · Hold for '], ['⚠ 撤离点遭伏击！', '⚠ Ambush at extraction!'], ['两名鸭匪已从近处扑来，击退它们', 'Two raiders are closing in. Defeat them.'], ['⚠ 敌人正在逼近撤离点！', '⚠ Enemies are closing in on extraction!'], ['撤离中断！', 'Extraction interrupted!'], ['⚠ 侦测到敌方小队进入战区', '⚠ Enemy squad detected in the zone'], ['剩余 60 秒', '60 seconds remaining'], ['尽快前往撤离点！', 'Reach an extraction point quickly!'], ['晕眩!', 'Stunned!'], ['震地践踏！', 'Quake stomp!'], ['震地！附近鸭匪被唤醒', 'Quake! Nearby raiders are alerted'], ['炉心热浪！', 'Furnace heat wave!'], ['寒潮减速！', 'Cold wave slowed you!'], ['鸭后的巢穴已挤满杂兵', 'The Broodqueen’s nest is crowded with minions'], ['孵巢增援！', 'Nest reinforcements!'], ['召集护卫！', 'Guards summoned!'], ['召来 ', 'Summoned '], [' 名增援', ' reinforcements'], ['冰缓!', 'Chilled!'], ['冰弹减速！', 'Ice rounds slowed you!'], ['烟雾展开！', 'Smoke deployed!'], ['目眩!', 'Blinded!'], [' 个目标，目眩 2.6 秒', ' targets blinded for 2.6 sec'], ['闪光命中', 'Flash hit'], ['闪光弹未命中目标', 'Flashbang missed'], ['燃烧区域形成，靠近会被灼烧', 'Burning area created. Keep your distance.'],
+  ['目标：击败首领 → 救出伙伴 → 一起撤离','Goal: Beat boss → Rescue buddy → Extract together'],
+  ['目标：击败胖团 → 从星线门撤离','Goal: Defeat Chonk → Extract through the Threadgate'],
+  ['背包 · 丢弃最低价值', 'Backpack · Drop lowest value'], ['丢弃最低价值', 'Drop Lowest Value'], ['撤离点遭伏击！', 'Ambush at the extraction point!'], ['撤离点：', 'Extraction points: '], ['广告复活', 'Revive via ad'], ['重返战场 · 物资保留', 'Back to the fight · Keep your loot'], ['复活成功！立刻转移，敌人暂时被击退', 'Revived! Move now; nearby enemies are pushed back temporarily'], ['治疗被打断', 'Healing interrupted'], ['已丢弃', 'Dropped'], ['已装备', 'Equipped'], ['生命值已满', 'Health is full'], ['没有医疗物资', 'No medical supplies'], ['切换至', 'Switched to'], ['没有投掷物', 'No throwables'], ['投出', 'Threw'], ['鸡蛋！', 'Egg!'], ['背刺!', 'Backstab!'], ['格挡', 'Blocked'], ['破甲!', 'Armor broken!'], [' 出现了！双首领战', ' appeared! Double boss fight'], [' 出现了！', ' appeared!'], ['注意首领技能预警', 'Watch for boss attack warnings'], ['的遗体', ' remains'], ['击败', 'Defeated'], [' 名首领存活', ' bosses remain'], ['还有', 'Remaining: '], ['搜索首领信物获取顶级物资', 'Search the boss keepsake for top-tier gear'], ['闪避', 'Dodge'], ['护甲已损坏！', 'Armor broken!'], ['护甲碎裂', 'Armor shattered'], ['应急护盾！', 'Emergency shield!'], ['破甲应急护盾启动 · 1.2 秒免疫', 'Emergency break shield active · 1.2 sec immunity'], ['背包物资全部丢失', 'All backpack loot lost'], ['带出物资 ¥', 'Loot extracted · Coins '], ['行动时间耗尽 · 失踪', 'Time expired · MIA'], ['背包已满 · 可以考虑撤离了', 'Backpack full · Consider extracting'], ['背包已满，丢弃', 'Backpack full, drop'], ['绷带 +1', 'Bandage +1'], ['急救针 +1', 'Medkit +1'], ['装备', 'Gear'], [' · 点背包可装备', ' · Open backpack to equip'], ['拾取', 'Picked up'], ['获得新武器：', 'New weapon: '], [' · 背包已满', ' · Backpack full'], ['物品：', 'Item: '], ['发现', 'Found'], ['★ 发现珍藏 ★', '★ A rare treasure! ★'], ['武器到手！', 'Weapon acquired!'], ['军械室附近出现鸭匪，开火击退它们', 'Raiders near the armory! Open fire and push them back'], ['补给到手', 'Supplies acquired'], ['前往绿色撤离点，注意最后的埋伏', 'Head to the green extraction point and watch for a final ambush'], ['挡路的小鸡还剩', 'Chicks remaining: '], ['通路打开', 'Path clear'], ['向右进入军械室，搜武器箱拿枪', 'Head right into the armory and search the weapon crate'], ['鸭匪还剩', 'Raiders remaining: '], ['鸭匪已清除', 'Raiders cleared'], ['它们掉了枪！点「背包」点带绿点的枪即可换装', 'They dropped a weapon! Open “Backpack” and tap the green-marked gun to equip it'], ['搜第二个补给箱，然后前往撤离点', 'Search the second supply crate, then head to extraction'], ['提示：点背包 → 点绿色的枪 → 换上鸭匪的武器', 'Tip: Open Backpack → Tap the green-marked gun → Equip the raider’s weapon'], ['埋伏击退！', 'Ambush repelled!'], ['留在撤离区内完成撤离', 'Stay inside the extraction zone to complete the extraction'], [' · 坚守 ', ' · Hold for '], ['⚠ 撤离点遭伏击！', '⚠ Ambush at extraction!'], ['两名鸭匪已从近处扑来，击退它们', 'Two raiders are closing in. Defeat them.'], ['⚠ 敌人正在逼近撤离点！', '⚠ Enemies are closing in on extraction!'], ['撤离中断！', 'Extraction interrupted!'], ['⚠ 侦测到敌方小队进入战区', '⚠ Enemy squad detected in the zone'], ['剩余 60 秒', '60 seconds remaining'], ['尽快前往撤离点！', 'Reach an extraction point quickly!'], ['晕眩!', 'Stunned!'], ['震地践踏！', 'Quake stomp!'], ['震地！附近鸭匪被唤醒', 'Quake! Nearby raiders are alerted'], ['炉心热浪！', 'Furnace heat wave!'], ['寒潮减速！', 'Cold wave slowed you!'], ['鸭后的巢穴已挤满杂兵', 'The Broodqueen’s nest is crowded with minions'], ['孵巢增援！', 'Nest reinforcements!'], ['饼屑增援！', 'Crumb crew!'], ['饼屑帮已经到齐！', 'The crumb crew is full!'], ['猫啸震毯！', 'Rug-shaking yowl!'], ['召集护卫！', 'Guards summoned!'], ['召来 ', 'Summoned '], [' 名增援', ' reinforcements'], ['冰缓!', 'Chilled!'], ['冰弹减速！', 'Ice rounds slowed you!'], ['烟雾展开！', 'Smoke deployed!'], ['目眩!', 'Blinded!'], [' 个目标，目眩 2.6 秒', ' targets blinded for 2.6 sec'], ['闪光命中', 'Flash hit'], ['闪光弹未命中目标', 'Flashbang missed'], ['燃烧区域形成，靠近会被灼烧', 'Burning area created. Keep your distance.'],
   ['撤离中 · 保持在区域内', 'Extracting · Stay in the zone'], ['搜索中…', 'Searching…'], ['背包', 'Backpack'], ['搜索中', 'Searching'], ['[E] 搜索 ·', '[E] Search ·'], ['关闭', 'Close'], ['关闭 · 离开自动关闭', 'Close · closes automatically when you leave'],
   ['无网络请求', 'No network requests'], ['点击开始', 'Tap to start'], ['鸭鸭补给', 'Duck Supplies'],
   ['重新部署会放弃本局，并扣除下一局的装备费（如有）。确定重开？', 'Restarting abandons this raid and charges the next loadout fee, if any. Restart?'], ['返回大厅会放弃本局物资和出击装备。确定放弃？', 'Returning to the lobby abandons this raid’s loot and gear. Abandon?'],
@@ -398,6 +453,11 @@ const ENTRIES: [string, string][] = [
   ['雷达锁定', 'Radar Lock'], ['冰墙封锁', 'Ice Wall'], ['冰霜地雷', 'Frost Mines'],
   ['震地践踏', 'Quake Stomp'], ['鹅王冲撞', 'Goose King Charge'], ['呼叫小弟', 'Call Reinforcements'],
   ['铁钩冲撞', 'Ironhook Charge'], ['抛锚布雷', 'Deploy Anchor Mines'], ['甲板重踏', 'Deck Stomp'],
+  ['翻滚横穿拖索可扯断它，也可离开危险区','Dodge roll across a towline to snap it, or leave the danger zone'],
+  ['站稳泄压钮，或退出热圈躲到实墙后','Stand still on the vent button, or leave the hot ring and take cover'],
+  ['退出热圈或躲到实墙后','Leave the hot ring or take cover behind a wall'],
+  ['退潮漩涡','Ebb Whirlpool'], ['炉心回压','Furnace Backpressure'],
+  ['拖索扯断！','Towline snapped!'], ['泄压成功！','Pressure vented!'],
   ['炉心热浪', 'Furnace Heat Wave'], ['熔渣泼洒', 'Slag Splash'], ['熔炉冲锋', 'Furnace Charge'],
   ['蛋雷', 'Egg Mines'], ['孢子冲击', 'Spore Blast'], ['孢子云', 'Spore Cloud'], ['三段震地', 'Triple Quake'], ['锚雷环阵', 'Anchor Ring'], ['熔渣雨', 'Slag Rain'], ['孢子囊分裂', 'Spore Split'], ['冰墙围合', 'Ice Cage'], ['扫射突击', 'Gun Run'], ['锚雷', 'Anchor Mines'], ['引爆！', ' detonated!'],
   ['重甲震地', 'Armored Quake'], ['重机枪压制', 'Heavy Machine Gun Suppression'],
@@ -498,9 +558,9 @@ const ENTRIES: [string, string][] = [
   ['航空铆钉', 'Aviation Rivets'],
   ['小翼','Wing'],['黑帆船长','Captain Black Sail'],['飞行员','Pilot'],
   ['飞行员徽章', "Pilot's Badge"],
-  ['飞行记录仪', 'Flight Recorder'],
-  ['引擎部件', 'Engine Parts'],
-  ['王牌头盔', 'Ace Helmet'],
+  ['纸飞机地图', 'Paper Plane Map'],
+  ['彩虹风车', 'Rainbow Pinwheel'],
+  ['飞行鸭玩偶', 'Pilot Plush'],
   ['东翼机库', 'East Hangar'],
   ['西翼机库', 'West Hangar'],
   ['指挥掩体', 'Command Bunker'],
@@ -594,10 +654,15 @@ export const DIALOGUE_TEXT: Readonly<Record<string, readonly [string, string]>> 
   'pair.gull.pilot.1': ["能。可它从来不看地址。","Yes. It never checks the address."],
   'pair.chick.pilot.0': ["我们回来啦！听得见吗？","We’re back! Can you hear us?"],
   'pair.chick.pilot.1': ["听见啦。塔上的灯都亮了。","They can. The light’s on."],
-  'story.post.deploy': ["东灯塔上，好像挂着条红围巾。","A red scarf on the east light…"],
+  'story.post.deploy': ["东灯塔上，好像挂着条红围巾。","A red scarf on the East Lighthouse!"],
   'story.post.again': ["今天的邮班，赶得上落日吗？","Can we beat the sunset?"],
   'story.post.mail': ["信角画了条围巾。往东看！","A scarf on the corner. Look east!"],
   'story.post.late': ["这封写给守灯人，没贴邮票。","To the keeper. No stamp."],
+  'story.park.ticket.locked': ['箱子上写着凭票领取。西园入口旁有个失物箱。','Need a ticket. Try West Lost & Found.'],
+  'story.park.ticket.found': ['票根还热乎呢。东园售票处是不是还能兑奖？','Ticket found. Think the east booth has prizes?'],
+  'story.park.ticket.claimed': ['纪念章拿到了。给自己的好评：腿没软。','Got the badge. Five stars for brave knees.'],
+  'story.haunt.ticketJoke': ['门票上可没写，墙会喘气。','The ticket did not say the walls would breathe.'],
+  'story.haunt.exit': ["快被吓死了！","That nearly scared the stuffing out of me!"],
   'story.post.rescue.letter': ["信到了？我还怕字被泡花了。","You read it? The ink ran!"],
   'story.post.rescue.direct': ["你怎么知道我在这儿？","How did you find me?"],
   'story.post.rescue.answer': ["你那条红围巾，十里外都看得见。","That scarf is hard to miss."],
@@ -872,6 +937,9 @@ export const DIALOGUE_TEXT: Readonly<Record<string, readonly [string, string]>> 
   'boss.pharaohFalcon.intro': ["头一回见太阳？眼都睁不开了？","First sunrise? Can't look?"],
   'boss.pharaohFalcon.phase': ["你还想往哪片阴凉躲？","Where's your shade now?"],
   'boss.pharaohFalcon.death': ["太阳……下山了？","Sunset... already?"],
+  'boss.cookieCat.intro': ["站住！饼干税，一鸭两块。","Stop! Cookie tax. Two per duck."],
+  'boss.cookieCat.phase': ["谁动了我的巧克力豆！","Who ate my chocolate chips?"],
+  'boss.cookieCat.death': ["算我输了……碎渣能归我吗？","You win. Can I keep the crumbs?"],
   'boss.teddyBear.intro': ["陪我玩嘛，就一小会儿！","Stay and play? Just a bit!"],
   'boss.teddyBear.phase': ["轮到我了！地板裂开喽！","My turn! Crack goes the floor!"],
   'boss.teddyBear.death': ["线开了……帮我缝缝？","A loose seam... Sew me up?"],
@@ -884,7 +952,7 @@ export function dialogueText(id: string): string {
   return DIALOGUE_TEXT[id]?.[locale === 'en' ? 1 : 0] ?? '';
 }
 
-const EN = new Map(ENTRIES);
+const EN = new Map([...ENTRIES, ...COMBAT_ENTITY_EN, ...COMBAT_EN]);
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const matchPattern = new RegExp([...EN.keys()].filter((s) => /[\u3400-\u9fff]/.test(s)).sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'), 'g');
 const listeners = new Set<() => void>();
@@ -913,12 +981,27 @@ const CJK_PUNCT: Record<string, string> = {
   '（': '(', '）': ')', '【': '[', '】': ']',
 };
 
+// The English dictionary and formatter are immutable. Reuse repeated HUD/menu
+// strings, but bound both the number and size of retained dynamic messages.
+const translationCache = new Map<string, string>();
+const TRANSLATION_CACHE_SIZE = 512;
+const TRANSLATION_CACHE_MAX_LENGTH = 256;
+
 export function translate(source: string): string {
   if (locale !== 'en' || !/[\u3400-\u9fff¥\u3000-\u303f]/.test(source)) return source;
-  let result = source.replace(matchPattern, (match) => EN.get(match) ?? match);
+  const cacheable = source.length <= TRANSLATION_CACHE_MAX_LENGTH;
+  if (cacheable) {
+    const cached = translationCache.get(source);
+    if (cached !== undefined) return cached;
+  }
+  let result = EN.get(source) ?? formatCombatLine(source).replace(matchPattern, (match) => EN.get(match) ?? match);
   result = result.replace(/¥\s*/g, 'Coins ');
   result = result.replace(/(\d+(?:\.\d+)?)万/g, (_match, amount: string) => (Number(amount) * 10000).toLocaleString('en-US'));
   result = result.replace(/[。，、；：？！「」『』（）【】]/g, (ch) => CJK_PUNCT[ch] ?? ch);
+  if (cacheable) {
+    if (translationCache.size >= TRANSLATION_CACHE_SIZE) translationCache.clear();
+    translationCache.set(source, result);
+  }
   return result;
 }
 
@@ -948,11 +1031,11 @@ function applyDocumentLocale() {
   if (typeof document === 'undefined') return;
   document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
   document.documentElement.dir = 'ltr';
-  document.title = locale === 'en' ? 'DuckOps' : '小鸭特攻';
+  document.title = locale === 'en' ? 'Quackhaul' : '鸭鸭快撤！';
   const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
   if (description) description.content = locale === 'en'
     ? 'A single-player, top-down extraction shooter. Loot, fight bosses, and extract before time runs out.'
-    : '小鸭特攻 · 鸭子搜打撤：搜刮物资、击败鸭匪与鹅老大，活着撤离！';
+    : '鸭鸭快撤！ · 鸭子搜打撤：搜刮物资、击败鸭匪与鹅老大，活着撤离！';
 }
 
 type TextRecord = { source: string; rendered: string };

@@ -1,13 +1,34 @@
+import { AVIATION_ISLAND_CACHE, isAviationCache } from './aviation-island-layout';
+import { millRewardLocked, resetMillBranch } from './mill-branch';
+import { isReefCache, REEF_LOG } from './reef-branch';
+import { WORKSHOP_BOX } from './playland-workshop';
+import { footMoveBlend } from './foot-move-response';
+import { bossKeepsake } from './boss-keepsakes';
+import { PARK_TICKET } from './park-ticket';
+import { isTrailCacheReward } from './trail-caches';
+import { cancelCookieCat, startCookieCat, tickCookieCat, type CatFight } from './cookie-cat-fight';
 import { difficultyEnemy, difficultyLoot, raidDifficulty, type RaidDifficulty } from './raid-difficulty';
 import { appendReward, type HudReward, type HudImpact, type ImpactKind } from './plush-combat-hud';
 import { addCritter, isCritter, tickCritter, type CritterBeat } from './plush-critters';
 import { progressFromXp, type XpDeployment } from './character-xp';
 import { bossRangeReduction, ENEMY_SIGHT_LIMIT, outsideFrame, RANGE_GUARD_START } from './boss-range-guard';
+import { rushSpeed, throwStitches, tickHeatWave, tickTeddyPounce, tryTeddyPounce, visibleToPlayer, type TeddyPounce, type HeatWave } from './boss-tempo';
 import { beginBossLink, tickBossLink, type BossLink } from './boss-links';
+import { chapterKeepsake, keepsakes } from './home-keepsakes';
 import { RaidDialogue, isDialogueBoss, type BuddyScene } from './dialogue';
+import { BEDROOM_START, onBedroomPath } from './bedroom-route';
+import { BedroomInteractions } from './bedroom-interaction';
+import { RoseGardenInteraction } from './hatchery-rose-interaction';
+import { WorldInteractions } from './world-interactions';
+import { getRaidDistrict } from './raid-districts';
+import { getWorldInteractionPoints } from './world-interaction-points';
+import { campaignRescue } from './campaign-rescue';
+import { STARTER_POCKET_RADIUS, starterBoxPoint, starterPracticePoints, type RaidStarter } from './raid-starter';
+import { BLACK_SAIL_SINK_SECONDS } from './plush-black-sail-sink';
 import { bossLootPlan, raidStage, stageLootCount, stageLootWeights } from './raid-loot';
-import { FieldSquad, squadEligible, squadRoster, type SquadReceipt } from './squad';
-import { RESCUE_KITS, RESCUE_RANGE, RESCUE_SECONDS, type RescueBuddy, type RescueId, type RescueSpot } from './rescue';
+import { bossTrophyValue, firstRaidWave, nextRaidWave } from './raid-balance';
+import { FieldSquad, squadEligible, squadRoster, squadUnlocked, type SquadReceipt } from './squad';
+import { RESCUE_HP, RESCUE_KITS, RESCUE_RANGE, RESCUE_SECONDS, type RescueBuddy, type RescueId, type RescueSpot } from './rescue';
 import { WEAPON_CACHE_LOOT } from './warehouse';
 import { NPC_LOADOUTS } from './data';
 import { TOYS, isToy, ToyRhythm, type ToyId } from './plush-toys';
@@ -22,7 +43,10 @@ import { weaponMastery, type WeaponMasteries } from './data';
 import { buildTrainingMap, getRaidMap, F_BULLET, F_MOVE, F_SIGHT, F_VEHICLE_BANK, type Floor, type GameMap, type RaidMapId, type Solid } from './map';
 import { isCivilianVehicle, isMainBattleTank, tankPartAt, vehicleRamDamage, VEHICLES, type RangeDrone, type Vehicle, type VehicleFragment, type VehicleSpot } from './vehicles';
 import { Grid, Nav, segCircle, type Hit } from './physics';
+import { lightVehicleHandling } from './light-vehicle-handling';
+import { KillAudio, type KillAudioAttack } from './kill-audio';
 import type { Sfx } from './audio';
+import { campaignGroundCue, playerGroundCue, useTactileCombat } from './tactile-combat';
 import type { Input } from './input';
 import { PROJECTILE_CORE, PROJECTILE_EDGE, type ProjectileVisual } from './projectiles';
 import {
@@ -32,17 +56,14 @@ import {
 
 export const TAU = Math.PI * 2;
 export const EXTRACT_CELEBRATION_TIME = 1.5;
-export const CELEBRATION_SHOTS = [.48, .79] as const;
-const UNARMED_CELEBRATIONS = ['cheer', 'spin'] as const;
-const ARMED_CELEBRATIONS = [...UNARMED_CELEBRATIONS, 'salute'] as const;
-type ExtractCelebration = typeof ARMED_CELEBRATIONS[number];
+const JAM_DURATION = .8, JAM_CLEAR_DURATION = .22;
 export const P_SPARK = 0, P_FEATHER = 1, P_SMOKE = 2, P_FIRE = 3, P_DEBRIS = 4, P_CASING = 5, P_RING = 6, P_DUST = 7, P_STAR = 8, P_MUZZLE = 9;
 /** Airbase bosses stage these through the shared telegraph → resolve pipeline. */
 const STAGED_BOSS_SKILLS = new Set<BossSkillKind>(['strafe', 'napalm', 'scan', 'icewall', 'mines', 'anchorRing', 'slagRain', 'sporeSplit', 'iceBox', 'gunRun', ...Object.keys(BOSS_SIGNATURE_COLORS) as BossSkillKind[]]);
 const RAM_HIT_COOLDOWN = .65;
 const RAM_MIN_SPEED = 30;
 
-export interface WeaponInst { def: WeaponDef; ammo: number; reloadT: number; cd: number; warmup?: number; lastShot?: number; reloadDuration?: number; firstShotAfterReload?: boolean; talentStreak?: number; talentShotAt?: number; mods?: readonly TuneType[] }
+export interface WeaponInst { def: WeaponDef; ammo: number; reloadT: number; cd: number; jamT?: number; warmup?: number; lastShot?: number; reloadDuration?: number; firstShotAfterReload?: boolean; talentStreak?: number; talentShotAt?: number; mods?: readonly TuneType[] }
 export interface LootItem { def: ItemDef; revealed: boolean; taken: boolean; at: number; storedWeapon?: WeaponInst; storedArmor?: { gear: GearItem; durability: number } }
 export interface Container {
   id: number; type: string; name: string; x: number; y: number; w: number; h: number;
@@ -60,10 +81,16 @@ export interface Player {
   bandages: number; medkits: number;
   throwables: Record<ThrowableId, number>; selectedThrowable: ThrowableId;
   backpack: LootItem[]; capacity: number;
-  walk: number; hurtT: number; dead: boolean; bloom: number; stepAcc: number; kick: number; flash: number; chillT: number; rootT: number; rootGrace: number;
+  walk: number; hurtT: number; dead: boolean; bloom: number; stepAcc: number; outpostStepAcc?: number; kick: number; flash: number; chillT: number; rootT: number; rootGrace: number;
 }
 export type EState = 'idle' | 'react' | 'engage' | 'hunt' | 'search';
 export interface Enemy {
+  catFight?: CatFight;
+  teddyPounce?: TeddyPounce;
+  heatWave?: HeatWave;
+  threadCd?: number;
+  threadSeen?: number;
+  teddyParade?: {t:number; next:number; pads:{x:number;y:number}[]};
   arena?: Floor;
   critter?: CritterBeat;
   link?: BossLink;
@@ -87,7 +114,10 @@ export interface Enemy {
   burnGuardScale?: number; radGuardScale?: number;
   rangeGuard?: { percent: number; until: number; pulseAt: number };
 }
-export interface Bullet extends ProjectileVisual { ox: number; oy: number; dmg: number; life: number; from: 0 | 1; pierce: number; hitIds?: number[]; src: Enemy | null; crit: boolean; bossVolley?: { hit: boolean }; chill?: boolean; effects?: WeaponHitEffects; bossCritCap?: boolean; explosive?: boolean; blastR?: number; blastDmg?: number; antiArmor?: number; shotgun?: boolean; closeDamage?: number; suppress?: boolean; combo?: string; vz?: number; antiAir?: boolean; vehicle?: Vehicle; talentWeapon?: string; talentHit?: 'stop' | 'cover' }
+type CompanionKit = { weapon: string; buckshot?: boolean };
+type CompanionGunner = { x: number; y: number; aimAngle: number; cooldown: number; kick: number; reload: number; ammo: number };
+
+export interface Bullet extends ProjectileVisual { audioAttack?: KillAudioAttack; ally?: boolean; ox: number; oy: number; dmg: number; life: number; from: 0 | 1; pierce: number; hitIds?: number[]; src: Enemy | null; crit: boolean; bossVolley?: { hit: boolean }; chill?: boolean; effects?: WeaponHitEffects; bossCritCap?: boolean; explosive?: boolean; blastR?: number; blastDmg?: number; antiArmor?: number; shotgun?: boolean; closeDamage?: number; suppress?: boolean; combo?: string; vz?: number; antiAir?: boolean; vehicle?: Vehicle; talentWeapon?: string; talentHit?: 'stop' | 'cover' }
 interface RangeOrigin { ox: number; oy: number }
 interface VehicleBomb { origin?: RangeOrigin; x: number; y: number; z: number; vx: number; vy: number; napalm?: { damage: number; duration: number } }
 export interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: string; type: number; rot: number; vr: number; drag: number; grow: number }
@@ -124,7 +154,9 @@ export interface ResultItem { name: string; icon: string; rarity: number; value:
 export interface RaidResult {
   deployment?: XpDeployment;
   rescuedCharacter?: RescueId | RescueId[];
+  rescueUnlock?: boolean;
   squad?: SquadReceipt[];
+  tour?: { readonly points: readonly string[]; readonly roses: boolean; readonly wingDistance: number };
   mode: 'raid' | 'range';
   difficulty?: RaidDifficulty;
   training: boolean; mapId: RaidMapId; characterId: CharacterId; outcome: Outcome; items: ResultItem[]; value: number; killScore: number; kills: number; killsBy: Record<string, number>;
@@ -164,6 +196,7 @@ function shuffle<T>(a: T[]): T[] {
 }
 
 export const FEATHER_COLORS: Record<EnemyType, string[]> = {
+  plushRoach: ['#9f594a','#5a3937','#e6af7e'], cookieCat:['#d99457','#9c533a','#ffe2ad'],
   svdSharpshooter:['#b3885f','#79654d','#d4b58a'], smokeRunner:['#94aab0','#566e75','#ced8d2'],
   pharaohFalcon: ['#bc8a44','#694e37','#e9cc89'], teddyBear: ['#b9846d','#905d56','#ddb49e'],
   fuseDuck: ['#eb534c','#75313d','#ffda63','#942f29'],
@@ -175,6 +208,7 @@ export const FEATHER_COLORS: Record<EnemyType, string[]> = {
   lookout: ['#d6b681', '#a37249', '#f5db9e'],
   shield: ['#8a99a8', '#5b7590', '#a8c8e8'],
   hen: ['#a2592a', '#c9752f', '#e19a2c', '#d18939'],
+  tideCrab: ['#ec5747', '#bb3944', '#ffe1a8'],
   bellFinch: ['#59b8b4', '#277c85', '#ffc84f'],
   springHare: ['#edafcf', '#bd739b', '#fff0d7'],
   crumbMouse: ['#c18655', '#814f3e', '#ffce88'],
@@ -211,6 +245,7 @@ export class Game {
   enemies: Enemy[] = [];
   bullets: Bullet[] = [];
   particles: Particle[] = [];
+  private readonly bulletIceHit: { w: Icewall | null; t: number } = { w: null, t: 0 };
   plushBursts: { x: number; y: number; r: number; born: number }[] = [];
   bossBursts: BossBurst[] = [];
   bossFissures: { line: BossLine; life: number }[] = [];
@@ -233,6 +268,7 @@ export class Game {
   msgs: Msg[] = [];
   banner: Banner | null = null;
   private sourceKills = new Map<KillSource, number>();
+  private readonly killAudio = new KillAudio();
   private combatBanners: CombatBanner[] = [];
   get combatBanner() { return this.combatBanners[0]; }
   /** 大尺度击杀横幅：只承载高价值事件（多杀/首领/载具），与顶部小条互斥。 */
@@ -252,7 +288,7 @@ export class Game {
     if (this.mode === 'demo') return;
     this.hudReward = appendReward(this.hudReward, { at: this.realT, rank, title, detail, points });
   }
-  dmgInds: { ang: number; t: number }[] = [];
+  dmgInds: { ang: number; t: number; source?: EnemyType }[] = [];
   extracts: ExtractZone[] = [];
   exZone: ExtractZone | null = null;
   exProg = 0;
@@ -273,8 +309,14 @@ export class Game {
   private blockedAirbaseExits: ExtractZone[] = [];
   bossSeen = false;
   private engagedBossIds = new Set<number>();
+  bedroom?: BedroomInteractions;
+  roseGarden?: RoseGardenInteraction;
+  worldInteractions?: WorldInteractions;
+  private wingTourDistance = 0;
+  private postOfficeCue?: 'zh' | 'en';
   dialogue = new RaidDialogue();
   private dialogueCombatAt = -Infinity;
+  get recentRaidCombat() { return this.realT - this.dialogueCombatAt < 5 || Boolean(this.banner && this.banner === this.dialogueWarning); }
   private dialogueWarning?: Banner;
   private dialogueContext?: 'zone' | 'loot';
   zoneName = '';
@@ -298,7 +340,6 @@ export class Game {
   flash = { t: 0, color: '255,255,255' };
   ended = false;
   endT = 0;
-  extractCelebration: ExtractCelebration = 'cheer';
   endSent = false;
   outcome: Outcome | null = null;
   warned60 = false;
@@ -319,13 +360,16 @@ export class Game {
   private mv = { x: 0, y: 0 };
   private fd = { x: 0, y: 0 };
   private dv = { x: 0, y: 0 };
+  private bedroomCatNav?: { base: Nav; field: Nav; goal: number };
 
   constructor(sfx: Sfx, input: Input) {
     this.sfx = sfx;
     this.input = input;
     input.onBagDrop = (i) => this.dropFromBag(i);
     input.onBagDropLowest = () => this.dropLowestValue();
-    input.onBagClose = () => { this.bagOpen = false; };
+    input.bagItemCount = () => this.player?.backpack.length ?? 0;
+    input.bagCapacity = () => this.player?.capacity ?? 20;
+    input.onBagClose = () => { this.bagOpen = input.bagOpen = false; };
     this.map = getRaidMap('island').build();
     this.grid = new Grid(this.map.w, this.map.h, this.map.solids);
     this.nav = new Nav(this.map.w, this.map.h, this.grid);
@@ -346,6 +390,8 @@ export class Game {
 
   squad?: FieldSquad;
   rescueBuddy: RescueBuddy | null = null;
+  raidStarter?: RaidStarter;
+  private hauntShelter?: Floor;
   nearRescue = false;
   rescuing = false;
 
@@ -355,8 +401,9 @@ export class Game {
   onPirateShipEvent?: (id:'pirateShip.spotted'|'pirateShip.destroyed')=>void;
   private updatePirateShip(dt:number) {
     const s=this.pirateShip,p=this.player;
-    if (!s || this.ended || p.dead || this.mode!=='raid' || this.training) return;
-    if (s.hp<=0) { s.sunk=Math.min(1,s.sunk+dt/1.25); return; }
+    if (!s || this.mode!=='raid' || this.training) return;
+    if (s.hp<=0) { s.sunk=Math.min(1,s.sunk+dt/BLACK_SAIL_SINK_SECONDS); return; }
+    if (this.ended || p.dead) return;
     const puff=s.puff;
     if(puff) {
       puff.left-=dt;
@@ -381,24 +428,34 @@ export class Game {
     this.text(s.x,s.y-42,'-'+Math.ceil(amount),'#ffe5a2',14);
     if(s.hp>0)return;
     s.puff=undefined;
-    this.msg('黑帆号已沉没 · 海面恢复平静','#96f8ed');
+    this.msg('黑帆号船身断裂 · 正在下沉','#96f8ed');
     this.onPirateShipEvent?.('pirateShip.destroyed');
     for(let j=0;j<24;j++)this.P(P_SPARK,s.x,s.y,Math.cos(j*TAU/24)*125,Math.sin(j*TAU/24)*90,.65,8,j%2?'#f4dab1':'#97fff2');
   }
 
   private deployment?: XpDeployment;
   private weaponMasteries: WeaponMasteries = {};
+  private playlandWorkshopMagnet?: { box: Container; loot: LootItem };
+  workshopMagnetAt?: number;
 
   private resetWorld(character = getCharacter()) {
     this.weaponMasteries = {};
+    this.playlandWorkshopMagnet = undefined;
+    this.workshopMagnetAt = undefined;
     this.toyRhythm = new ToyRhythm();
     this.deployment = undefined;
     this.pirateShip=this.mode==='raid'&&!this.training&&this.mapId==='skerries'?
       {x:2180,y:748,hp:320,maxHp:320,cool:1.25,seen:false,sunk:0}:null;
+    this.bedroom = undefined;
+    this.roseGarden = undefined;
+    this.worldInteractions = undefined;
+    this.wingTourDistance = 0;
+    this.postOfficeCue = undefined;
     this.dialogue = new RaidDialogue();
     this.dialogueCombatAt = -Infinity;
     this.dialogueWarning = this.dialogueContext = undefined;
     this.issuedWeapons = new WeakSet();
+    this.starterLoan = undefined;
     this.issuedArmor = undefined;
     this.perks.clear();
     this.perkCooldowns.clear();
@@ -408,6 +465,8 @@ export class Game {
     this.fieldAidSpent = false;
     this.squad = undefined;
     this.rescueBuddy = null;
+    this.raidStarter = undefined;
+    this.hauntShelter = undefined;
     this.nearRescue = this.rescuing = false;
     this.warehouseGear = undefined;
     this.extractionResult = null;
@@ -421,7 +480,8 @@ export class Game {
     this.blockedAirbaseExits = [];
     const openedGates = this.map.solids.filter(solid => solid.kind === 'raid_gate' && solid.dead);
     for (const gate of openedGates) gate.dead = false;
-    if (openedGates.length) this.nav = new Nav(this.map.w, this.map.h, this.grid);
+    const millWasOpen = this.mapId === 'spool' && resetMillBranch(this.map);
+    if (openedGates.length || millWasOpen) this.nav = new Nav(this.map.w, this.map.h, this.grid);
     this.enemies = []; this.bullets = []; this.particles = []; this.plushBursts.length = 0; this.texts = []; this.containers = [];
     this.bossBursts.length = 0;
     this.bossFissures.length = 0;
@@ -440,6 +500,7 @@ export class Game {
     this.playerLaser = true;
     this.banner = null; this.exZone = null; this.exProg = 0; this.exWaves.clear(); this.search = null; this.nearC = null;
     this.sourceKills.clear();
+    this.killAudio.clear();
     this.combatBanners.length = 0;
     this.killBanner = null;
     this.hudImpact = this.hudReward = undefined;
@@ -452,6 +513,8 @@ export class Game {
     let tContainer = 0;
     for (const spot of this.map.containers) {
       const d = CONTAINER_DEFS[spot.type];
+      // The isolated observatory chest is a single authored armor drop per raid.
+      const aviationCache = !this.training && this.mapId === 'skerries' && isAviationCache(spot);
       // Training: crate 0 teaches weapon pickup, crate 1 teaches supply pickup.
       let items: LootItem[];
       if (this.training) {
@@ -459,6 +522,9 @@ export class Game {
           ? [{ def: weaponItem('smg'), revealed: false, taken: false, at: 0 }]
           : [LOOT.find((item) => item.id === 'battery')!, ITEM_BANDAGE, ITEM_MEDKIT, ITEM_GRENADE, ITEM_SMOKE]
             .map((def) => ({ def, revealed: false, taken: false, at: 0 }));
+      } else if (aviationCache) {
+        const armor = armorById(AVIATION_ISLAND_CACHE.fixedItem);
+        items = armor ? [{def:armor,revealed:false,taken:false,at:0}] : [];
       } else if (spot.fixedItem) {
         const fixed = WEAPONS[spot.fixedItem]
           ? (WEAPONS[spot.fixedItem].rarity < 5 ? weaponItem(spot.fixedItem) : undefined)
@@ -467,7 +533,16 @@ export class Game {
           ? [{ def: fixed, revealed: false, taken: false, at: 0 }, ...this.rollItems(spot.type, character)]
           : this.rollItems(spot.type, character);
       } else items = this.rollItems(spot.type, character);
-      let name=d.name;
+      let name=aviationCache ? '雾针岛观星箱' : d.name;
+      if (!this.training && this.mapId==='playland') {
+        if (spot.fixedItem===PARK_TICKET.stub.id) {
+          name='西园失物箱';
+          items.unshift({def:PARK_TICKET.stub,revealed:false,taken:false,at:0});
+        } else if (spot.fixedItem===PARK_TICKET.prize.id) {
+          name='售票处纪念箱';
+          items=[{def:PARK_TICKET.prize,revealed:false,taken:false,at:0}];
+        }
+      }
       if(this.map.seascape){
         const vault=spot.type==='treasure_chest' && spot.y<700;
         const letter=spot.type==='toolbox' && spot.x===1170 || spot.x===580 || spot.x===880;
@@ -476,7 +551,13 @@ export class Game {
           items.unshift({def:vault?AIRMAIL.pearl:AIRMAIL.mail,revealed:false,taken:false,at:0});
         }
       }
-      this.containers.push({ id: this.nextId++, type: spot.type, name, x: spot.x, y: spot.y, w: d.w, h: d.h, items, revealed: 0, body: false, angle: 0, open: 0, shake: 0 });
+      const container = { id: this.nextId++, type: spot.type, name, x: spot.x, y: spot.y, w: d.w, h: d.h, items, revealed: 0, body: false, angle: 0, open: 0, shake: 0 };
+      this.containers.push(container);
+      if (this.mapId === 'playland' && this.mode === 'raid' && !this.training &&
+          spot.type === 'toolbox' && spot.x === WORKSHOP_BOX.x && spot.y === WORKSHOP_BOX.y &&
+          spot.fixedItem === WORKSHOP_BOX.item && items[0]?.def.id === WORKSHOP_BOX.item) {
+        this.playlandWorkshopMagnet = { box: container, loot: items[0] };
+      }
     }
   }
 
@@ -498,6 +579,8 @@ export class Game {
 
   private upgrades: Readonly<CharacterUpgrades> = NO_UPGRADES;
   private issuedWeapons = new WeakSet<WeaponInst>();
+  private readonly raidBossTrophies = new WeakSet<ItemDef>();
+  private starterLoan?: WeaponInst;
   private issuedArmor?: GearItem;
   private perks = new Set<string>();
   private perkCooldowns = new Map<string, number>();
@@ -656,7 +739,7 @@ export class Game {
     this.msg(positions.length ? `已增加 ${positions.length} 名敌人` : '附近没有空位，移动后再试', '#ffd23f');
   }
 
-  startRaid(kitId: string, training = false, mapId: RaidMapId = 'island', characterId?: CharacterId, gear?: RaidGear, upgrades?: CharacterUpgrades, ownedTalents: readonly string[] = [], unlockedCharacters: readonly CharacterId[] = [], deployment?: XpDeployment, setup: { masteries?: WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero' } = {}) {
+  startRaid(kitId: string, training = false, mapId: RaidMapId = 'island', characterId?: CharacterId, gear?: RaidGear, upgrades?: CharacterUpgrades, ownedTalents: readonly string[] = [], unlockedCharacters: readonly CharacterId[] = [], deployment?: XpDeployment, setup: { masteries?: WeaponMasteries; squadIds?: readonly CharacterId[]; difficulty?: 'normal' | 'hero'; bedroomIntro?: 'zh' | 'en'; townIntro?: 'zh' | 'en' } = {}) {
     if (!training && mapId === 'vehicleRange') { this.startRange(characterId, gear?.weapon); return; }
     const character = getCharacter(characterId);
     this.talents = talentEffects(character.id, ownedTalents);
@@ -674,7 +757,12 @@ export class Game {
     const kit = training ? LOADOUTS[0] : customGear ? warehouseLoadout(customGear)
       : kitId === EMPTY_LOADOUT.id ? EMPTY_LOADOUT : findLoadout(kitId) ?? LOADOUTS[0];
     this.kit = kit;
-    const sp = this.map.spawns[Math.floor(Math.random() * this.map.spawns.length)];
+    // Give the first walk a longer approach than the usual room spawns.
+    const intro = !training && mapId === 'bedroom' && setup.bedroomIntro;
+    const gentle = intro && this.difficulty === 'normal';
+    if (!training && mapId === 'island') this.postOfficeCue = setup.townIntro;
+    const sp = gentle ? BEDROOM_START :
+      this.map.spawns[Math.floor(Math.random() * this.map.spawns.length)];
     const tunedArmor = this.warehouseGear?.armor;
     const armorTune = armorCombatStats(tunedArmor ? armorModsOf(tunedArmor) : []);
     const p = this.makePlayer(sp.x, sp.y, kit, character, armorTune, progressFromXp(this.deployment?.totalXp).bonusHp);
@@ -689,13 +777,6 @@ export class Game {
     if (startingVehicle) this.enterVehicle(startingVehicle);
     if (training) {
       this.extracts = this.map.extractions.map((e) => ({ ...e }));
-      // Stationary pair: no rush while the player learns the controls.
-      for (const spot of this.map.enemySpots) {
-        for (let i = 0; i < spot.n; i++) {
-          const target = this.spawnEnemy('chicken', spot.x, spot.y + (i - (spot.n - 1) / 2) * 92);
-          target.aim = Math.PI;
-        }
-      }
       this.nav.compute(p.x, p.y);
       this.navT = 0.3;
       this.cam.x = p.x; this.cam.y = p.y;
@@ -703,16 +784,25 @@ export class Game {
       this.sfx.play('deploy');
       return;
     }
-    if (squadEligible(mapId)) {
-      const ids = squadRoster(setup.squadIds, character.id, unlockedCharacters);
-      if (ids.length) this.squad = new FieldSquad(this, ids);
-    }
+    const squadIds = squadUnlocked(unlockedCharacters) ? squadRoster(setup.squadIds, character.id, unlockedCharacters) : [];
+    if (squadIds.length && squadEligible(mapId)) this.squad = new FieldSquad(this, squadIds);
+    if (mapId === 'bedroom') this.bedroom = new BedroomInteractions(this.map, character.id, unlockedCharacters, squadIds);
+    if (!training && mapId === 'hatchery' && character.id === 'duck') this.roseGarden = new RoseGardenInteraction();
+    const district = training ? undefined : getRaidDistrict(mapId);
+    const authoredPoints = getWorldInteractionPoints(mapId);
+    const worldPoints = district ? [...authoredPoints,...district.points] : authoredPoints;
+    if (worldPoints.length) this.worldInteractions = new WorldInteractions(worldPoints);
     this.dialogue.rememberRescue(character.id, unlockedCharacters);
-    const rescue = this.map.rescue;
-    if (rescue && !unlockedCharacters.includes(rescue.characterId)) {
+    const occupied = new Set([character.id, ...(this.squad?.members ?? []).map(member => member.id)]);
+    const rescue = campaignRescue(mapId, this.map.rescue, occupied);
+    if (rescue) {
       const weapon = WEAPONS[RESCUE_KITS[rescue.characterId].weapon];
       const spot = this.clearRescueSpot(rescue);
-      this.rescueBuddy = { ...spot,rescued:false,progress:0,angle:.85,aimAngle:.85,walk:0,cooldown:0,ammo:weapon.mag,reload:0,kick:0,stuck:0 };
+      if (mapId === 'playland') {
+        this.hauntShelter = this.map.floors.find(f => f.roofed && f.name === '缝影鬼屋' &&
+          spot.x > f.x && spot.x < f.x + f.w && spot.y > f.y && spot.y < f.y + f.h);
+      }
+      this.rescueBuddy = { ...spot,unlocksCharacter:rescue.unlocksCharacter,rescued:false,hp:RESCUE_HP,maxHp:RESCUE_HP,progress:0,angle:.85,aimAngle:.85,walk:0,cooldown:0,ammo:weapon.mag,reload:0,kick:0,stuck:0 };
     }
     this.dialogue.setCrewRadio(mapId, character.id, unlockedCharacters, this.deployment?.raid ?? 0);
     const ex = this.map.extractions.map((e) => ({ e, d: Math.hypot(e.x - sp.x, e.y - sp.y) }));
@@ -720,6 +810,7 @@ export class Game {
     if (cands.length < 2) cands = ex.sort((a, b) => b.d - a.d);
     const gauntlet = this.map.gauntlet;
     this.extracts = gauntlet ? [] : cands.slice(0, 2).map((o) => ({ ...o.e }));
+    if (gentle) for (const exit of this.extracts) this.exWaves.add(exit.id);
     if (mapId === 'airbase') {
       this.blockedAirbaseExits = this.extracts;
       this.extracts = [];
@@ -729,6 +820,7 @@ export class Game {
       if (gauntlet && ENEMIES[s.type].boss) continue;
       const weight=Math.min(.48,.09+getRaidMap(mapId).requiredExtracts*.035);
       const d = Math.hypot(s.x - sp.x, s.y - sp.y);
+      if (gentle && onBedroomPath(s)) continue;
       if (mapId === 'island' && !ENEMIES[s.type].boss && d < 720) continue;
       if(!gauntlet && !this.training && (s.type==='bandit'||s.type==='lookout') && Math.random()<weight){
         const choices:EnemyType[]=['fuseDuck','aegisDuck','gelDuck'];
@@ -743,24 +835,98 @@ export class Game {
       } else this.spawnEnemy(s.type, s.x, s.y, 'idle');
     }
     if (gauntlet) this.spawnGauntletStage();
-    else if(mapId!=='spool') this.spawnPack(sp.chick[0], sp.chick[1], mapId === 'island' ? 3 : 2);
-    this.waveT = mapId === 'spool' ? Infinity : this.difficulty === 'hero' ? 42 : 50;
+    else if(mapId!=='spool' && mapId!=='bedroom') this.spawnPack(sp.chick[0], sp.chick[1], mapId === 'island' ? 3 : 2);
+    this.beginRaidStarter();
+    this.waveT = firstRaidWave(mapId, this.difficulty);
     this.nav.compute(p.x, p.y);
     this.navT = 0.3;
     this.cam.x = p.x; this.cam.y = p.y;
     const firstStage = gauntlet?.[0];
-    const briefing = startingVehicle ? '驾驶苍龙重型坦克 · 敌方装甲正从远处合围'
-      : mapId==='skerries' ? (this.rescueBuddy?'运输机迫降 · 找邮件或直奔东灯塔救小翼':'北灯岛挑战黑帆船长 · 搜钥匙开宝箱')
+    const briefing = this.raidStarter ? (startingVehicle ? '先下车 · 搜索旁边的起步补给箱' : '先搜索身边的起步补给箱 · 拿齐物资再练手')
+      : mapId === 'bedroom' ? (intro === 'en' ? 'Defeat Chonk, then use the Threadgate.'
+        : '击败胖团 · 从星线门撤离')
+      : startingVehicle ? '驾驶苍龙重型坦克 · 敌方装甲正从远处合围'
+      : mapId==='skerries' && this.rescueBuddy?.characterId === 'pilot' ? '东灯塔救小翼 · 北灯岛挑战黑帆船长'
+      : this.hauntShelter ? '伙伴被困在缝影鬼屋 · 沿星星地毯去营救'
       : mapId === 'airbase' ? '摧毁全部高射炮后开放撤离'
-      : firstStage ? `前往${firstStage.name} · ${firstStage.direction}` : '行动开始 · 搜刮物资，活着撤离';
+      : firstStage ? `前往${firstStage.name} · ${firstStage.direction}`
+      : this.rescueBuddy ? '击败首领 · 紫色标记是营救点 · 带队友撤离'
+      : '行动开始 · 搜刮物资，活着撤离';
     const title = (this.difficulty === 'hero' ? '英雄行动 · ' : '') + getRaidMap(mapId).name;
     this.banner = { text: title, sub: briefing, color: '#ffd23f', t: 0, dur: 3.4 };
     this.tutorialT = 10;
-    if (gauntlet) this.msg('宝库、御花园和撤离点将在双首领击败后开放', '#6dff9e');
+    if (gauntlet) this.msg('王座双首领倒下后，御花园的归家星线门才会开启', '#6dff9e');
     else if (this.extracts.length) this.msg(`撤离点：${this.extracts.map((e) => e.name).join(' / ')}`, '#6dff9e');
-    if (mapId === 'skerries') this.dialogue.postScene(character.id, this.rescueBuddy ? 'deploy' : 'again');
+    if (mapId === 'skerries') this.dialogue.postScene(character.id, this.rescueBuddy?.characterId === 'pilot' ? 'deploy' : 'again');
+    else if (intro && character.id === 'duck') this.dialogue.chat('firstSteps', [{
+      speaker: 'duck', key: 'bedroom.firstSteps',
+      chat: { zh: '先跟箭头找补给。打败胖团后，去星线门！', en: 'Follow the arrows to supplies. Beat Chonk, then take the Threadgate!', radio: false, toy: false },
+    }], () => {});
     else this.dialogue.speak(character.id, 'deploy');
     this.sfx.play('deploy');
+  }
+
+  /** Each deployment gets one reusable authored-free staging pocket.
+   * Move out of it to decline the warm-up and resume the normal encounter. */
+  private beginRaidStarter() {
+    const p = this.player;
+    const approach = this.activeVehicle && this.vehicleExit(this.activeVehicle) || p;
+    const place = starterBoxPoint(this, approach);
+    if (!place) return;
+    const def = CONTAINER_DEFS.crate;
+    // Sidearm is a loan only for genuinely unarmed players. It functions normally
+    // inside the raid, but does not enter the warehouse or add extraction value.
+    const unarmed=!p.weapons.some(Boolean);
+    const items:LootItem[] = [unarmed?weaponItem('pistol'):ITEM_SMOKE,ITEM_BANDAGE]
+      .map(def=>({def,revealed:false,taken:false,at:0}));
+    if (unarmed) {
+      this.starterLoan=this.makeWeapon('pistol');
+      this.issuedWeapons.add(this.starterLoan);
+      items[0].storedWeapon=this.starterLoan;
+    }
+    const box: Container = { id:this.nextId++, type:'crate', name:'起步补给箱', ...place,
+      w:def.w,h:def.h,items,revealed:0,body:false,angle:0,open:0,shake:0 };
+    this.containers.unshift(box);
+    this.raidStarter = { box, origin:{x:p.x,y:p.y}, phase:'search', before:this.enemies.splice(0),
+      vehicles:this.vehicles.filter(v=>v.hostile && v!==this.activeVehicle), ship:this.pirateShip,
+      practice:[], grace:0 };
+    this.vehicles = this.vehicles.filter(v=>!v.hostile || v===this.activeVehicle);
+    this.pirateShip=null;
+  }
+
+  private releaseRaidStarter(s:RaidStarter) {
+    s.phase='done';
+    this.enemies.push(...s.before); s.before.length=0;
+    this.vehicles.push(...s.vehicles); s.vehicles.length=0;
+    this.pirateShip=s.ship; s.ship=null;
+    // Evacuation and roaming waves use the unmodified timers, with time for the
+    // player to read the first encounter even after a long inventory pause.
+    if (Number.isFinite(this.waveT)) this.waveT=Math.max(this.waveT,24);
+  }
+
+  private tickRaidStarter(dt:number) {
+    const s=this.raidStarter,p=this.player;
+    if(!s || s.phase==='done')return;
+    if(Math.hypot(p.x-s.origin.x,p.y-s.origin.y)>STARTER_POCKET_RADIUS) {
+      this.releaseRaidStarter(s); return;
+    }
+    if(s.phase==='search' && s.box.revealed>=s.box.items.length) {
+      s.phase='grace';s.grace=this.difficulty==='hero'?.9:1.2;return;
+    }
+    if(s.phase==='grace' && (s.grace-=dt)<=0) {
+      const type=this.mapId==='bedroom'?'plushRoach':'chicken';
+      for(const q of starterPracticePoints(this,2)) {
+        const e=this.spawnHunter(type,q.x,q.y);
+        const hero=this.difficulty==='hero';
+        e.cd=1.1;e.atkCd=1.0;
+        e.def={...e.def,speed:e.def.speed*(hero?.90:.80),
+          melee:Math.max(1,Math.round(e.def.melee*(hero?.64:.48))),
+          dmgMul:e.def.dmgMul*(hero?.64:.48)};
+        s.practice.push(e);
+      }
+      s.phase='practice';
+    }
+    if(s.phase==='practice' && s.practice.every(e=>e.dead)) this.releaseRaidStarter(s);
   }
 
   /** Revive a fallen player in place (used by the rewarded-ad revive in the mini game shell). */
@@ -860,7 +1026,9 @@ export class Game {
     const boss=bossLootPlan(e.def,stage);
     if (boss) {
       const weapon=Math.random()<boss.weaponChance ? boss.weapons[randInt(0,boss.weapons.length-1)] : undefined;
-      const rolls=boss.count-1-Number(!!weapon);
+      const specials=e.type==='blackSail' ? 2 : 0;
+      const rolls=boss.count-specials-1-Number(!!weapon);
+      this.raidBossTrophies.add(boss.trophy);
       out.push(boss.trophy);
       if (weapon) out.push(weapon);
       for (let i=0;i<rolls;i++) out.push(this.rollLoot(boss.weights, luck));
@@ -870,9 +1038,11 @@ export class Game {
       return drops.map(def=>({def,revealed:false,taken:false,at:0}));
     }
     switch (e.type) {
+      case 'plushRoach':
       case 'crumbMouse':
         out.push(LOOT.find(item => item.id === 'crumb')!);
         break;
+      case 'tideCrab':
       case 'springHare':
       case 'bellFinch':
       case 'chicken':
@@ -927,7 +1097,7 @@ export class Game {
       weapon: w, ammo: w ? w.mag : 0, reloadT: 0, cd: 0.4, burst: 0, burstPause: 0.25,
       losT: Math.random() * 0.2, los: false, canSee: false, vis: false, visA: 0, lastX: pos.x, lastY: pos.y, lostT: 0, huntT: 0,
       strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, reactT: 0, alertT: 0, qT: 0, flash: 0, walk: Math.random() * 10, atkCd: 0,
-      special: null, specialT: 0, cdx: 0, cdy: 0, honkCd: 4, chargeCd: 6, nadeCd: 1.5 + Math.random() * 1.5, wanderT: Math.random() * 2, dead: false, kick: 0, hurtT: 0, chillT: 0, suppressT: 0, stunT: 0, burnT: 0, radT: 0,
+      special: null, specialT: 0, cdx: 0, cdy: 0, honkCd: type==='cookieCat'?.32:4, chargeCd: type==='cookieCat'?0:type==='teddyBear'?1.45:6, nadeCd: 1.5 + Math.random() * 1.5, wanderT: Math.random() * 2, dead: false, kick: 0, hurtT: 0, chillT: 0, suppressT: 0, stunT: 0, burnT: 0, radT: 0,
       phase: 0, skillPhase: 0, castCount: 0, castSkill: null,
       lines: [], marks: [], scanA: 0, scanR: 0,
     };
@@ -972,7 +1142,7 @@ export class Game {
     const pt = ok[Math.floor(Math.random() * ok.length)];
     const eliteChance = this.t > 150 ? 0.2 : 0.06;
     for (let i = 0; i < n; i++) {
-      const e = this.spawnEnemy(Math.random() < eliteChance ? 'elite' : 'bandit', pt.x + rand(-40, 40), pt.y + rand(-40, 40), 'hunt');
+      const e = this.spawnEnemy(this.mapId==='bedroom'?'plushRoach':Math.random() < eliteChance ? 'elite' : 'bandit', pt.x + rand(-40, 40), pt.y + rand(-40, 40), 'hunt');
       e.huntT = 40;
     }
     return true;
@@ -1097,22 +1267,18 @@ export class Game {
       if (this.activeVehicle) this.cancelRescue();
       this.updateRescueBuddy(dt);
       this.squad?.tick(dt);
+      this.tickRaidStarter(dt);
       this.updateHostileArmor(dt);
       if (this.training) this.checkTutorialProgress();
       if (this.mode !== 'range') {
-        this.updateExtraction(dt);
-        if (!this.training) this.updateWaves();
+        if (!this.raidStarter || this.raidStarter.phase==='done') {
+          this.updateExtraction(dt);
+          if (!this.training) this.updateWaves();
+        }
         if (this.timeLimit - this.t <= 0) this.finish('mia');
       }
     } else {
-      const previousEndT = this.endT;
       this.endT += rawDt;
-      const held = p.weapons[p.cur];
-      if (this.outcome === 'extract' && this.extractCelebration === 'salute' && held) {
-        for (const shot of CELEBRATION_SHOTS) {
-          if (previousEndT < shot && this.endT >= shot) this.sfx.play(held.def.sound, undefined, undefined, .65);
-        }
-      }
       p.vx *= 0.9; p.vy *= 0.9;
       if (this.endT > (this.outcome === 'extract' ? EXTRACT_CELEBRATION_TIME : 1.9) && !this.endSent && !this.dialogue.resultPending) {
         this.endSent = true;
@@ -1124,12 +1290,14 @@ export class Game {
     if (this.navT <= 0 && !p.dead) { this.navT = 0.3; this.nav.compute(p.x, p.y); }
     this.updateEnemies(dt);
     this.updateBullets(dt);
-    if(this.pirateShip)this.updatePirateShip(dt);
+    if(this.pirateShip)this.updatePirateShip(this.pirateShip.hp>0?dt:rawDt);
     this.updateGrenades(dt);
     this.updateSmokes(dt);
     this.updateFires(dt);
     this.updateBooms(dt);
     this.settleSourceKills();
+    const killCue=this.killAudio.take(this.realT);
+    if(killCue) this.sfx.playKillCue?.(killCue);
     this.updateMines(dt);
     this.updateIcewalls(dt);
     this.updateFx(dt, rawDt);
@@ -1142,14 +1310,21 @@ export class Game {
     if (this.mode !== 'raid' || this.training) return;
     const p = this.player;
     const warning = Boolean(this.banner && this.banner === this.dialogueWarning) ||
-      this.enemies.some(e => !e.dead && e.def.boss && e.special?.endsWith('Wind'));
-    const combat = warning || this.realT - this.dialogueCombatAt < 5 || this.enemies.some(e =>
+      this.enemies.some(e => !e.dead && e.def.boss && (e.special?.endsWith('Wind') || e.teddyPounce || e.heatWave));
+    const combat = warning || this.recentRaidCombat || this.enemies.some(e =>
       !e.dead && (e.state === 'react' || e.state === 'engage') &&
       (e.canSee || Boolean(e.special)) && Math.hypot(e.x-p.x, e.y-p.y) < 950);
 
     if (!combat && !this.ended && !p.dead && !this.bagOpen) {
       const buddy = this.rescueBuddy;
       const context = this.dialogueContext;
+      // Optional color only: no map marker, forced detour, unlock or combat interruption.
+      if (this.postOfficeCue && !this.search && !this.exZone && !this.banner && !this.killBanner &&
+          Math.hypot(p.x - 1790, p.y - 1340) < 124) {
+        this.msg(this.postOfficeCue === 'en' ? 'Thread Post: “Keep this thread safe, Sunny.”'
+          : '线邮亭的邮差：“小黄，先把这缕线收好。”', '#ffdf86');
+        this.postOfficeCue = undefined;
+      }
       if (buddy?.rescued && Math.hypot(buddy.x-p.x, buddy.y-p.y) < 190) {
         const nearExit = this.extracts.some(exit => Math.hypot(exit.x-p.x, exit.y-p.y) < exit.r + 125);
         const moving = Math.hypot(p.vx, p.vy) > 52 || Math.abs(this.activeVehicle?.throttle ?? 0) > .2;
@@ -1163,7 +1338,13 @@ export class Game {
           p.hp > p.maxHp * .5 && this.timeLimit - this.t > 65) this.dialogue.checkRadio();
     }
     this.dialogueContext = undefined;
-    this.dialogue.update(dt, combat, warning);
+    const busy = combat || !!this.bedroom && this.enemies.some(e => !e.dead &&
+      (e.catFight || Math.hypot(e.x-p.x, e.y-p.y) < 145 && this.grid.los(p.x,p.y,e.x,e.y,F_SIGHT)));
+    this.bedroom?.tick(this, busy);
+    this.roseGarden?.tick(this, combat || this.enemies.some(e => !e.dead &&
+      Math.hypot(e.x-p.x, e.y-p.y) < 145 && this.grid.los(p.x,p.y,e.x,e.y,F_SIGHT)));
+    this.worldInteractions?.tick(this, combat);
+    this.dialogue.update(dt, busy, warning);
   }
 
   updateDemo(dt: number) {
@@ -1208,7 +1389,7 @@ export class Game {
 
   private clearPostalStand(x: number, y: number, radius: number) {
     // 室内、待救角色及撤离圈都要保持畅通。
-    const rescue = this.map.rescue;
+    const rescue = this.rescueBuddy && !this.rescueBuddy.rescued ? this.rescueBuddy : this.map.rescue;
     if (rescue && Math.hypot(rescue.x - x, rescue.y - y) < radius + 48) return false;
     if (this.map.extractions.some(e => Math.hypot(e.x - x, e.y - y) < radius + e.r)) return false;
     return !this.map.floors.some(f => f.roofed && x + radius > f.x && x - radius < f.x + f.w
@@ -1267,12 +1448,14 @@ export class Game {
   }
 
   vehicleLocked(v: Vehicle) {
-    return v.unlockBoss !== undefined && this.enemies.some(e => e.type === v.unlockBoss && !e.dead);
+    return v.unlockBoss !== undefined && (this.enemies.some(e => e.type === v.unlockBoss && !e.dead)
+      || this.raidStarter?.before.some(e => e.type === v.unlockBoss && !e.dead) === true);
   }
 
   get airbaseGunsRemaining() {
     if (this.mapId !== 'airbase') return 0;
-    return this.vehicles.filter(v => v.hostile && v.kind === 'antiair' && v.hp > 0).length;
+    const live = (v:Vehicle) => v.hostile && v.kind === 'antiair' && v.hp > 0;
+    return this.vehicles.filter(live).length + (this.raidStarter?.vehicles.filter(live).length ?? 0);
   }
 
   squadSpace(x: number, y: number, radius: number) {
@@ -1286,6 +1469,21 @@ export class Game {
     if (this.icewalls.some(w => !w.dead && Math.hypot(w.x - x, w.y - y) < w.r + radius)) return false;
     return !this.vehicles.some(other => other !== vehicle && !other.flying && other.altitude < 10
       && Math.hypot(other.x - x, other.y - y) < radius + VEHICLES[other.kind].radius);
+  }
+
+  /** Fat Cat's loose boxes stop at parked covers, not at the vehicle they target. */
+  catGiftSpace(x:number,y:number,radius:number):boolean {
+    return this.vehicleSpace(x,y,radius,this.activeVehicle,F_MOVE);
+  }
+
+  damageBossTarget(damage:number,x:number,y:number,source?:EnemyType) {
+    if(this.activeVehicle && this.activeVehicle.altitude>24) return;
+    this.damageCookieCatTarget(damage,x,y,source);
+  }
+
+  damageCookieCatTarget(damage:number,x:number,y:number,source?:EnemyType) {
+    if(this.activeVehicle) this.damageVehicle(this.activeVehicle,damage,false,x,y);
+    else this.damagePlayer(damage,x,y,true,source);
   }
 
   private vehicleExit(v: Vehicle) {
@@ -1462,12 +1660,13 @@ export class Game {
         if (this.training && (this.tutorialStage < Drill.Board || this.tutorialStage > Drill.Dismount)) return best;
         if (vehicle.hp <= 0 || vehicle.hostile) return best;
         if (Math.hypot(vehicle.x - p.x, vehicle.y - p.y) > VEHICLES[vehicle.kind].radius + 44) return best;
-        if (this.isPostPlane(vehicle) && this.grid.raycast(p.x, p.y, vehicle.x, vehicle.y, F_MOVE, this.hit)) return best;
+        if (this.grid.raycast(p.x, p.y, vehicle.x, vehicle.y, F_MOVE, this.hit)) return best;
         return !best || Math.hypot(vehicle.x - p.x, vehicle.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? vehicle : best;
       }, null);
       this.nearVehicle = nearest;
       input.interactVisible = nearest !== null || this.nearC !== null;
-      if (nearest && input.consume('interact')) {
+      // The touch prompt already puts an available rescue ahead of boarding.
+      if (nearest && input.hasPending('interact') && !this.availableRescue() && input.consume('interact')) {
         if (this.vehicleLocked(nearest)) this.msg('击败烈焰王牌后解锁战斗机', '#ffca7e');
         else this.enterVehicle(nearest);
       }
@@ -1478,6 +1677,9 @@ export class Game {
     const postal = this.isPostPlane(v);
     this.nearVehicle = null;
     input.interactVisible = true;
+    // Backpack actions are unavailable in the cabin; never defer them past the exit.
+    input.consume('bag');
+    input.consume('dropLowest');
     if (input.consume('interact')) {
       if (v.flying || v.altitude > 1) this.msg('请先降落再离开飞机', '#ffca7e');
       else {
@@ -1515,11 +1717,13 @@ export class Game {
     }
     const helicopter = v.kind === 'gunshipHelicopter';
     if (def.movement !== 'fixed') {
-      if (magnitude > .1) v.heading = turnToward(v.heading, Math.atan2(move.y, move.x), dt * (v.flying ? 3.1 : 6));
+      const handling = lightVehicleHandling(p.character, this.talents, v.kind, postal);
+      if (magnitude > .1) v.heading = turnToward(v.heading, Math.atan2(move.y, move.x), dt * (v.flying ? 3.1 : 6) * handling.turn);
       const landing = !v.flying && v.altitude > 1;
       const target = landing ? 0 : v.flying && !helicopter && !postal ? Math.max(.53, magnitude) : magnitude;
       if (postal && magnitude < .1) v.throttle = 0;
-      v.throttle += (target - v.throttle) * Math.min(1, dt * 5);
+      const response = target > v.throttle ? handling.acceleration : 1;
+      v.throttle += (target - v.throttle) * Math.min(1, dt * 5 * response);
       v.altitude = Math.max(0, Math.min(118, v.altitude + (v.flying ? 155 : -190) * dt));
       const speed = def.movement === 'air' && !v.flying ? 112 : def.speed;
       const x = clamp(v.x + Math.cos(v.heading) * speed * v.throttle * dt, def.radius, this.map.w - def.radius);
@@ -1529,6 +1733,11 @@ export class Game {
         && (!postal || this.clearPostalStand(x, y, def.radius)))) {
         const oldX = v.x, oldY = v.y;
         v.x = x; v.y = y;
+        // The specialist trial credits only displacement accepted by actual vehicle movement.
+        if (this.wingTourDistance < 600 && this.mode === 'raid' && !this.training && !this.deployment?.debugMode &&
+            p.character.id === 'pilot' && (isCivilianVehicle(v.kind) || postal && v.flying && v.altitude > 24)) {
+          this.wingTourDistance += Math.hypot(x - oldX, y - oldY);
+        }
         if (!postal) this.ramEnemies(v, oldX, oldY, dt, mask);
       } else if (!landing) {
         v.throttle = 0;
@@ -1578,7 +1787,7 @@ export class Game {
     const aa = v.kind === 'antiair';
     const speed = aa ? 1060 : shell ? 790 : 1190;
     const z = v.altitude + def.height;
-    this.bullets.push({ x: v.x + dx * def.muzzle, y: v.y + dy * def.muzzle, ox: v.x, oy: v.y,
+    this.bullets.push({ x: v.x + dx * def.muzzle, y: v.y + dy * def.muzzle, ox: v.x, oy: v.y, audioAttack: {kind:'shot'},
       vx: dx * speed, vy: dy * speed, z, vz: aa ? 130 : v.kind === 'fighter' ? -340 : 0, antiAir: aa, vehicle: v,
       dmg: shell ? 85 : 22, life: aa ? .94 : shell ? 1.05 : .7, from: 0, src: null, pierce: 0, crit: false,
       w: shell ? 4.5 : 2.5, shape: shell ? 'shell' : aa ? 'needle' : 'spindle',
@@ -1598,7 +1807,7 @@ export class Game {
     const direction = v.aim + (shot - 1) * .055;
     v.rocketBurstShot = (shot + 1) % 3;
     v.shotCd = v.rocketBurstShot === 0 ? 1.15 : VEHICLES.gunshipHelicopter.rate;
-    this.bullets.push({ x, y, ox: v.x, oy: v.y, vx: Math.cos(direction) * 790, vy: Math.sin(direction) * 790,
+    this.bullets.push({ x, y, ox: v.x, oy: v.y, audioAttack: {kind:'shot'}, vx: Math.cos(direction) * 790, vy: Math.sin(direction) * 790,
       z, vz: -220, vehicle: v, dmg: 22, life: 1.05, from: 0, src: null, pierce: 0, crit: false,
       w: 4.5, shape: 'rocket', color: '#ffad66', explosive: true, blastR: 75, blastDmg: 22 });
     const flash = this.P(P_MUZZLE, x, y, 0, 0, .14, 12, '#ffbf64');
@@ -1738,7 +1947,10 @@ export class Game {
       p.aim = turnToward(p.aim, Math.atan2(my, mx), dt * 10);
     }
 
-    if (inp.consume('bag')) this.bagOpen = !this.bagOpen;
+    if (inp.consume('bag')) {
+      this.bagOpen = !this.bagOpen;
+      if (this.bagOpen) inp.releaseFire();
+    }
     if (inp.consume('dropLowest')) this.dropLowestValue();
     if (this.bagOpen) inp.held.clear();
     if (inp.consume('swap')) this.swapWeapon(p.cur === 0 ? 1 : 0);
@@ -1790,6 +2002,7 @@ export class Game {
     this.bufNade -= dt;
     if (this.bufNade > 0 && p.rollT <= 0) { this.bufNade = 0; this.throwGrenade(); }
 
+    const startX=p.x,startY=p.y, wasRolling=p.rollT>0;
     if (p.rollT > 0) {
       p.rollT -= dt;
       const distanceMultiplier = 1 + characterTraitValue(p.character, 'rollDistance');
@@ -1803,7 +2016,9 @@ export class Game {
       if (p.chillT > 0) speed *= 0.62;
       if (p.rootT > 0) { speed = 0; p.vx = p.vy = 0; }
       if (w?.def.id === 'lmg') speed *= 0.9;
-      const k = Math.min(1, dt * 20);
+      // Match the familiar 60 Hz response (one third per frame), but compose
+      // the response over elapsed time instead of snapping sooner on slow frames.
+      const k = footMoveBlend(dt);
       p.vx += (mx * speed - p.vx) * k;
       p.vy += (my * speed - p.vy) * k;
     }
@@ -1826,11 +2041,45 @@ export class Game {
     p.y = clamp(p.y, p.r, this.map.h - p.r);
 
     const spd = Math.hypot(p.vx, p.vy);
-    p.walk += spd * dt * 0.055;
-    p.stepAcc += spd * dt;
-    if (p.stepAcc > 52 && p.rollT <= 0) {
-      p.stepAcc = 0;
-      this.puff(p.x - (p.vx / (spd || 1)) * 8, p.y + 8, 1, 'rgba(214,196,160,0.35)', 4, 12, 0.45);
+    if (useTactileCombat(this.mapId,this.training,this.mode)) {
+      const travel=Math.hypot(p.x-startX,p.y-startY);
+      const step=Math.min(travel,spd*dt);
+      if(wasRolling){
+        p.stepAcc=0;
+        if(p.rollT<=0)this.sfx.play('rollLand',p.x,p.y,.72);
+      }else if(mmag>.1 && step>.035){
+        p.walk+=step*.055;
+        p.stepAcc+=step;
+        if(p.stepAcc>=46){
+          p.stepAcc%=46;
+          const cue=playerGroundCue(this.mapId,this.map,p.x,p.y);
+          this.sfx.play(cue,p.x,p.y,cue==='stepWood'?.69:.58);
+          if(cue==='stepDirt')this.puff(p.x-(p.vx/(spd||1))*8,p.y+8,1,'rgba(214,196,160,0.30)',3,12,.38);
+        }
+      }
+    } else {
+      p.walk += spd * dt * 0.055;
+      p.stepAcc += spd * dt;
+      if (p.stepAcc > 52 && p.rollT <= 0) {
+        p.stepAcc = 0;
+        this.puff(p.x - (p.vx / (spd || 1)) * 8, p.y + 8, 1, 'rgba(214,196,160,0.35)', 4, 12, 0.45);
+      }
+    }
+
+    // Purely audible campaign stride, separate from the old movement/particle logic.
+    // Bedroom/Town already have a dedicated contact path above; do not double it.
+    if (!useTactileCombat(this.mapId,this.training,this.mode) && this.mode==='raid' && !this.training && !this.activeVehicle && this.mapId!=='vehicleRange') {
+      if (wasRolling || p.rollT>0) {
+        p.outpostStepAcc=0;
+        if(wasRolling && p.rollT<=0)this.sfx.play('rollLand',p.x,p.y,.65);
+      } else if (mmag>.1) {
+        const walked=Math.min(Math.hypot(p.x-startX,p.y-startY),spd*dt);
+        if (walked>.035) {
+          const stride=(p.outpostStepAcc??0)+walked;
+          p.outpostStepAcc=stride % 52;
+          if(stride>=52) this.sfx.play(campaignGroundCue(this.mapId,this.map,p.x,p.y),p.x,p.y,.50);
+        }
+      }
     }
 
     const firing = inp.firing();
@@ -1905,7 +2154,12 @@ export class Game {
       this.equipFromBag(index);
       return;
     }
-    p.backpack.splice(index, 1);
+    this.discardBackpackItem(index);
+  }
+
+  private discardBackpackItem(index: number) {
+    const [item] = this.player.backpack.splice(index, 1);
+    if (!item) return;
     this.sfx.play('ui');
     this.msg(`已丢弃 ${item.def.name}（¥${fmtMoney(item.def.value)}）`, '#ffb37a');
   }
@@ -1918,7 +2172,8 @@ export class Game {
     for (let i = 1; i < p.backpack.length; i++) {
       if (p.backpack[i].def.value < p.backpack[mi].def.value) mi = i;
     }
-    this.dropFromBag(mi);
+    // The explicit drop shortcut must not take the slot tap's equip path.
+    this.discardBackpackItem(mi);
   }
 
   /** Equip a weapon/armour item straight from the bag; the old gear goes back into the bag. */
@@ -1996,30 +2251,56 @@ export class Game {
 
   private updateWeaponTimer(w: WeaponInst, dt: number) {
     w.cd -= dt;
+    if (w.jamT) w.jamT = Math.max(0,w.jamT-dt);
     if (w.reloadT > 0) {
       w.reloadT -= dt;
       if (w.reloadT <= 0) {
         w.ammo = w.def.mag;
         w.firstShotAfterReload = characterTraitValue(this.player.character, 'firstShotDamage') > 0;
-        this.sfx.play('reloadEnd');
+        this.sfx.play(w.def.id==='mintRay'?'raySeat':w.def.id==='ribbonKoi'?'koiSeat':'reloadEnd');
       }
     }
   }
 
   private startReload(w: WeaponInst) {
+    if (w.jamT) {
+      if (w.jamT > JAM_CLEAR_DURATION) this.sfx.play('reload');
+      w.jamT = Math.min(w.jamT,JAM_CLEAR_DURATION);
+      return;
+    }
     if (w.reloadT > 0 || w.ammo >= w.def.mag) return;
     const reloadSpeed = characterTraitValue(this.player.character, 'reloadSpeed');
     w.warmup = 0;
     w.reloadT = w.reloadDuration = (1 - this.talents.reload) * w.def.reload * (1 - reloadSpeed) * (1 - weaponMastery(w.def.id, this.weaponMasteries).reload);
-    this.sfx.play('reload');
+    this.sfx.play(w.def.id==='mintRay'?'rayLoad':w.def.id==='ribbonKoi'?'koiLoad':'reload');
+  }
+
+  private nearbyWoundedCompanions() {
+    if (this.activeVehicle) return [];
+    const rescue = this.rescueBuddy;
+    return [...(this.squad?.members ?? []), ...(rescue?.rescued ? [rescue] : [])].filter(m =>
+      m.hp > 0 && m.hp < m.maxHp && Math.hypot(m.x - this.player.x, m.y - this.player.y) <= 110 &&
+      this.grid.los(this.player.x, this.player.y, m.x, m.y, F_MOVE | F_SIGHT) &&
+      !this.icewalls.some(w => !w.dead && segCircle(this.player.x, this.player.y, m.x-this.player.x, m.y-this.player.y, w.x, w.y, w.r) >= 0));
+  }
+
+  private chooseHealSupply(): Player['healType'] {
+    const p = this.player;
+    if (p.medkits > 0 && (p.hp < 55 || p.bandages === 0)) return 'medkit';
+    return p.bandages > 0 ? 'bandage' : null;
+  }
+
+  get healSupplyPreview() {
+    return this.player.healType ?? this.chooseHealSupply();
   }
 
   private startHeal() {
     const p = this.player;
     if (p.healT > 0 || p.rollT > 0) return;
-    if (p.hp >= p.maxHp) { this.msg('生命值已满', '#aaa'); return; }
-    if (p.medkits > 0 && (p.hp < 55 || p.bandages === 0)) { p.healType = 'medkit'; p.healDur = 2.2; }
-    else if (p.bandages > 0) { p.healType = 'bandage'; p.healDur = 1.4; }
+    if (p.hp >= p.maxHp && !this.nearbyWoundedCompanions().length) { this.msg('生命值已满', '#aaa'); return; }
+    const supply = this.chooseHealSupply();
+    if (supply === 'medkit') { p.healType = supply; p.healDur = 2.2; }
+    else if (supply === 'bandage') { p.healType = supply; p.healDur = 1.4; }
     else { this.msg('没有医疗物资', '#aaa'); return; }
     p.healT = p.healDur;
     this.sfx.play('reload');
@@ -2029,8 +2310,17 @@ export class Game {
     const p = this.player;
     if (!p.healType) return;
     const amt = p.healType === 'medkit' ? 90 : 40;
+    const nearby = this.nearbyWoundedCompanions();
+    // If everyone is now full or the intended recipient moved away, keep the item.
+    if (p.hp >= p.maxHp && !nearby.length) { p.healType = null; return; }
     if (p.healType === 'medkit') p.medkits--; else p.bandages--;
-    p.hp = Math.min(p.maxHp, p.hp + amt);
+    const restored = Math.min(amt, p.maxHp - p.hp);
+    p.hp += restored;
+    for (const m of nearby) {
+      const hp = Math.min(amt / 2, m.maxHp - m.hp);
+      m.hp += hp;
+      this.text(m.x, m.y - 29, '+' + Math.ceil(hp) + ' HP', '#6dff9e', 15, true);
+    }
     p.healType = null;
     const w = p.weapons[p.cur];
     if (w && this.perks.has('duck_field_reload')) {
@@ -2038,7 +2328,7 @@ export class Game {
       w.reloadT = 0;
       this.msg('双手备战','#b5e1b0');
     }
-    this.text(p.x, p.y - 30, `+${amt}`, '#6dff9e', 20, true);
+    if (restored > 0) this.text(p.x, p.y - 30, '+' + Math.ceil(restored), '#6dff9e', 20, true);
     for (let i = 0; i < 12; i++) {
       const q = this.P(P_STAR, p.x + rand(-16, 16), p.y + rand(-10, 16), rand(-20, 20), rand(-90, -40), 0.8, 3 + Math.random() * 2, '#6dff9e');
       if (q) q.vr = 3;
@@ -2114,6 +2404,7 @@ export class Game {
 
   private playerFire(w: WeaponInst, vehicle?: Vehicle) {
     const p = this.player, d = w.def;
+    if (w.jamT) return;
     let cargoIndex = -1;
     if (d.lootAmmo) {
       for (const [index, item] of p.backpack.entries()) {
@@ -2125,17 +2416,16 @@ export class Game {
         return;
       }
     }
-    // Overload bolt: a jam skips the shot but still burns the trigger cooldown.
+    // Fictional misfire: the shot never leaves and ammo is not spent.
     if (d.jamChance && Math.random() < d.jamChance) {
-      w.cd = 1 / d.rate;
-      this.text(p.x, p.y - 34, '卡壳!', '#ff8a5c', 14, true);
+      w.jamT = JAM_DURATION;
       this.sfx.play('armor');
       return;
     }
     const cargo = cargoIndex < 0 ? undefined : p.backpack.splice(cargoIndex, 1)[0].def;
     const full = w.ammo === d.mag;
     w.ammo--;
-    if (this.training && vehicle && w === this.drivingSidearm) this.tutorialCarShot = true;
+    if (this.training && this.tutorialStage === Drill.Sidearm && vehicle && w === this.drivingSidearm) this.tutorialCarShot = true;
     const rateBonus = this.t < this.breakRushUntil ? breakRushBonus(this.upgrades.breakRush) : 0;
     w.cd = 1 / (d.rate * (1 + rateBonus));
     const category = weaponCategory(d.id);
@@ -2176,12 +2466,13 @@ export class Game {
       ? this.hit.t : 1;
     const mx = p.x + muzzleDx * muzzleT, my = p.y + muzzleDy * muzzleT;
     // Sweep from the player to catch anything between the player and the visual muzzle.
+    const audioAttack: KillAudioAttack = { kind: 'shot' };
     for (let i = 0; i < d.pellets; i++) {
       const a = p.aim + (Math.random() + Math.random() - 1) * spread;
       const sp = d.speed * (d.pellets > 1 ? 0.85 + Math.random() * 0.3 : 1);
       const crit = !cargo && Math.random() < critRate;
       this.bullets.push({
-        x: p.x, y: p.y, ox: p.x, oy: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        x: p.x, y: p.y, ox: p.x, oy: p.y, audioAttack, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         dmg: baseDamage * (crit ? critMul : 1), life: d.range / sp, from: 0, pierce: d.pierce,
         src: null, w: cargo || EXPLOSIVE_WEAPONS.has(d.id) ? 5 : d.pellets > 1 ? 1.7 : passive === 'sniper' ? 3.4 : 2.3, crit, shape, vehicle, z,
         cargo, color: isToy(d.id) ? TOYS[d.id].color : cargo && RARITY_COLORS[cargo.rarity],
@@ -2275,10 +2566,10 @@ export class Game {
   }
 
   damageEnemy(e: Enemy, dmg: number, nx: number, ny: number, crit: boolean, hx: number, hy: number,
-    explosive = false, antiArmor = 0, source: 'weapon' | 'ram' = 'weapon', killSource?: KillSource, origin?: RangeOrigin) {
+    explosive = false, antiArmor = 0, source: 'weapon' | 'ram' = 'weapon', killSource?: KillSource, origin?: RangeOrigin, audioAttack?: KillAudioAttack) {
     if (e.dead) return;
     this.dialogueCombatAt = this.realT;
-    if (source !== 'ram' && e.special === 'stun') dmg *= 1.5;
+    if (source !== 'ram' && (e.special === 'stun' || e.catFight?.step === 'counter')) dmg *= 1.5;
     if (killSource && 'cargo' in killSource && killSource.cargo) dmg = Math.min(dmg, LOOT_DAMAGE_CAP);
     if (e.def.boss && crit && killSource && 'bossCritCap' in killSource && killSource.bossCritCap) {
       dmg = Math.min(dmg, e.maxHp * BOSS_CRIT_CAP);
@@ -2341,18 +2632,21 @@ export class Game {
     this.hitmark.t = 0.14;
     this.hitmark.kill = false;
     if (dmg > 0) this.confirmImpact(e, crit ? 'crit' : armorHit || rangeScale < 1 ? 'armor' : 'hit');
-    this.sfx.play(crit ? 'crit' : armorHit ? 'armor' : 'hit');
+    // A shot in flight keeps its own instrument across weapon swaps.
+    const voice=killSource && 'talentWeapon' in killSource ? killSource.talentWeapon : undefined;
+    this.sfx.play(crit ? 'crit' : armorHit ? 'armor' :
+      voice==='mintRay'?'rayLand':voice==='ribbonKoi'?'koiLand':'hit');
     if (e.state === 'idle' || e.state === 'search' || e.state === 'hunt') {
       e.state = 'react';
       e.reactT = Math.min(0.22, e.def.reaction);
       e.alertT = 1.2;
       e.lastX = this.player.x; e.lastY = this.player.y;
-      this.sfx.play(e.type === 'chicken' ? 'cluck' : e.def.boss ? 'honk' : 'quack', e.x, e.y, 0.8);
+      this.sfx.play(e.type === 'chicken' ? 'cluck' : e.type === 'cookieCat' ? 'catHurt' : e.def.boss ? 'honk' : 'quack', e.x, e.y, 0.8);
     }
     if (e.def.boss) this.engageBoss(e);
     if (killSource && 'talentWeapon' in killSource && !explosive) this.perksOnHit(e,killSource);
     if (e.hp > 0 && killSource && 'effects' in killSource && killSource.effects) this.applyWeaponEffects(e, killSource, hx, hy, rangeScale);
-    this.finishEnemyDamage(e, nx, ny, killSource);
+    this.finishEnemyDamage(e, nx, ny, killSource, audioAttack ?? (killSource && 'audioAttack' in killSource ? killSource.audioAttack : undefined));
   }
 
   private applyWeaponEffects(e: Enemy, bullet: Bullet, x: number, y: number, rangeScale: number) {
@@ -2372,8 +2666,8 @@ export class Game {
     }
   }
 
-  private finishEnemyDamage(e: Enemy, nx: number, ny: number, killSource?: KillSource) {
-    if (e.hp <= 0) this.killEnemy(e, nx, ny, killSource);
+  private finishEnemyDamage(e: Enemy, nx: number, ny: number, killSource?: KillSource, audioAttack?: KillAudioAttack) {
+    if (e.hp <= 0) this.killEnemy(e, nx, ny, killSource, audioAttack);
     else if (e.def.encounter && e.phase === 0 && e.hp <= e.maxHp * e.def.encounter.phaseAt) {
       e.phase = 1;
       e.honkCd = Math.min(e.honkCd, 1.5);
@@ -2382,7 +2676,7 @@ export class Game {
       this.banner = { text: e.type==='teddyBear' ? '毛绒熊王 · 红眼狂暴' : `${e.def.name} · 第二阶段`, sub: e.def.encounter.phaseWarning, color: '#ff8a5c', t: 0, dur: 2.4 };
       this.dialogueWarning = this.banner;
       if (this.mode === 'raid' && !this.training && !this.ended && isDialogueBoss(e.type)) this.dialogue.bossEvent(e.type, e.id, 'phase');
-      this.sfx.play('alarm');
+      this.sfx.play(e.type==='cookieCat'?'catPhase':'alarm');
     }
   }
 
@@ -2424,7 +2718,7 @@ export class Game {
       return `下一站：${next.name} · ${next.direction}`;
     }
     this.extracts = this.map.extractions.map(exit => ({ ...exit }));
-    return '王家宝库、御花园和撤离点已开放';
+    return '归家星线门已开启 · 由王座大厅北门进入御花园';
   }
 
   private engageBoss(e: Enemy) {
@@ -2448,7 +2742,7 @@ export class Game {
     this.dialogueWarning = this.banner;
     if (this.mode === 'raid' && !this.training && !this.ended && isDialogueBoss(e.type))
       this.dialogue.bossIntro(this.player.character.id, e.type, e.id);
-    this.sfx.play('alarm');
+    this.sfx.play(e.type==='cookieCat'?'catNotice':'alarm');
   }
 
   private showCombatBanner(kind: CombatBanner['kind'], text: string, sub: string, points: number) {
@@ -2487,10 +2781,11 @@ export class Game {
     }
   }
 
-  private killEnemy(e: Enemy, nx: number, ny: number, source?: KillSource) {
+  private killEnemy(e: Enemy, nx: number, ny: number, source?: KillSource, audioAttack?: KillAudioAttack) {
     const sourceCount = source ? (this.sourceKills.get(source) ?? 0) + 1 : 0;
     if (source && this.mode !== 'demo' && !this.endSent) this.sourceKills.set(source, sourceCount);
     e.dead = true;
+    e.teddyPounce=undefined; e.teddyParade=undefined; e.heatWave=undefined;
     e.link = undefined; e.linkTrail = undefined;
     if (this.mode === 'raid' && !this.training && !this.ended && isDialogueBoss(e.type))
       this.dialogue.bossEvent(e.type, e.id, 'death');
@@ -2515,7 +2810,6 @@ export class Game {
         else this.showCombatBanner('streak', nm, `连杀 ×${this.streak}`, streakBonus);
       }
       this.addTrauma(0.1);
-      this.sfx.play('r2');
     }
     this.feathers(e.x, e.y, e.def.boss ? 60 : e.type === 'chicken' ? 14 : 22, FEATHER_COLORS[e.type], nx * 0.4, ny * 0.4, e.def.boss ? 1.6 : 1.1);
     const rageEnded = e.type === 'teddyBear' && e.phase === 1;
@@ -2528,16 +2822,19 @@ export class Game {
     const chain = this.streak > 1;
     const label = e.def.boss ? '首领击倒' : chain ? `连杀 ×${this.streak}` : '击杀';
     this.rewardPulse(e.def.boss ? 'boss' : chain ? 'combo' : 'normal', label, e.def.name, e.def.score + streakBonus);
-    this.sfx.play('kill');
+    if (this.mode !== 'demo' && !this.endSent) this.killAudio.note(this.realT,audioAttack,!!e.def.boss);
     this.hitstop = e.def.boss ? 0.22 : 0.045;
     this.addTrauma(e.def.boss ? 0.75 : 0.18);
     if (this.mode !== 'range') {
       const items = this.training && e.type === 'bandit'
         ? [{ def: ITEM_BANDAGE, revealed: false, taken: false, at: 0 }, ...this.rollBody(e)]
         : this.rollBody(e);
-      this.containers.push({ id: this.nextId++, type: 'body', name: `${e.def.name}的遗体`, x: e.x, y: e.y, w: e.r * 2, h: e.r * 2, items, revealed: 0, body: true, etype: e.type, angle: Math.atan2(ny, nx), open: 0, shake: 0 });
+      this.containers.push({ id: this.nextId++, type: 'body', name: bossKeepsake(e.type)?.title[0] ?? `${e.def.name}的遗体`, x: e.x, y: e.y, w: e.r * 2, h: e.r * 2, items, revealed: 0, body: true, etype: e.type, angle: Math.atan2(ny, nx), open: 0, shake: 0 });
     }
     if (e.def.boss) {
+      // Wheatfield Hills has no companion; its stitch pattern comes from clearing the field.
+      if (this.mode === 'raid' && !this.training && this.mapId === 'spool' && e.type === 'harvest')
+        this.dialogue.keepsake(chapterKeepsake(this.mapId), this.player.character.id, true);
       const stageMessage = this.advanceGauntlet(e);
       if (this.boss?.id === e.id) {
         this.boss = this.enemies.find((o) => o.def.boss && !o.dead && o.id !== e.id &&
@@ -2545,7 +2842,7 @@ export class Game {
       }
       const bossesLeft = this.enemies.filter((o) => o.def.boss && !o.dead).length;
       this.showKillBanner('boss', '首领击倒', e.def.name, e.def.score + streakBonus);
-      this.msg(stageMessage ?? (bossesLeft ? `还有 ${bossesLeft} 名首领存活` : '搜刮它的遗体获取顶级物资'), '#ffb93b');
+      this.msg(stageMessage ?? (bossesLeft ? `还有 ${bossesLeft} 名首领存活` : '搜索首领信物获取顶级物资'), '#ffb93b');
       this.slowT = 0.9; this.slowScale = 0.3;
       this.flash = { t: 0.35, color: '255,220,120' };
       this.lights.push({ x: e.x, y: e.y, r: 420, color: '#ffb93b', life: 0.6, max: 0.6 });
@@ -2586,14 +2883,18 @@ export class Game {
   }
 
   private lastImpactAt = -Infinity;
-  damagePlayer(dmg: number, sx: number, sy: number, bossImpact=false) {
+  damagePlayer(dmg: number, sx: number, sy: number, bossImpact=false, source?:EnemyType) {
     if (this.activeVehicle) return;
     const p = this.player;
     if (p.dead || this.ended || p.armorInvuln > 0) return;
     this.dialogueCombatAt = this.realT;
     const wasLow = p.hp <= p.maxHp * .32;
     if (p.rollT > 0) {
-      if (this.dodgeT <= 0) { this.dodgeT = 0.5; this.text(p.x, p.y - 28, '闪避', '#cfe8ff', 14); }
+      if (this.dodgeT <= 0) {
+        this.dodgeT=.5;
+        this.text(p.x,p.y-28,'闪避','#cfe8ff',14);
+        if(useTactileCombat(this.mapId,this.training,this.mode))this.sfx.play('dodgeConfirm',p.x,p.y,.64);
+      }
       if (this.perkReady('rabbit_reset',6)) {
         p.rollCd=0;
         this.msg('连环闪身','#d2e6ff');
@@ -2628,10 +2929,12 @@ export class Game {
       if(typeof navigator!=='undefined' && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(9);
     }
     this.addTrauma((bossImpact ? .24 : .2) + Math.min(0.3, dmg * 0.012));
-    this.dmgInds.push({ ang: Math.atan2(sy - p.y, sx - p.x), t: 1 });
+    this.dmgInds.push({ ang: Math.atan2(sy - p.y, sx - p.x), t: 1, source });
     if (this.dmgInds.length > 6) this.dmgInds.shift();
     this.feathers(p.x, p.y, 3, p.character.feathers, p.x - sx, p.y - sy, bossImpact ? .94 : .7);
-    this.sfx.play('hurt');
+    const tactile=useTactileCombat(this.mapId,this.training,this.mode);
+    if(tactile && hpd<dmg*.7) this.sfx.play('hurtVest',p.x,p.y,.83);
+    else this.sfx.play('hurt');
     if (this.mode === 'raid' && !this.training && !wasLow && p.hp > 0 && p.hp <= p.maxHp * .32)
       this.dialogue.speak(p.character.id, 'lowHealth');
     if (p.hp <= 0) {
@@ -2679,12 +2982,10 @@ export class Game {
       // Capture the challenge conditions before the extraction celebration plays out.
       const bossKills = Object.entries(this.stats.killsBy).reduce((total, [type, count]) => total + (ENEMIES[type as EnemyType]?.boss ? count : 0), 0);
       this.extractionResult = { healthRatio: p.hp / p.maxHp, kills: this.stats.kills, bossKills };
-      const celebrations = p.weapons[p.cur] ? ARMED_CELEBRATIONS : UNARMED_CELEBRATIONS;
-      this.extractCelebration = celebrations[randInt(0, celebrations.length - 1)];
       this.sfx.play('extract');
       const rescued = this.rescueBuddy?.rescued ? getCharacter(this.rescueBuddy.characterId).name : null;
       this.banner = { text: rescued ? '营救成功' : '撤离成功',
-        sub: rescued ? `已解锁 ${rescued}` : `带出物资 ¥${fmtMoney(this.lootValue)}`, color: '#6dff9e', t: 0, dur: 3 };
+        sub: rescued ? `${rescued}已安全撤离` : `带出物资 ¥${fmtMoney(this.lootValue)}`, color: '#6dff9e', t: 0, dur: 3 };
       this.flash = { t: 0.45, color: '160,255,200' };
       for (let i = 0; i < 50; i++) {
         const a = Math.random() * TAU, sp = rand(80, 320);
@@ -2712,6 +3013,7 @@ export class Game {
     for (const item of p.backpack) {
       const def=item.def;
       if (def.kind==='weapon' && def.weapon) {
+        if (this.starterLoan && item.storedWeapon === this.starterLoan) continue;
         backpackGear.push(this.weaponStock(item.storedWeapon,def.id));
         if (!item.storedWeapon || !this.issuedWeapons.has(item.storedWeapon)) loot.push(def);
       } else if (def.kind==='armor') {
@@ -2719,11 +3021,12 @@ export class Game {
         if (!item.storedArmor || item.storedArmor.gear!==this.issuedArmor) loot.push(def);
       } else {
         loot.push(def);
-        cashValue+=def.value;
+        // Heroic premium applies to withdrawal cash only, not score, XP or defeat insurance.
+        cashValue+=extracted && this.raidBossTrophies.has(def) ? bossTrophyValue(def.value, this.difficulty) : def.value;
       }
     }
     const carried=[...backpackGear];
-    for (const weapon of p.weapons) if (weapon) {
+    for (const weapon of p.weapons) if (weapon && weapon !== this.starterLoan) {
       const def=weaponItem(weapon.def.id);
       carried.push(this.weaponStock(weapon,def.id));
       if (!this.issuedWeapons.has(weapon)) loot.push(def);
@@ -2752,7 +3055,13 @@ export class Game {
     return {
       deployment: this.deployment,
       squad: this.squad?.receipt(),
+      tour: extracted && this.mode === 'raid' && !this.training && !this.deployment?.debugMode ? {
+        points: this.worldInteractions?.completedVisits() ?? [],
+        roses: this.roseGarden?.completed ?? false,
+        wingDistance: this.wingTourDistance,
+      } : undefined,
       rescuedCharacter: extracted && this.rescueBuddy?.rescued ? this.rescueBuddy.characterId : undefined,
+      rescueUnlock: extracted && this.rescueBuddy?.rescued ? this.rescueBuddy.unlocksCharacter : undefined,
       difficulty: this.difficulty,
       mode: this.mode === 'range' ? 'range' : 'raid', training: this.training, mapId: this.mapId, characterId: p.character.id, outcome: this.outcome ?? 'dead', items, value, killScore: this.stats.killScore, kills: this.stats.kills,
       killsBy: { ...this.stats.killsBy }, time: this.t, score, kit: this.kit.id, kitCost: this.kit.cost, best: items[0] ?? null,
@@ -2768,24 +3077,26 @@ export class Game {
   // ---------------------------------------------------------------- containers / loot
   private clearRescueSpot(spot: RescueSpot): RescueSpot {
     const free = (x: number, y: number, r: number) => this.vehicleSpace(x, y, r, null, F_MOVE);
-    if (free(spot.x, spot.y, 14)) return spot;
+    const canUntie = (x: number, y: number) => {
+      if (!free(x, y, 14)) return false;
+      for (const r of [43, 52, 62]) for (let i = 0; i < 12; i++) {
+        const a = i * TAU / 12, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        if (free(px, py, this.player.r) && this.nav.isOpen(px, py) && this.grid.los(px, py, x, y, F_MOVE)) return true;
+      }
+      return false;
+    };
+    if (canUntie(spot.x, spot.y)) return spot;
 
     // Authored shelters survive moved crates or decorative cover. Prefer a short
     // shift inside the same room, with space for a player to reach the ropes.
     const roomAt = (x: number, y: number) => this.map.floors.find(f =>
       f.roofed && x > f.x && x < f.x+f.w && y > f.y && y < f.y+f.h);
     const shelter = roomAt(spot.x, spot.y);
-    for (const distance of [24, 32, 48, 64, 96]) {
+    for (const distance of [24, 32, 48, 64, 96, 144]) {
       for (let i = 0; i < 16; i++) {
         const angle = i * TAU / 16;
         const x = spot.x + Math.cos(angle) * distance, y = spot.y + Math.sin(angle) * distance;
-        if (roomAt(x, y) !== shelter || !free(x, y, 14)) continue;
-        for (let j = 0; j < 8; j++) {
-          const a = j * TAU / 8;
-          const px = x + Math.cos(a) * (RESCUE_RANGE - 23), py = y + Math.sin(a) * (RESCUE_RANGE - 23);
-          if (free(px, py, this.player.r) && this.nav.isOpen(px, py) && this.grid.los(px, py, x, y, F_MOVE))
-            return { ...spot, x, y };
-        }
+        if (roomAt(x, y) === shelter && canUntie(x, y)) return { ...spot, x, y };
       }
     }
     return spot;
@@ -2796,11 +3107,17 @@ export class Game {
     if (this.rescueBuddy && !this.rescueBuddy.rescued) this.rescueBuddy.progress = 0;
   }
 
-  private updateRescueInteraction(dt: number) {
+  private availableRescue() {
     const ally=this.rescueBuddy,p=this.player;
     if (!ally || ally.rescued || p.dead || p.rollT>0 || p.hurtT>0 || this.bagOpen ||
         Math.hypot(p.x-ally.x,p.y-ally.y)>RESCUE_RANGE ||
-        !this.grid.los(p.x,p.y,ally.x,ally.y,F_MOVE)) { this.cancelRescue(); return false; }
+        !this.grid.los(p.x,p.y,ally.x,ally.y,F_MOVE)) return null;
+    return ally;
+  }
+
+  private updateRescueInteraction(dt: number) {
+    const ally=this.availableRescue(),p=this.player;
+    if (!ally) { this.cancelRescue(); return false; }
     this.nearRescue=true;
     this.nearC=null;
     this.search=null;
@@ -2820,7 +3137,9 @@ export class Game {
         const name=getCharacter(ally.characterId).name;
         this.banner={text:'营救成功',sub:`${name}已加入小队 · 一起撤离`,color:'#8ef0af',t:0,dur:2.7};
         if (!this.training) this.dialogue.rescued(p.character.id, ally.characterId,
-          this.mapId === 'skerries' ? this.containers.some(c => c.items.some(i => i.revealed && i.def.id === AIRMAIL.mail.id)) : undefined);
+          this.mapId === 'skerries' && ally.characterId === 'pilot' ? this.containers.some(c => c.items.some(i => i.revealed && i.def.id === AIRMAIL.mail.id)) : undefined);
+        // A companion brings the pattern, never a free high-value item.
+        if (!this.training) this.dialogue.keepsake(chapterKeepsake(this.mapId), p.character.id, true);
         this.sfx.beep(820);
       }
     }
@@ -2835,14 +3154,13 @@ export class Game {
       ally.x = p.x; ally.y = p.y; ally.stuck = 0;
       return;
     }
-    const kit=RESCUE_KITS[ally.characterId],w=WEAPONS[kit.weapon];
-    const range=kit.buckshot?310:Math.min(w.range,770);
+    const kit=RESCUE_KITS[ally.characterId];
     const distance=Math.hypot(p.x-ally.x,p.y-ally.y);
-    let target=this.rescueTarget(ally.x,ally.y,range);
+    let target=this.companionTarget(ally.x,ally.y,kit);
     const pathClear=this.grid.los(ally.x,ally.y,p.x,p.y,F_MOVE);
     let goal: { x: number; y: number } | undefined;
     if (!target && distance<130) {
-      const threat=this.rescueTarget(p.x,p.y,range);
+      const threat=this.companionTarget(p.x,p.y,kit);
       if (threat) {
         const toward=Math.atan2(threat.y-ally.y,threat.x-ally.x);
         // Take a short step to a firing lane while staying beside the squad.
@@ -2866,6 +3184,23 @@ export class Game {
       const speed=goal===p ? clamp((distance-50)*3,66,425) : 138;
       ally.x+=direction.x*speed*dt;ally.y+=direction.y*speed*dt;
       this.grid.resolve(ally,13,F_MOVE);
+      // Check Chestnut's real walking step, before any catch-up teleport. The floor
+      // stops at the inner wall; the line belongs beyond the outside of the door.
+      const room = this.hauntShelter;
+      if (room) {
+        for (const door of room.doors ?? []) {
+          const horizontal = door.horizontal;
+          const along = horizontal ? ally.x - door.x : ally.y - door.y;
+          if (Math.abs(along) >= door.width / 2) continue;
+          const edge = (horizontal ? door.y : door.x) + (room.wallInset ?? 0) / 2; // south / east
+          const wasOut = (horizontal ? fromY : fromX) >= edge;
+          const isOut = (horizontal ? ally.y : ally.x) >= edge;
+          if (wasOut !== isOut) {
+            if (this.dialogue.hauntDoor(isOut)) ally.hauntReliefAt = this.realT;
+            if (!isOut) ally.hauntReliefAt = undefined;
+          }
+        }
+      }
       const moved=Math.hypot(ally.x-fromX,ally.y-fromY);
       ally.stuck=moved<dt*15 ? ally.stuck+dt : 0;
       ally.walk+=moved*.085;
@@ -2880,17 +3215,22 @@ export class Game {
         }
       }
     }
-    ally.cooldown-=dt;
     ally.kick=Math.max(0,ally.kick-dt*25);
-    if (goal) target=this.rescueTarget(ally.x,ally.y,range);
-    const aim=target ? Math.atan2(target.y-ally.y,target.x-ally.x) : ally.angle;
+    if (goal) target=this.companionTarget(ally.x,ally.y,kit);
+    if (!this.updateCompanionFire(ally,kit,target,dt)) ally.aimAngle=turnToward(ally.aimAngle,ally.angle,13*dt);
+  }
+
+  updateCompanionFire(ally: CompanionGunner, kit: CompanionKit, target: Enemy | undefined, dt: number) {
+    const w=WEAPONS[kit.weapon];
+    ally.cooldown-=dt;
+    const aim=target ? Math.atan2(target.y-ally.y,target.x-ally.x) : ally.aimAngle;
     ally.aimAngle=turnToward(ally.aimAngle,aim,13*dt);
     if(ally.reload>0) {
       ally.reload-=dt;
       if(ally.reload<=0) ally.ammo=w.mag;
-      return;
+      return !!target;
     }
-    if(ally.cooldown>0 || !target || Math.abs(angDiff(ally.aimAngle,aim))>.001) return;
+    if(ally.cooldown>0 || !target || Math.abs(angDiff(ally.aimAngle,aim))>.001) return !!target;
     this.dialogueCombatAt = this.realT;
     const a=ally.aimAngle;
     // Keep the shot origin behind a target at point-blank range.
@@ -2899,25 +3239,56 @@ export class Game {
     ally.kick=4;ally.cooldown=Math.max(.22,1.55/w.rate);
     if(--ally.ammo<=0) ally.reload=w.reload;
     const pellets=kit.buckshot?3:w.pellets;
+    const audioAttack: KillAudioAttack = { kind: 'shot' };
     for(let i=0;i<pellets;i++) {
       const aim=a+(i-(pellets-1)/2)*(kit.buckshot?.16:w.spread*.48);
-      this.bullets.push({x,y,ox:x,oy:y,vx:Math.cos(aim)*w.speed,vy:Math.sin(aim)*w.speed,
-        from:0,src:null,crit:false,shape:weaponProjectile(w.id),color:'#89deab',w:2.1,pierce:0,
+      this.bullets.push({x,y,ox:x,oy:y,audioAttack,vx:Math.cos(aim)*w.speed,vy:Math.sin(aim)*w.speed,
+        from:0,ally:true,src:null,crit:false,shape:weaponProjectile(w.id),color:'#89deab',w:2.1,pierce:0,
         dmg:w.dmg*(kit.buckshot?.20:.36),life:(kit.buckshot?310:w.range)/w.speed});
     }
     this.sfx.play(w.sound,ally.x,ally.y,.34);
+    return true;
   }
 
-  private rescueTarget(x: number, y: number, range: number): Enemy | undefined {
+  companionTarget(x: number, y: number, kit: CompanionKit): Enemy | undefined {
     let target: Enemy | undefined;
-    let nearest=range;
+    let nearest=kit.buckshot?310:Math.min(WEAPONS[kit.weapon].range,770);
     for (const e of this.enemies) {
       const distance=Math.hypot(e.x-x,e.y-y);
-      if (e.dead || distance>=nearest || !this.grid.los(x,y,e.x,e.y,F_BULLET)) continue;
+      if (e.dead || distance>=nearest || !this.grid.los(x,y,e.x,e.y,F_BULLET | F_SIGHT) ||
+          this.segmentInSmoke(x,y,e.x,e.y) ||
+          this.icewalls.some(w => !w.dead && segCircle(x,y,e.x-x,e.y-y,w.x,w.y,w.r) >= 0)) continue;
       target=e;
       nearest=distance;
     }
     return target;
+  }
+
+  // A map container is solid for movement but deliberately not for sight.
+  // Use the actual sight grid, so doors/openings still work and the target
+  // box itself cannot wrongly obstruct the approach ray.
+  private crateAccess(c: Container, x: number, y: number): boolean {
+    if (c.body) return true;
+    const left = c.x - c.w / 2, right = c.x + c.w / 2;
+    const top = c.y - c.h / 2, bottom = c.y + c.h / 2;
+    const qx = clamp(x, left, right), qy = clamp(y, top, bottom);
+    if (this.grid.los(x, y, qx, qy, F_SIGHT)) return true;
+    // A corner at an actual open doorway can still be reached. Only count
+    // visible edges within hand range rather than a far side beyond a wall.
+    const inReach = (px: number, py: number) =>
+      (px-x)*(px-x) + (py-y)*(py-y) < 40*40 &&
+      this.grid.los(x, y, px, py, F_SIGHT);
+    if (Math.abs(x-qx) > Math.abs(y-qy))
+      return inReach(qx, top+1) || inReach(qx, bottom-1);
+    return inReach(left+1, qy) || inReach(right-1, qy);
+  }
+
+  // Reuse the same nearby-crate cancel action as E, without stealing a higher-priority action.
+  get canTouchCancelSearch() {
+    const c = this.search?.c;
+    return !!c && c === this.nearC && this.mode === 'raid' && !this.ended && !this.training &&
+      !this.nearRescue && !this.nearVehicle && !this.activeVehicle && !this.player.dead &&
+      !(c === this.raidStarter?.box && this.raidStarter.phase !== 'done');
   }
 
   private updateContainers(dt: number) {
@@ -2930,19 +3301,27 @@ export class Game {
       if (c.revealed >= c.items.length) continue;
       const d = this.contDist(c, p.x, p.y);
       // A nearby loot drop mustn't steal the action from the requested crate.
-      const lesson = this.training && ((c.type === 'weaponcase' && this.tutorialStage === Drill.Case) ||
-        (c.type === 'crate' && this.tutorialStage === Drill.Supply));
-      if (d < 40 && (lesson || d < bd)) { bd = lesson ? -1 : d; best = c; }
+      const lesson = c === this.raidStarter?.box && this.raidStarter.phase === 'search'
+        || (this.training && ((c.type === 'weaponcase' && this.tutorialStage === Drill.Case) ||
+        (c.type === 'crate' && this.tutorialStage === Drill.Supply)));
+      if (d < 40 && (lesson || d < bd) && this.crateAccess(c, p.x, p.y)) { bd = lesson ? -1 : d; best = c; }
     }
     this.nearC = best;
-    this.input.interactVisible = !!best && (!this.search || this.search.c !== best);
+    this.input.interactVisible = this.canTouchCancelSearch || (!!best && (!this.search || this.search.c !== best));
     if (this.input.consume('interact')) {
       if (best && (!this.search || this.search.c !== best)) this.openSearch(best);
       else if (this.search) this.search = null;
+      else {
+        if (this.bedroom) this.bedroom.requested = true;
+        if (this.roseGarden) this.roseGarden.requested = true;
+        if (this.worldInteractions) this.worldInteractions.requested = true;
+      }
     }
     if (this.search) {
       const c = this.search.c;
-      if (this.contDist(c, p.x, p.y) > 78) { this.search = null; return; }
+      if (this.contDist(c, p.x, p.y) > 78 || (best !== c && !this.crateAccess(c, p.x, p.y))) {
+        this.search = null; return;
+      }
       c.open = Math.min(1, c.open + dt * 5);
       if (c.revealed < c.items.length) {
         const it = c.items[c.revealed];
@@ -2961,13 +3340,32 @@ export class Game {
   }
 
   private openSearch(c: Container) {
+    if (!c.body && millRewardLocked(this,c)) {
+      this.dialogue.chat('mill.cache-locked', [{speaker:this.player.character.id,key:'mill.cache-locked',
+        chat:{zh:'箱子扣在翻板上，得先开闸让水车转起来。',en:'The box is latched to the gate. Open the sluice to start the wheel.',
+          compactZH:'先开闸启动水车。',compactEN:'Open the mill sluice first.',radio:false,toy:false}}], () => {});
+      return;
+    }
+    if (!c.body && this.mapId === 'skerries' && isReefCache(c.x,c.y,c.type) &&
+        !this.worldInteractions?.hasVisited(REEF_LOG)) {
+      this.dialogue.chat('reef.cache-locked', [{speaker:this.player.character.id, key:'reef.cache-locked',
+        chat:{zh:'这里刻了船长的记号。去沉船那边翻翻日志。',en:'The captain marked this crate. Check the wreck log first.',
+          compactZH:'先去沉船翻看日志。',compactEN:'Read the wreck log first.',radio:false,toy:false}}], () => {});
+      return;
+    }
+    if (this.mapId==='playland' && c.items[0]?.def.id===PARK_TICKET.prize.id &&
+      !this.containers.some(other=>other.items.some(i=>i.def.id===PARK_TICKET.stub.id && i.revealed))) {
+      this.msg('需要票根 · 去西园入口旁的失物箱','#ffd584');
+      this.dialogue.parkTicket(this.player.character.id,'locked');
+      return;
+    }
     if(!c.revealed && c.items[0]?.def.id===AIRMAIL.pearl.id &&
         !this.containers.some(body=>body.etype==='blackSail' && body.items.some(i=>i.revealed && i.def.id===AIRMAIL.key.id))){
       this.msg('黑帆藏宝箱上锁了 · 搜索黑帆船长取得钥匙','#ffd584');return;
     }
     this.search = { c, t: 0, tick: 0 };
-    this.sfx.play('open', c.x, c.y);
-    if (!c.body && ['crate', 'toolbox', 'duffel'].includes(c.type) && this.perks.has('hamster_hidden') && !this.extraCaches.has(c)) {
+    this.sfx.play(!c.body && c.open === 0 ? 'chestOpen' : 'open', c.x, c.y);
+    if (c !== this.raidStarter?.box && !c.body && ['crate', 'toolbox', 'duffel'].includes(c.type) && this.perks.has('hamster_hidden') && !this.extraCaches.has(c)) {
       this.extraCaches.add(c);
       const pool=LOOT_BY_RARITY[1];
       c.items.push({def:pool[randInt(0,pool.length-1)],revealed:false,taken:false,at:0});
@@ -3000,18 +3398,28 @@ export class Game {
 
   private revealItem(c: Container, it: LootItem) {
     const p = this.player, d = it.def, r = d.rarity;
+    const trailReward = this.mode === 'raid' && !this.training && !this.ended &&
+      !c.body && c.items[0] === it && isTrailCacheReward(this.mapId, c.x, c.y, c.type, d.id);
+    const retryingTrailReward = trailReward && !it.revealed && !it.taken && it.at > 0;
     if(d.id===AIRMAIL.mail.id || d.id===AIRMAIL.key.id || d.id===AIRMAIL.chart.id){
       const mail=d.id===AIRMAIL.mail.id;
-      this.banner={text:mail?'小翼的求救信':'黑帆藏宝图',sub:mail?(this.rescueBuddy&&!this.rescueBuddy.rescued?'我被海盗困在东灯塔，红围巾是信号！':'最后一袋邮件，拜托你送回港口！'):'钥匙已登记 · 北灯岛灯塔以东的宝箱',color:'#ffe195',t:0,dur:3.6};
+      this.banner={text:mail?'小翼的求救信':'黑帆藏宝图',sub:mail?(this.rescueBuddy?.characterId==='pilot'&&!this.rescueBuddy.rescued?'我被海盗困在东灯塔，红围巾是信号！':'最后一袋邮件，拜托你送回港口！'):'钥匙已登记 · 北灯岛灯塔以东的宝箱',color:'#ffe195',t:0,dur:3.6};
     }
     if (this.mapId === 'skerries' && this.mode === 'raid' && !this.training && !this.ended) {
-      if (d.id === AIRMAIL.mail.id) this.dialogue.postScene(p.character.id, this.rescueBuddy && !this.rescueBuddy.rescued ? 'mail' : 'late');
+      if (d.id === AIRMAIL.mail.id) this.dialogue.postScene(p.character.id, this.rescueBuddy?.characterId === 'pilot' && !this.rescueBuddy.rescued ? 'mail' : 'late');
       if (d.id === AIRMAIL.key.id) this.dialogue.postScene(p.character.id, 'key');
-      if (d.id === AIRMAIL.pearl.id) this.dialogue.postScene(p.character.id, 'pearl');
     }
     it.revealed = true;
     it.at = this.realT;
-    if (r >= 4 || d.value >= 100000) this.dialogueContext = 'loot';
+    if (this.mapId==='playland' && d.id===PARK_TICKET.stub.id) {
+      it.taken=true; // A raid-local task flag: no bag slot, cash, or carry-over.
+      this.msg('票根已登记 · 去东园售票处换纪念章','#ffd584');
+      this.sfx.play('open',c.x,c.y);
+      this.dialogue.parkTicket(p.character.id,'found');
+      return;
+    }
+    const memory = d.kind === 'loot' ? keepsakes.find(k => k.id === d.id) : undefined;
+    if (!memory && (r >= 4 || d.value >= 100000)) this.dialogueContext = 'loot';
     let taken = true;
     let note = '';
     switch (d.kind) {
@@ -3066,6 +3474,54 @@ export class Game {
         taken = this.toBackpack(it);
     }
     it.taken = taken;
+    if (trailReward) {
+      if (!taken) {
+        it.revealed = false;
+        c.revealed--; // updateContainers increments after this call.
+        this.search = null;
+        this.msg('腾出背包空间，再回来取线索里的物品', '#ffd584');
+        return;
+      }
+      // A deliberate reopen can continue scanning the ordinary loot.
+      if (retryingTrailReward) this.search = null;
+    }
+    if (taken && !this.ended && this.workshopMagnetAt === undefined &&
+        c === this.playlandWorkshopMagnet?.box && it === this.playlandWorkshopMagnet.loot &&
+        p.backpack.includes(it)) {
+      this.workshopMagnetAt = this.realT;
+    }
+    if (this.mapId === 'skerries' && d.id === AIRMAIL.pearl.id && this.mode === 'raid' && !this.training && !this.ended) {
+      if (!taken) {
+        // Keep this unique vault reward available when automatic replacement cannot take it.
+        it.revealed = false;
+        c.revealed--; // updateContainers increments after this call.
+        this.search = null;
+        this.msg('腾出背包空间，再回来取珍珠', '#ffd584');
+        return;
+      }
+      this.dialogue.postScene(p.character.id, 'pearl');
+    }
+    if (taken && memory && !this.training && this.mode === 'raid' && this.mapId !== 'vehicleRange') {
+      this.dialogue.keepsake(memory, p.character.id);
+    }
+    if (taken && this.mapId==='playland' && d.id===PARK_TICKET.prize.id) {
+      this.dialogue.parkTicket(p.character.id,'claimed');
+    }
+    if (!taken && this.mapId==='playland' && d.id===PARK_TICKET.prize.id) {
+      it.revealed=false;
+      c.revealed--; // updateContainers increments after the call; the prize remains claimable.
+      this.search=null;
+      this.msg('腾出背包空间，再回来领纪念章','#ffd584');
+      return;
+    }
+    if (!taken && this.mapId === 'skerries' && !c.body && isAviationCache(c) &&
+        d.id === AVIATION_ISLAND_CACHE.fixedItem) {
+      it.revealed = false;
+      c.revealed--;
+      this.search = null;
+      this.msg('腾出背包空间，再回来取雾针岛护甲', '#ffd584');
+      return;
+    }
     if (!taken && this.training && !c.body) {
       // Keep a full-pack miss searchable; the search loop advances after revealItem.
       it.revealed = false;
@@ -3074,7 +3530,7 @@ export class Game {
     }
     const label = note || `${d.name}  +${fmtMoney(d.value)}`;
     this.text(c.x, c.y - 26 - (c.revealed % 3) * 17, taken ? label : `${d.name} · 背包已满`, taken ? RARITY_COLORS[r] : '#888', r >= 4 ? 20 : 15, true);
-    this.sfx.play('r' + r);
+    this.sfx.play((taken && r <= 2 ? 'pilotPickup' : 'r') + r);
     const n = [0, 3, 7, 12, 24, 42][r];
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, sp = rand(40, 120 + r * 40);
@@ -3091,7 +3547,7 @@ export class Game {
     }
     if (r === 5) {
       this.slowT = 0.7; this.slowScale = 0.25;
-      this.banner = { text: '★ 大红出货 ★', sub: `${d.name} · ¥${fmtMoney(d.value)}`, color: '#ff4f4f', t: 0, dur: 3 };
+      this.banner = { text: '★ 发现珍藏 ★', sub: `${d.name} · ¥${fmtMoney(d.value)}`, color: '#ff4f4f', t: 0, dur: 3 };
       this.flash = { t: 0.5, color: '255,90,90' };
       this.addTrauma(0.45);
     }
@@ -3109,11 +3565,19 @@ export class Game {
       this.containers.find(c => c.type === type)?.items[0]?.revealed;
 
     if (this.tutorialStage === Drill.Move && p.x >= START_LINE.x - 30)
-      this.tutorialStage = Drill.Aim;
-    if (this.tutorialStage === Drill.Aim && this.tutorialKills >= 2)
       this.tutorialStage = Drill.Case;
     if (this.tutorialStage === Drill.Case && picked('weaponcase')) {
       if (this.search?.c.type === 'weaponcase') this.search = null;
+      this.tutorialStage = Drill.Aim;
+      // Targets only appear after discovery; the entry room is a safe practice pocket.
+      for (const spot of this.map.enemySpots) {
+        for (let i = 0; i < spot.n; i++) {
+          const target = this.spawnEnemy('chicken', spot.x, spot.y + (i - (spot.n - 1) / 2) * 92);
+          target.aim = Math.PI;
+        }
+      }
+    }
+    if (this.tutorialStage === Drill.Aim && this.tutorialKills >= 2) {
       this.tutorialStage = Drill.Clear;
       this.tutorialKills = 0;
       this.spawnTrainingWave(1050, 380);
@@ -3190,9 +3654,7 @@ export class Game {
     const p = this.player;
     if (p.dead) return;
     if (!this.map.gauntlet && this.waveT <= 0) {
-      const frac = this.t / this.timeLimit;
-      const interval = 56 - frac * 24 + Math.random() * 10;
-      this.waveT = this.difficulty === 'hero' ? interval * .85 : interval;
+      this.waveT = nextRaidWave(this.mapId, this.difficulty, this.t, this.timeLimit);
       const n = 2 + (this.t > 120 ? 1 : 0) + (this.t > 240 ? 1 : 0);
       if (this.spawnSquad(p.x, p.y, n, 850, 1700)) {
         this.msg('⚠ 侦测到敌方小队进入战区', '#ff8a5c');
@@ -3262,7 +3724,7 @@ export class Game {
       if (Math.random() < 0.35) { e.tx = e.x; e.ty = e.y; }
       else {
         for (let k = 0; k < 6; k++) {
-          const a = Math.random() * TAU, d = 40 + Math.random() * 150;
+          const a = Math.random() * TAU, d = e.type === 'tideCrab' ? 18 + Math.random() * 28 : 40 + Math.random() * 150;
           const x = e.homeX + Math.cos(a) * d, y = e.homeY + Math.sin(a) * d;
           if (this.nav.isOpen(x, y)) { e.tx = x; e.ty = y; break; }
         }
@@ -3277,6 +3739,33 @@ export class Game {
   }
 
   private flow(e: Enemy, speed: number, out: { x: number; y: number }) {
+    if (this.mapId === 'bedroom' && e.type === 'cookieCat') {
+      // A player-width path can point the cat down a seam its body cannot enter.
+      // Keep a separate flow field, invalidated with the room's ordinary field.
+      const p = this.player;
+      let cache = this.bedroomCatNav;
+      if (!cache || cache.base !== this.nav) {
+        cache = this.bedroomCatNav = {
+          base: this.nav, field: new Nav(this.map.w, this.map.h, this.grid, e.r + 2), goal: -1,
+        };
+      }
+      const field = cache.field, goal = field.idx(p.x, p.y);
+      if (goal !== cache.goal) { field.compute(p.x, p.y); cache.goal = goal; }
+      // Stop near a player in a genuinely inaccessible gap, rather than
+      // continuously pressing into the furniture.
+      const direct = Math.hypot(p.x - e.x, p.y - e.y);
+      const seek = field.nearestOpen(p.x, p.y);
+      if (field.dir(e.x, e.y, this.fd, false)) {
+        out.x = this.fd.x * speed; out.y = this.fd.y * speed;
+      } else {
+        const dx = seek.x - e.x, dy = seek.y - e.y, d = Math.hypot(dx, dy);
+        if (direct > e.def.prefMax && d > 3
+            && this.squadSpace(e.x + dx / d * Math.min(d, 12), e.y + dy / d * Math.min(d, 12), e.r)) {
+          out.x = dx / d * Math.min(speed, d * 9); out.y = dy / d * Math.min(speed, d * 9);
+        }
+      }
+      return;
+    }
     if (this.nav.dir(e.x, e.y, this.fd)) { out.x = this.fd.x * speed; out.y = this.fd.y * speed; }
     else if (e.def.boss && Math.hypot(this.player.x - e.x, this.player.y - e.y) >= this.nav.cs * 1.5) {
       // Don't steer a large boss straight into a wall when the flow field has no next cell.
@@ -3306,7 +3795,7 @@ export class Game {
     e.state = 'react';
     e.reactT = e.def.reaction * (0.8 + Math.random() * 0.4);
     e.alertT = 1.2;
-    this.sfx.play(e.type === 'chicken' ? 'cluck' : e.def.boss ? 'honk' : 'quack', e.x, e.y, 0.9);
+    this.sfx.play(e.type === 'chicken' ? 'cluck' : e.type === 'tideCrab' ? 'peck' : e.type === 'cookieCat' ? 'catNotice' : e.def.boss ? 'honk' : 'quack', e.x, e.y, 0.9);
     if (e.def.boss) this.engageBoss(e);
   }
 
@@ -3323,6 +3812,31 @@ export class Game {
       e.radT = Math.max(0, e.radT - dt);
       if (e.burnT === 0) e.burnHit = undefined;
       if (e.radT === 0) e.radHit = undefined;
+    }
+    if(e.teddyPounce) {
+      e.flash-=dt; e.hurtT-=dt; e.alertT-=dt;
+      tickTeddyPounce(this,e,dt,(x,y)=>this.teddySpace(e,x,y));
+      return;
+    }
+    if(e.teddyParade){
+      if(this.ended||p.dead){e.teddyParade=undefined;return;}
+      const show=e.teddyParade;
+      show.t+=dt;
+      e.vx=e.vy=0;
+      const i=show.next, pad=show.pads[i];
+      if(pad && show.t>=1.32+i*.69){
+        show.next++;
+        this.sfx.play('honk',pad.x,pad.y,.72);
+        this.puff(pad.x,pad.y,7,'#f8b99e',7,88,.32);
+        const ring=this.P(P_RING,pad.x,pad.y,0,0,.40,20,'#f2a18a');
+        if(ring)ring.grow=115;
+        if(p.rollT<=0 && Math.hypot(p.x-pad.x,p.y-pad.y)<64+p.r && this.grid.los(pad.x,pad.y,p.x,p.y,F_SIGHT)){
+          this.damageBossTarget(e.phase?26:21,pad.x,pad.y);
+          this.addTrauma(.23);
+        }
+      }
+      if(show.t>1.85+(show.pads.length-1)*.69)e.teddyParade=undefined;
+      return;
     }
     if(e.castSmall){
       const cast=e.castSmall;
@@ -3365,6 +3879,8 @@ export class Game {
         e.lines = []; e.marks = []; e.echo = 0;
       }
       e.link = undefined; e.linkTrail = undefined;
+      e.heatWave=undefined; e.threadSeen=0;
+      if(e.catFight) cancelCookieCat(e);
     } else {
     // Egg-laying hen: lobs grenades on a timer whenever it can see the player.
     if (def.thrower) {
@@ -3393,10 +3909,12 @@ export class Game {
       if (p.dead && e.state !== 'idle') { e.state = 'idle'; e.homeX = e.x; e.homeY = e.y; }
 
       // Only the newly introduced boss waits. Existing casts and their warning clocks continue.
-      if (e.def.boss && !e.special && !e.link && this.dialogue.introPending(e.id)) return;
+      if (e.def.boss && !e.special && !e.link && !e.catFight && this.dialogue.introPending(e.id)) return;
       // Let a linked cast use the normal cooldown, not an extra cooldown. No
       // simultaneous primary attack while the player is solving this beat.
-      if (e.link) {
+      if (e.catFight) {
+        faceA=tickCookieCat(this,e,dt,dv);
+      } else if (e.link) {
         const face = e.link.face ?? angTo;
         e.honkCd -= dt;
         e.chargeCd -= dt;
@@ -3410,6 +3928,7 @@ export class Game {
         switch (e.state) {
           case 'idle':
             this.wander(e, dt, dv);
+            if (e.type === 'tideCrab' && (dv.x || dv.y)) faceA = Math.atan2(dv.y,dv.x) + e.strafe*Math.PI/2;
             if (e.canSee) this.alertEnemy(e);
             break;
           case 'react':
@@ -3422,7 +3941,7 @@ export class Game {
             e.huntT -= dt;
             if (e.canSee) {
               if (e.state === 'search') { this.alertEnemy(e); e.reactT *= 0.6; }
-              else { e.state = 'engage'; e.lostT = 0; e.alertT = 1; this.sfx.play('quack', e.x, e.y, 0.8); }
+              else { e.state = 'engage'; e.lostT = 0; e.alertT = 1; this.sfx.play(e.type==='cookieCat'?'catNotice':e.type==='tideCrab'?'peck':'quack', e.x, e.y, 0.8); }
             } else if (e.huntT <= 0 || (e.def.boss && Math.hypot(e.x - e.homeX, e.y - e.homeY) > 650)) {
               e.state = 'idle';
               if (!e.def.boss) { e.homeX = e.x; e.homeY = e.y; }
@@ -3446,14 +3965,33 @@ export class Game {
                 this.sfx.play('honk',e.x,e.y);
               }
               if(!e.castSmall)this.flow(e,def.speed,dv);
+            } else if (e.type === 'cookieCat') {
+              // A stalking cat closes in instead of backpedalling like a ranged enemy.
+              this.prepareBossSkill(e,dt,dist,angTo);
+              if(!e.catFight) {
+                const pace=def.speed*(e.phase?1.14:1);
+                const reach=this.activeVehicle?VEHICLES[this.activeVehicle.kind].radius+e.r+6:def.prefMax;
+                if(!e.canSee || (dist>reach && !this.squadSpace(e.x+dx/dist*12,e.y+dy/dist*12,e.r))) this.flow(e,pace*.93,dv);
+                else if(dist>reach) {
+                  const speed=Math.min(pace,(dist-reach)*9);
+                  dv.x=dx/dist*speed; dv.y=dy/dist*speed;
+                }
+              }
             } else if (isCritter(e.type)) {
-              if (e.canSee) tickCritter(this, e, dt, dist, dx / dist, dy / dist, dv);
+              if (e.canSee) {
+                tickCritter(this, e, dt, dist, dx / dist, dy / dist, dv);
+                if (e.type === 'tideCrab' && (e.critter?.phase === 'pinch' || e.critter?.phase === 'snap'))
+                  faceA = Math.atan2(e.critter.dy, e.critter.dx);
+              }
               else {
                 e.critter = undefined;
                 this.flow(e, def.speed * .65, dv);
               }
-            } else if (e.type === 'chicken') {
-              if (e.canSee || dist < 70) { dv.x = (dx / dist) * def.speed; dv.y = (dy / dist) * def.speed; }
+            } else if (e.type === 'chicken' || e.type === 'plushRoach') {
+              if (e.canSee || dist < 70) {
+                const weave=e.type==='plushRoach' && dist>55 ? Math.sin(this.realT*10+e.id*1.7)*.28 : 0;
+                dv.x=(dx-dy*weave)/dist*def.speed; dv.y=(dy+dx*weave)/dist*def.speed;
+              }
               else this.flow(e, def.speed, dv);
               if (dist < e.r + p.r + 7 && e.atkCd <= 0 && !p.dead) {
                 this.damagePlayer(def.melee, e.x, e.y);
@@ -3463,6 +4001,13 @@ export class Game {
               }
             } else {
               if (!e.canSee) this.flow(e, def.speed * 0.9, dv);
+              else if (e.type==='teddyBear') {
+                // Circle in swiping distance rather than backpedalling at range.
+                const speed=def.speed*(e.phase?1.26:1.08);
+                const approach=clamp((dist-92)/92,-.42,1), side=e.strafe*(1-Math.abs(approach))*.68;
+                dv.x=(dx*approach-dy*side)/dist*speed;
+                dv.y=(dy*approach+dx*side)/dist*speed;
+              }
               else if (e.royalShield) {
                 const speed = dist > 145 ? def.speed * .88 : 0;
                 dv.x = dx / dist * speed;
@@ -3472,8 +4017,16 @@ export class Game {
                 if (e.strafeT <= 0) { e.strafe = -e.strafe; e.strafeT = 0.7 + Math.random() * 1.1; }
                 const nx = dx / dist, ny = dy / dist;
                 let fx = 0, fy = 0;
-                const pmax = e.weapon && e.weapon.pellets > 1 ? 200 : def.prefMax;
-                const pmin = e.weapon && e.weapon.pellets > 1 ? 90 : def.prefMin;
+                let pmax = e.weapon && e.weapon.pellets > 1 ? 200 : def.prefMax;
+                let pmin = e.weapon && e.weapon.pellets > 1 ? 90 : def.prefMin;
+                // Don't orbit forever just outside a shorter signature's reach.
+                // Only commit as it comes ready; preserve the ordinary attack band,
+                // telegraph, encounter intro and retreat behaviour at all other times.
+                if(def.encounter && e.honkCd<2.15 &&
+                  (e.type==='goose' || e.type==='foundryBoss' || e.type==='pharaohFalcon')) {
+                  pmax=Math.min(pmax,def.encounter.phases[e.phase].range*.8);
+                  pmin=Math.min(pmin,pmax*.75);
+                }
                 if (dist > pmax) { fx += nx; fy += ny; } else if (dist < pmin) { fx -= nx; fy -= ny; }
                 fx += -ny * e.strafe * 0.8; fy += nx * e.strafe * 0.8;
                 const l = Math.hypot(fx, fy) || 1;
@@ -3486,7 +4039,8 @@ export class Game {
                 this.grenades.push({x:e.x,y:e.y,z:10,vx:dx*.9,vy:dy*.9,vz:140,fuse:.8,spin:0,kind:'smoke'});
                 this.sfx.play('throw',e.x,e.y);
               }
-              this.enemyShoot(e, dt, dist, angTo);
+              if(e.type!=='teddyBear' && (!def.boss || !throwStitches(this,e,dt,dist,angTo)))
+                this.enemyShoot(e, dt, dist, angTo);
               if (e.def.boss) this.prepareBossSkill(e, dt, dist, angTo);
             }
             break;
@@ -3500,7 +4054,8 @@ export class Game {
     else if (Math.abs(dv.x) + Math.abs(dv.y) > 5 && e.special !== 'charge') e.aim = turnToward(e.aim, Math.atan2(dv.y, dv.x), dt * 6);
 
     if (e.special === 'charge') {
-      e.vx = e.cdx * 640; e.vy = e.cdy * 640;
+      const speed=rushSpeed(e);
+      e.vx = e.cdx * speed; e.vy = e.cdy * speed;
     } else {
       const k = Math.min(1, dt * 8);
       e.vx += (dv.x - e.vx) * k; e.vy += (dv.y - e.vy) * k;
@@ -3516,6 +4071,10 @@ export class Game {
     if (e.suppressT > 0) {
       e.suppressT -= dt;
       e.vx *= 0.72; e.vy *= 0.72;
+    }
+    if (e.teddyPounce || e.heatWave || e.teddyParade) e.vx=e.vy=e.kvx=e.kvy=0;
+    if(e.catFight && e.catFight.step !== 'approach' && e.catFight.move !== 'volley') {
+      e.kvx=e.kvy=e.vx=e.vy=0;
     }
     e.x += (e.vx + e.kvx) * dt;
     e.y += (e.vy + e.kvy) * dt;
@@ -3534,14 +4093,41 @@ export class Game {
     e.walk += Math.hypot(e.vx, e.vy) * dt * 0.06;
   }
 
+  private teddySpace(e:Enemy,x:number,y:number) {
+    const a=e.arena, r=e.r+1;
+    if(a && (x<a.x+r || x>a.x+a.w-r || y<a.y+r || y>a.y+a.h-r)) return false;
+    return this.vehicleSpace(x,y,e.r-.001,null,F_MOVE);
+  }
+
   private prepareBossSkill(e: Enemy, dt: number, dist: number, angTo: number) {
+    if(e.type==='cookieCat') { startCookieCat(this,e,dt,dist,angTo); return; }
     e.honkCd -= dt;
     e.chargeCd -= dt;
-    if (!e.canSee || e.special || e.link) return;
+    if (!e.canSee || e.special || e.link || e.teddyPounce || e.teddyParade) return;
+    // Pounce is a separate beat between the old parade and fissure casts.
+    if(e.type==='teddyBear' && e.chargeCd<=0 && e.honkCd>.4 &&
+       tryTeddyPounce(this,e,dist,angTo,(x,y)=>this.teddySpace(e,x,y))) return;
     const profile = e.def.encounter;
     const phase = profile?.phases[e.phase];
     const cycle = profile?.phaseCycles?.[e.phase] ?? profile?.skillCycle, next = cycle?.[e.castCount % cycle.length] ?? profile?.skill ?? 'slam';
     const skill = next;
+    if(this.mapId==='playland' && e.type==='teddyBear' && e.castCount%2===0 && e.honkCd<=0 && dist<405){
+      const p=this.player, pads:{x:number;y:number}[]=[];
+      for(const [step,side] of [[0,0],[46,96],[85,-100],[180,35]]){
+        const x=p.x+Math.cos(angTo)*step-Math.sin(angTo)*side;
+        const y=p.y+Math.sin(angTo)*step+Math.cos(angTo)*side;
+        if(!this.vehicleSpace(x,y,30,null,F_MOVE) || !this.grid.los(e.x,e.y,x,y,F_SIGHT) ||
+          this.extracts.some(z=>Math.hypot(z.x-x,z.y-y)<z.r+84))continue;
+        pads.push({x,y});
+        if(pads.length===(e.phase?4:3))break;
+      }
+      if(pads.length>=2){
+        e.teddyParade={t:0,next:0,pads};
+        e.castSkill=null;e.castCount++;e.honkCd=e.phase?5.5:7.3;
+        this.sfx.play('alarm',e.x,e.y,.6);
+        return;
+      }
+    }
     e.castSkill = skill;
     if(e.type==='blackSail' && e.honkCd<=0){
       e.tideTarget={x:this.player.x,y:this.player.y};
@@ -3742,14 +4328,14 @@ export class Game {
         }
         if (skill === 'scarabRush' || skill === 'frostLances' || skill === 'ironBarrage') {
           const scarab=skill==='scarabRush', frost=skill==='frostLances';
-          const speed=scarab?420:frost?720:820;
+          const speed=scarab?420:frost?720:e.skillPhase?1650:1450;
           const bossVolley = { hit: false };
           for (const line of e.lines) {
             const dx=line.x1-line.x0,dy=line.y1-line.y0,length=Math.hypot(dx,dy);
             if(length<24) continue;
             const x=line.x0+dx/length*22,y=line.y0+dy/length*22;
             this.bullets.push({x,y,ox:x,oy:y,vx:dx/length*speed,vy:dy/length*speed,
-              life:(length-22)/speed,dmg:skill==='ironBarrage'?dmg*.65:dmg,from:1,pierce:0,src:e,
+              life:(length-22)/speed,dmg,from:1,pierce:0,src:e,
               w:scarab?6:3.3,z:scarab?4:17,shape:scarab?'oval':'needle',scarab,
               color:BOSS_SIGNATURE_COLORS[skill],crit:false,chill:frost,bossVolley});
           }
@@ -3795,7 +4381,7 @@ export class Game {
             if(glow) glow.grow=23;
           }
         }
-        if (hit) this.damagePlayer(dmg,e.x,e.y,true);
+        if (hit) this.damagePlayer(dmg,e.x,e.y,true,e.type);
         this.addTrauma(hit ? .48 : .16);
         this.sfx.play('honk',e.x,e.y,1.2);
         break;
@@ -3877,8 +4463,28 @@ export class Game {
     const phase = e.def.encounter?.phases[e.skillPhase];
     e.specialT -= dt;
     switch (e.special) {
+      case 'heatWave':
+        if (e.dead || p.dead || this.ended) {
+          e.heatWave=undefined; e.special=null; e.castSkill=null;
+          break;
+        }
+        tickHeatWave(this,e);
+        if (e.specialT<=0) {
+          e.heatWave=undefined;
+          beginBossLink(this,e);
+          e.castCount++; e.special=null; e.castSkill=null;
+          e.honkCd=phase?.cooldown??7;
+        }
+        break;
       case 'honkWind':
         if (e.specialT <= 0) {
+          if(e.type==='foundryBoss' && e.castSkill==='pulse' && phase) {
+            e.special='heatWave'; e.specialT=phase.range/(e.skillPhase?255:225);
+            e.heatWave={x:e.x,y:e.y,r:0,range:phase.range,hit:false};
+            this.sfx.play('honk',e.x,e.y,1.1);
+            this.puff(e.x,e.y,9,'#ffb357',7,125,.35);
+            break;
+          }
           if (e.castSkill === 'quake') e.linkTrail?.push({x:p.x, y:p.y});
           this.honk(e, dist);
           if(e.castSkill==='highTide' && (e.echo??0)<2){
@@ -3901,7 +4507,7 @@ export class Game {
         break;
       case 'chargeWind':
         if (!phase) { e.cdx = Math.cos(angTo); e.cdy = Math.sin(angTo); }
-        if (e.specialT <= 0) { e.special = 'charge'; e.specialT = phase ? phase.range / 640 : 0.6; this.sfx.play('honk', e.x, e.y, 0.7); }
+        if (e.specialT <= 0) { e.special = 'charge'; e.specialT = phase ? phase.range / rushSpeed(e) : 0.6; this.sfx.play('honk', e.x, e.y, 0.7); }
         break;
       case 'charge': {
         const hitPlayer = dist < e.r + p.r + 6 && !p.dead;
@@ -3962,7 +4568,7 @@ export class Game {
       const wave=this.P(P_RING,x,y,0,0,.38,radius,anchor?'#ffb041':'#6ce2f9');
       if(wave)wave.grow=42;
       if(hit&&!p.dead&&p.rollT<=0&&this.grid.los(x,y,p.x,p.y,F_SIGHT)){
-        this.damagePlayer((phase?.damage??13)*(anchor?1.5:tide?.6:1),x,y,true);
+        this.damagePlayer((phase?.damage??13)*(anchor?1.5:tide?.6:1),x,y,true,e.type);
         p.kvx+=(p.x-e.x)/(dist||1)*460;p.kvy+=(p.y-e.y)/(dist||1)*460;
       }
       return;
@@ -3981,7 +4587,7 @@ export class Game {
       this.addTrauma(Math.max(0, 0.7 - dist / 1500));
       if (dist < range && !p.dead && p.rollT <= 0) {
         const nx = (p.x - e.x) / (dist || 1), ny = (p.y - e.y) / (dist || 1);
-        this.damagePlayer(phase?.damage ?? 18, e.x, e.y,true);
+        this.damagePlayer(phase?.damage ?? 18, e.x, e.y,true,e.type);
         p.kvx += nx * 760; p.kvy += ny * 760; // heavy knockback, goes through cover
       }
       // Rally: wake nearby allies — a distinct crowd-control boss.
@@ -3998,7 +4604,7 @@ export class Game {
     this.text(e.x, e.y - 46, enc?.hitText ?? '炉心热浪！', enc?.ringColor ?? '#ff8a1e', 26, true);
     this.addTrauma(Math.max(0, 0.65 - dist / 1400));
     if (dist < range && this.grid.los(e.x, e.y, p.x, p.y, F_SIGHT)) {
-      this.damagePlayer(phase?.damage ?? 24, e.x, e.y,true);
+      this.damagePlayer(phase?.damage ?? 24, e.x, e.y,true,e.type);
       if (e.type === 'frostMarshal' && !p.dead && p.rollT <= 0) {
         p.chillT = Math.max(p.chillT, e.skillPhase === 1 ? 2.4 : 1.8);
         this.text(p.x, p.y - 34, '寒潮减速！', '#9fe6ff', 18, true);
@@ -4058,7 +4664,7 @@ export class Game {
       if (e.reloadT <= 0) e.ammo = w.mag;
       return;
     }
-    if (!e.canSee || p.dead || dist > w.range * 0.9 + 60) { e.laserLock = undefined; return; }
+    if (!e.canSee || p.dead || (e.def.boss && !visibleToPlayer(this,e)) || dist > w.range * 0.9 + 60) { e.laserLock = undefined; return; }
     if (e.type === 'svdSharpshooter') {
       if (e.cd > 0) return;
       if (!e.laserLock) {
@@ -4141,6 +4747,9 @@ export class Game {
     const z = z0 + ((b.z ?? z0) - z0) * before;
     const damage = b.dmg * (1 + (b.antiArmor ?? 0) * .5);
     if (b.crit && !this.vehicleLocked(hit)) this.criticalImpact(x, y, Math.atan2(b.vy, b.vx));
+    // A fan that catches the bodywork is still one hit, including its edge lanes.
+    if (b.bossVolley?.hit) return true;
+    if (b.bossVolley) b.bossVolley.hit=true;
     this.damageVehicle(hit, damage, b.from === 0, x, y, z);
     if (b.from === 0 && this.mapId === 'vehicleRange') this.rangeHits++;
     if (b.explosive) this.booms.push({ x, y, t: .02, r: b.blastR ?? 112, dmg: b.blastDmg ?? 92, hostile: b.from === 1, bullet: b.from === 0 ? b : undefined });
@@ -4175,7 +4784,7 @@ export class Game {
     const bs = this.bullets;
     for (let i = bs.length - 1; i >= 0; i--) {
       const b = bs[i];
-      if (b.from === 0 && this.input.touchMode) this.bulletMagnetism(b);
+      if (b.from === 0 && !b.ally && this.input.touchMode) this.bulletMagnetism(b);
       const dx = b.vx * dt, dy = b.vy * dt;
       if (b.z !== undefined && (b.vz || b.antiAir)) {
         const startZ = b.z;
@@ -4206,11 +4815,15 @@ export class Game {
       if (this.grid.raycast(b.x, b.y, b.x + dx, b.y + dy, F_BULLET, this.hit)) { tW = this.hit.t; ws = this.hit.s; wnx = this.hit.nx; wny = this.hit.ny; }
       // Ice walls sit outside the static grid; check them as circles.
       let iceW: Icewall | null = null;
-      const iceOut: { w: Icewall; t: number } = { w: null as unknown as Icewall, t: 0 };
-      if (this.raycastIcewalls(b.x, b.y, b.x + dx, b.y + dy, iceOut) && iceOut.t < tW) { tW = iceOut.t; iceW = iceOut.w; wnx = 0; wny = 0; }
+      if (this.icewalls.length) {
+        const iceOut = this.bulletIceHit;
+        if (this.raycastIcewalls(b.x, b.y, b.x + dx, b.y + dy, iceOut) && iceOut.t < tW) { tW = iceOut.t; iceW = iceOut.w; wnx = 0; wny = 0; }
+        iceOut.w = null;
+      }
       let tE = 2;
       let te: Enemy | null = null;
       let hp = false;
+      let allyHit: { x: number; y: number; hp: number } | undefined;
       if (b.from === 0) {
         for (const e of this.enemies) {
           if (e.dead || b.hitIds?.includes(e.id)) continue;
@@ -4220,6 +4833,18 @@ export class Game {
       } else if (!p.dead && !this.activeVehicle && b.dmg > 0) {
         const t = segCircle(b.x, b.y, dx, dy, p.x, p.y, p.r + 1);
         if (t >= 0) { tE = t; hp = true; }
+        if (!b.antiAir && !b.bossVolley?.hit) {
+          const buddy = this.rescueBuddy;
+          const members = this.squad?.members;
+          const count = members?.length ?? 0;
+          const countWithBuddy = count + (buddy?.rescued ? 1 : 0);
+          for (let j = 0; j < countWithBuddy; j++) {
+            const m = j < count ? members![j] : buddy!;
+            if (m.hp <= 0 || (m === buddy && m.hp <= 1)) continue;
+            const hit = segCircle(b.x, b.y, dx, dy, m.x, m.y, 13);
+            if (hit >= 0 && hit < tE) { tE = hit; hp = false; allyHit = m; }
+          }
+        }
       }
       if (this.vehicles.length && this.hitVehicle(b, dx, dy, b.z ?? 17, Math.min(tW, tE))) {
         bs[i] = bs[bs.length - 1]; bs.pop();
@@ -4227,17 +4852,18 @@ export class Game {
       }
       const ship=this.pirateShip;
       if(ship && ship.hp>0 && b.from===0 && b.dmg>0 && !this.ended){
-        const tShip=Math.min(...[-38,0,38].map(offset=>{
-          const t=segCircle(b.x,b.y,dx,dy,ship.x+offset,ship.y,33);
-          return t<0?2:t;
-        }));
+        let tShip = 2;
+        for (let offset = -38; offset <= 38; offset += 38) {
+          const t = segCircle(b.x, b.y, dx, dy, ship.x + offset, ship.y, 33);
+          tShip = Math.min(tShip, t < 0 ? 2 : t);
+        }
         if(tShip<Math.min(tW,tE)){
-          this.damagePirateShip(b.dmg);this.stats.hits++;
+          this.damagePirateShip(b.dmg);if (!b.ally) this.stats.hits++;
           if(b.explosive)this.booms.push({x:b.x+dx*tShip,y:b.y+dy*tShip,t:.02,r:b.blastR??165,dmg:b.blastDmg??115,bullet:b});
           bs[i]=bs[bs.length-1];bs.pop();continue;
         }
       }
-      if ((te || hp) && tE < tW) {
+      if ((te || hp || allyHit) && tE < tW) {
         const hx = b.x + dx * tE, hy = b.y + dy * tE;
         const sp = Math.hypot(b.vx, b.vy) || 1;
         const nx = b.vx / sp, ny = b.vy / sp;
@@ -4259,7 +4885,7 @@ export class Game {
           if (this.squad && b.talentWeapon && !b.vehicle) hitDmg = this.squad.link(te, hitDmg);
           this.damageEnemy(te, hitDmg, nx, ny, b.crit, hx, hy, false, b.antiArmor ?? 0, 'weapon', b);
           if (effect) this.toyPulse(effect, te, hx, hy);
-          this.stats.hits++;
+          if (!b.ally) this.stats.hits++;
           // MG passive: suppression slows the target for a short window.
           if (b.suppress && !te.dead) {
             if (te.suppressT <= 0) this.text(hx, hy - 24, '压制!', '#ffd166', 12);
@@ -4287,6 +4913,12 @@ export class Game {
             b.dmg *= 0.75;
             continue;
           }
+        } else if (allyHit) {
+          // Keep the mandatory rescue objective completable even if the escort is hit.
+          allyHit.hp = Math.max(allyHit === this.rescueBuddy ? 1 : 0, allyHit.hp - b.dmg * .48);
+          if (b.bossVolley) b.bossVolley.hit = true;
+          if (b.explosive) this.booms.push({ x:hx, y:hy, t:.02, r:b.blastR ?? 75, dmg:b.blastDmg ?? 8, hostile:true });
+          if (allyHit.hp <= 0) this.text(allyHit.x, allyHit.y - 18, 'SOS', '#ffc7a4', 14);
         } else {
           if (p.rollT > 0) {
             this.damagePlayer(b.dmg, b.x, b.y);
@@ -4538,7 +5170,7 @@ export class Game {
   }
 
   /** Bullet vs ice wall: returns the closest live wall the segment crosses, or null. */
-  private raycastIcewalls(x0: number, y0: number, x1: number, y1: number, out: { w: Icewall; t: number }): boolean {
+  private raycastIcewalls(x0: number, y0: number, x1: number, y1: number, out: { w: Icewall | null; t: number }): boolean {
     const dx = x1 - x0, dy = y1 - y0;
     let best: Icewall | null = null;
     let bestT = 2;
@@ -4567,6 +5199,10 @@ export class Game {
         if (distance <= radius && this.grid.los(x, y, v.x, v.y, F_SIGHT)) this.damageVehicle(v, dmg * (1 - .65 * distance / radius), playerCredit, x, y);
       }
     }
+    // One explosion is one sound identity unless already part of a single
+    // shot. Do not alter the original score/source attribution.
+    const audioAttack: KillAudioAttack | undefined = !fromEnemy && playerCredit && dmg > 0
+      ? (source && 'audioAttack' in source ? source.audioAttack : undefined) ?? {kind:'blast'} : undefined;
     if (dmg > 0 && !fromEnemy) for (const e of this.enemies) {
       if (e.dead) continue;
       const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy);
@@ -4575,7 +5211,7 @@ export class Game {
       const f = 1 - Math.max(0, d - e.r) / radius;
       const nd = d || 1;
       if (source && 'chill' in source && source.chill) e.chillT = Math.max(e.chillT, source.combo === 'cottonCloud' ? 3 : 2.4);
-      this.damageEnemy(e, dmg * (0.3 + 0.7 * f), dx / nd, dy / nd, false, e.x, e.y - 8, true, 0, 'weapon', source, start);
+      this.damageEnemy(e, dmg * (0.3 + 0.7 * f), dx / nd, dy / nd, false, e.x, e.y - 8, true, 0, 'weapon', source, start, audioAttack);
     }
     if (dmg > 0 && !p.dead && this.mode !== 'demo' && !this.activeVehicle) {
       const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);

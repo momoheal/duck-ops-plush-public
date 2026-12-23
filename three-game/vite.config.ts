@@ -14,12 +14,12 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     viteSingleFile(),
-    // English submission build ships with a static <title>DuckOps</title>;
+    // English submission build ships with a static <title>Quackhaul</title>;
     // the Chinese build keeps the original title.
     {
       name: 'duckops-title',
       transformIndexHtml(html: string) {
-        return mode === 'english' ? html.replace(/<title>[^<]*<\/title>/, '<title>DuckOps</title>') : html;
+        return mode === 'english' ? html.replace(/<title>[^<]*<\/title>/, '<title>Quackhaul</title>') : html;
       },
     },
   ],

@@ -1,7 +1,8 @@
+import { paintRoadUnion } from './plush-road-union';
 /** 金羽步行街: felt paving, eight signed shopfronts and an open-air royal atrium. */
 import type { Floor, GameMap } from './map';
 
-const ivory='#fff1ca', navy='#363449', gilt='#f0af53', plum='#844365', jade='#447b78';
+const ivory='#fff1ca', gilt='#f0af53', plum='#844365', jade='#447b78';
 const shops: Record<string,[string,string,string]> = {
   '麦香面包房':['#b65a3e','#f4c786','loaf'], '琥珀钟表店':['#4d7180','#f2d6a8','clock'],
   '花芽花铺':['#468778','#ffc3af','bloom'], '可可咖啡馆':['#815048','#eab078','mug'],
@@ -36,24 +37,11 @@ export function paintPromenade(c:Ctx,map:GameMap){
       c.fillRect(x+i*46,y+j*46,Math.min(w-i*46,44),Math.min(h-j*46,44));
     }
   }
-  // Garden path along the north facade and a second south arcade.
-  path(c,[880,505,880,526,1600,526,1600,680],70,'#9c695d');
-  path(c,[880,505,880,526,1600,526,1600,680],59,'#edcaa0');
-  path(c,[880,505,880,526,1600,526,1600,680],5,'#ae7160',[8,13]);
   c.translate(-350,-250);
-  for(const [i,points] of map.roads.entries()){
-    const main=i===0||i===1, w=main?142:i===2?100:Math.min(76,map.roadWidths?.[i]??66);
-    path(c,points,w+7,'#865954');path(c,points,w,main?'#5e8c83':'#ae7263');
-    path(c,points,w-12,ivory);path(c,points,w-18,main?'#d89672':'#da9d7f');
-    if(w>34)path(c,points,w-31,main?'#f0c693':'#eec4a1');
-    if(main||i===2)path(c,points,5,'#ae6c60',[7,12]);
-  }
-  for(const [x0,x1] of [[664,1178],[2010,2430]]){
-    for(const k of [-1,1]){
-      path(c,[x0,1010+k*90,x1,1010+k*90],9,'#a36355',[30,8]);
-      path(c,[x0,1010+k*90,x1,1010+k*90],4,'#fff1c9',[25,13]);
-    }
-  }
+  // The overlaid runner, branches and approaches are one cloth appliqué, never nested strips.
+  const north=[1230,755,1230,776,1950,776,1950,930];
+  const widths=map.roads.map((_,i)=>(i<2?142:i===2?100:Math.min(76,map.roadWidths?.[i]??66))+7);
+  paintRoadUnion(c,{...map, roads:[north,...map.roads], roadWidths:[70,...widths]},'#efc59c',false,true,true,'hatchery');
   for(const [x,y,r] of [[910,1010,53],[1230,1010,58],[1950,1010,58],[2262,1010,53],[1586,1344,39]]){
     rosette(c,x,y,r,jade);
   }
@@ -103,31 +91,40 @@ type Shape='smooth'|'round'|'plushPanel'|'drum'|'block'|'pine';
 type EggPart=(s:Shape,x:number,y:number,z:number,w:number,h:number,d:number,c:string,pitch?:number,opacity?:number,roll?:number)=>void;
 export function showEggEye(time:number,part:EggPart){
   const {eye,look}=peek(time);
-  // Keep a fine embroidered split on the shell, not a wide black mask.
-  for(const side of [-1,1]){
-    for(const [x,y,z,a] of [[23,20,86,.47],[17,25,84,-.46],[12,28,85,.32]])
-      part('block',side*x,y,z,9,2.7,3,navy,0,1,side*a);
-    for(let i=0;i<3;i++)part('block',side*(14+i*4),27-i*2,84+i,2,5,2.5,ivory,0,1,side*.49);
+  const ink='#4a302a', lining='#c39464', lip='#faebc4';
+  // Follow the curved shell, rather than placing a rectangular plate on it.
+  for(const [x,y,z,w,a] of [[-23,22,87,11,-.41],[-15,26,85,9,.45],[-8,29,87,8,-.32],
+    [9,29,86,8,.44],[16,26,84,10,-.46],[24,22,87,10,.33]]){
+    part('block',x,y,z,w,2,2,ink,0,1,a);
+    part('block',x,y+.8,z+1.15,w*.83,1.7,2,lining,0,1,a);
   }
-  part('smooth',0,29,84,25,3+15*eye,8,navy);
+  // The eye layers sit behind the two cream rims. Keep only one amber iris.
+  part('smooth',0,29,84.6,19,2.1+8.4*eye,5.3,ink);
   if(eye>.16){
-    part('smooth',0,31,84,21,14*eye,7,'#fff6e0');
-    part('smooth',look,34,85,12.5,13*eye,6,'#229c99');
-    part('smooth',look,36,85,8.5,10*eye,5,'#22243a');
-    part('smooth',look-2,38,85+2.5*eye,3.4,3.4*eye,2,'#fffefa');
-    part('smooth',look+2,38.5,85-1.6*eye,1.8,1.8*eye,1.7,'#b3f2dc');
+    part('smooth',0,30.6,84.5,15.5,7.3*eye,4.7,'#874924');
+    part('smooth',look*.74,32.15,84.5,10,7.8*eye,3.8,'#e8a23d');
+    part('smooth',look*.74,33.25,84.55,3.1,6.9*eye,2.4,'#22243a');
+    part('smooth',look*.74-1.95,34.48,84.9+.9*eye,1.85,1.24*eye,1.6,'#fff1bd');
+  }
+  for(const [x,z,w,h,a] of [[-7,88.4,6.7,3.2,-.38],[-1.25,89.6,5.1,2.2,.34],[5.6,88.25,6.9,3.5,.31],
+    [-7,81.2,7.2,3.1,.23],[-.4,80.15,5.1,2.6,-.35],[6.75,81.3,6.3,3.2,-.42]]){
+    part('smooth',x,31.95,z,w,h,3.9,lining,0,1,a);
+    part('smooth',x,32.35,z+(z>84?.76:-.7),w*.9,h,3.3,lip,0,1,a);
   }
 }
 export function paintEggEye(c:Ctx,time:number){
   const {eye,look}=peek(time);
-  path(c,[-24,-18,-18,-22,-12,-18,11,-19,16,-17,23,-21],2,navy);
-  oval(c,0,-19,10.5,1.3+6*eye,navy);
+  const ink='#4a302a', lip='#faebc4';
+  path(c,[-24,-18,-18,-22,-12,-18,-8,-21,9,-20,15,-17,22,-21],1.55,ink);
+  oval(c,0,-19.3,8.8,1+3.45*eye,ink);
   if(eye>.16){
-    oval(c,0,-19,8.7,5.7*eye,ivory);
-    oval(c,look,-19,5.3,5.5*eye,'#22828a');
-    oval(c,look,-19,3.7,4.2*eye,navy);
-    oval(c,look-1.5,-19-1.9*eye,1.4,1.4*eye,ivory);
+    oval(c,0,-19.3,7.2,3.15*eye,'#874924');
+    oval(c,look*.74,-19.3,4.1,3.2*eye,'#e8a23d');
+    oval(c,look*.74,-19.3,1.16,2.94*eye,'#22243a');
+    oval(c,look*.74-1.6,-19.3-1.05*eye,.67,.61*eye,'#fff1bd');
   }
+  path(c,[-9,-22,-5,-22,-2,-24,2,-23,5,-22,8,-23],1.6,lip);
+  path(c,[-9,-17,-5,-17,-2,-15.6,1,-16.5,5,-16.8,8,-17.6],1.6,lip);
 }
 
 type Stamp=(s:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:string,
@@ -151,7 +148,7 @@ export function showQueenHouse(f:Floor,open:boolean,stamp:Stamp){
     panel(x,y+9,z-24,span+7,7,13,gilt);
   };
   if(royal){
-    // Four full doors and a visible atrium: the roof never covers the queen or her egg.
+    // Keep the original interior cutaway for the queen and her egg.
     const north=-d/2+7;
     if(open){
       for(const side of [-1,1]){
@@ -208,6 +205,26 @@ export function showQueenHouse(f:Floor,open:boolean,stamp:Stamp){
       for(const k of [-1,1]){
         panel(side*89,north,115+k*8,30,6,29,gilt);
       }
+    }
+    // Quilted hip roof over the former courtyard. The outer turrets frame the eaves.
+    panel(0,0,87,w-6,21,d-12,dark);
+    panel(0,0,99,w-14,9,d-19,gilt);
+    for(let tier=0;tier<5;tier++){
+      const span=w-22-tier*56, depth=d-26-tier*52, z=111+tier*14;
+      panel(0,0,z,span,23,depth,tier%2?'#43868a':roof);
+      for(const side of [-1,1]){
+        for(let x=12;x<span/2-16;x+=24)
+          panel(side*x,depth/2-12,z+12,10,3,4,ivory);
+      }
+    }
+    // Gold piping and an egg-shaped finial on the ridge.
+    panel(0,0,180,212,10,122,gilt);
+    panel(0,0,187,198,10,108,plum);
+    round(0,0,194,124,28,88,gilt);
+    round(0,0,221,68,81,62,ivory);
+    for(const side of [-1,1]){
+      round(side*44,5,211,46,21,30,cream,side*.55);
+      pearl(side*76,0,197,16,gilt);
     }
     // Arched lintel and a stitched gold crown, leaving the north passage physically free.
     panel(0,north,119,192,27,49,rose);

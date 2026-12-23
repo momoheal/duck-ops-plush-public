@@ -2,12 +2,12 @@ import type { EnemyType } from './data';
 import type { Enemy, Game } from './game';
 import { F_MOVE, type RaidMapId } from './map';
 
-export type Critter = 'bellFinch' | 'springHare' | 'crumbMouse';
+export type Critter = 'tideCrab' | 'bellFinch' | 'springHare' | 'crumbMouse';
 export function isCritter(id?: EnemyType): id is Critter {
-  return id === 'bellFinch' || id === 'springHare' || id === 'crumbMouse';
+  return id === 'tideCrab' || id === 'bellFinch' || id === 'springHare' || id === 'crumbMouse';
 }
 export interface CritterBeat {
-  phase: 'watch' | 'call' | 'tuck' | 'leap' | 'recover' | 'flee';
+  phase: 'watch' | 'call' | 'tuck' | 'leap' | 'recover' | 'flee' | 'pinch' | 'snap';
   left: number;
   dx: number;
   dy: number;
@@ -60,7 +60,38 @@ export function tickCritter(g: Game, e: Enemy, dt: number, dist: number, nx: num
     return true;
   };
   beat.left -= dt;
-  if (e.type === 'bellFinch') {
+  if (e.type === 'tideCrab') {
+    // The claws open and commit to one facing. Walking out of the arc cancels
+    // the hit; a miss still makes the crab retreat, never a second free pinch.
+    const reach = e.r + g.player.r + 10;
+    if (beat.phase === 'pinch') {
+      if (beat.left > 0) return;
+      beat.phase = 'snap'; beat.left = .13; e.atkCd = 1.42;
+      if (!g.player.dead && dist <= reach && nx*beat.dx + ny*beat.dy > .5 &&
+          g.grid.los(e.x,e.y,g.player.x,g.player.y,F_MOVE)) g.damagePlayer(e.def.melee,e.x,e.y);
+      g.sfx.play('peck',e.x,e.y);
+      return;
+    }
+    if (beat.phase === 'snap') {
+      if (beat.left > 0) return;
+      beat.phase = 'recover'; beat.left = .54; e.strafe *= -1;
+    }
+    if (beat.phase === 'recover' && beat.left > 0) {
+      steer(-.37,.59*e.strafe);
+      return;
+    }
+    if (dist < reach && e.atkCd <= 0) {
+      beat.phase = 'pinch'; beat.left = .35; beat.dx = nx; beat.dy = ny;
+      return;
+    }
+    beat.phase = 'watch';
+    e.strafeT -= dt;
+    if (e.strafeT <= 0) { e.strafe *= -1; e.strafeT = .53; }
+    // Broad scuttling on the sand, then close the last gap head-on.
+    if (e.atkCd > 0) steer(dist < 62 ? -.24 : .3,.56*e.strafe);
+    else if (dist < 78) steer(.74,.2*e.strafe);
+    else steer(.63,.74*e.strafe);
+  } else if (e.type === 'bellFinch') {
     if (beat.phase === 'call') {
       if (beat.left > 0) return;
       // Only nearby idle flockmates respond. No spawning, chaining, or boss aggro.

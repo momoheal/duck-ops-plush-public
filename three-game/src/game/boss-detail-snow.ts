@@ -2,9 +2,12 @@ import type { EnemyType } from './data';
 
 type SnowDetailPart = (shape: 'smooth' | 'round' | 'block' | 'drum' | 'heroFur' | 'plushPanel', dx: number, dy: number, z: number, w: number, h: number, d: number, color: string, yaw?: number, lift?: number) => void;
 
+/** Measure both shield panels and their trim from the same lower hinge. */
+export const ironShieldZ = (z:number,scale:number) => scale===1 ? z : .1+(z-.1)*scale;
+
 /** Sewn trim and accessories in the same body-local frame as the existing outfit. */
 export function stampSnowBossDetail(
-  part: SnowDetailPart, type: EnemyType, phase2: boolean, animT: number, walk: number, gesture = 0,
+  part: SnowDetailPart, type: EnemyType, phase2: boolean, animT: number, walk: number, gesture = 0, frostBrace = 0, ironShieldScale = 1, ironShieldTrim: SnowDetailPart = part,
 ): void {
   // Offset each loose cluster together so piping never detaches from its cloth.
   const flutter = Math.sin(walk) * .13 + Math.sin(animT * 3.2) * .08 + Math.min(1,Math.max(0,gesture)) * .16;
@@ -26,8 +29,9 @@ export function stampSnowBossDetail(
     for (const s of [-1,1]) {
       part('heroFur', -.17,s*.60,1.51,.83,.37,.58,'#e0edf1',s*.3);
       part('smooth', .05,s*.67,1.45,.58,.15,.42,'#99c1d0',s*.27);
-      part('heroFur', -.85,s*.62,1.01,.83,.90,.43,'#648fac',s*(.24+flutter));
-      part('smooth', -.88,s*.68,.63,.79,.19,.37,'#c7e4e9',s*(.24+flutter));
+      const tail=frostBrace*(s<0?1:.62);
+      part('heroFur', -.85-tail*.07,s*(.62+tail*.10),1.01+tail*.10,.83,.90,.43,'#648fac',s*(.24+flutter+tail*.18));
+      part('smooth', -.88-tail*.07,s*(.68+tail*.10),.63+tail*.10,.79,.19,.37,'#c7e4e9',s*(.24+flutter+tail*.18));
       part('heroFur', -.02,s*.84,.88,.47,.39,.38,'#d0e3e2',s*.08);
     }
   } else if (type === 'ironGuard') {
@@ -42,16 +46,16 @@ export function stampSnowBossDetail(
         part('smooth', x, side*1.15, 1.42, .083, .088, .056, '#e8b97c');
       if (!phase2) part('drum', -.3, side*.85, 1.169, .63, .07, .63, '#734451');
     }
-    const h = phase2 ? 1.35 : 2.2;
+    const h = phase2 ? 1.35 : 2.2, z = (v:number)=>ironShieldZ(v,ironShieldScale);
     for (const y of [-1.115, -.125])
-      part('smooth', 1.279, y, .1+h*.51, .108, h-.38, .11, phase2 ? '#857174' : '#a88d67');
-    part('smooth', 1.30, -.62, .289, .09, .14, 1.03, '#a88d67');
+      ironShieldTrim('smooth', 1.279, y, z(.1+h*.51), .108, (h-.38)*ironShieldScale, .11, phase2 ? '#857174' : '#a88d67');
+    ironShieldTrim('smooth', 1.30, -.62, z(.289), .09, .14*ironShieldScale, 1.03, '#a88d67');
     for (const s of [-1,1]) {
       part('plushPanel', -.11,s*.86,1.21,.88,.46,.68,'#773e49',s*.21);
       part('smooth', -.06,s*1.08,1.32,.61,.23,.33,'#b26b60',s*.26);
       part('heroFur', -.21,s*.88,.77,.67,.42,.31,'#60374c',s*(.17+flutter*.64));
       part('smooth', -.18,s*1.015,.705,.50,.13,.17,'#b17163',s*(.17+flutter*.64));
-      for(const dz of [.23,.61]) part('smooth',1.307,-.62+s*.39,.14+h*dz,.064,.09,.32,'#ceb593',s*.42);
+      for(const dz of [.23,.61]) ironShieldTrim('smooth',1.307,-.62+s*.39,z(.14+h*dz),.064,.09*ironShieldScale,.32,'#ceb593',s*.42);
     }
   } else if (type === 'flameAce') {
     part('smooth', -.695, -.11, 1.735, .17, .29, .38, '#ad442d');

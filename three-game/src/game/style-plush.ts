@@ -27,10 +27,27 @@ function softCone() {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 18);
 }
 
+/** One shared stuffed trunk. Broad rounded roots taper into a soft vertical
+ * corduroy rib, while its widest point stays inside the original drum base. */
+function treeBark() {
+  const profile: [number, number][] = [[0,-.5],[.39,-.5],[.49,-.44],[.41,-.32],[.33,-.13],[.29,.35],[.27,.5],[0,.5]];
+  const g = new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 16);
+  const p = g.attributes.position;
+  for (let i=0;i<p.count;i++) {
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.atan2(z,x);
+    const rib=(1+Math.cos(4*a))*.5;
+    const tuck=1-(.045+Math.max(0,-y)*.18)*(1-rib);
+    p.setXYZ(i,x*tuck,y,z*tuck);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export function plushShapes() {
   return {
     distantRound:new THREE.SphereGeometry(.5,10,7),
     distantCanopy:pearSphere(true),
+    treeBark:treeBark(),
     distantBlock:new RoundedBoxGeometry(1,1,1,1,.12),
     distantPanel:new RoundedBoxGeometry(1,1,1,1,.33),
     plushBlock: new RoundedBoxGeometry(1, 1, 1, 2, .12),
@@ -309,16 +326,17 @@ export const PLUSH_ART: Record<string, {
   outpost: { wall: '#f1f3f1', trim: '#d2e0e3', roof: '#669fb2', rib: '#76adbf', ridge: '#a3ced9', rise: .12 },
   airbase: { wall: '#ebe9dd', trim: '#d0d0bb', roof: '#77924a', rib: '#86a156', ridge: '#aac476', rise: .10 },
   mausoleum: { wall: '#efe9e5', trim: '#d9cbdb', roof: '#8762a0', rib: '#9672ae', ridge: '#b998cd', rise: .19 },
+  bedroom: {wall:'#e6b2a1',trim:'#bf8f83',roof:'#995770',rib:'#cd8e9c',ridge:'#e9c1aa',rise:.13},
   vehicleRange: { wall: '#efe8d3', trim: '#dbcfA2', roof: '#ba9b40', rib: '#c8aa4c', ridge: '#dfc576', rise: .12 },
 };
 
 /** 毛毡地面：草绿毡 + 暖沙色路毡。 */
 export const PLUSH_BIOME: Record<string, [string, string]> = {
-  desert: ['#d7af6d','#ad744d'], playland: ['#b8a7bb','#bc7896'],
+  desert: ['#d7af6d','#ad744d'], playland: ['#9eaf6d','#d8aa79'],
   skerries:['#8cb86a','#ebba84'], spool:['#98b951','#edbe92'], island: ['#8faa52', '#d9b888'], harbor: ['#8fa397', '#d2cab6'],
   foundry: ['#a39678', '#cdbb9a'], hatchery: ['#93a55c', '#d2ba88'],
   outpost: ['#cfe0e2', '#bfcdd0'], mausoleum: ['#a39f86', '#d5c8aa'],
-  airbase: ['#948f82', '#bcbcb2'], vehicleRange: ['#98a374', '#c6c6ae'],
+  bedroom:['#c0967b','#996477'], airbase: ['#948f82', '#bcbcb2'], vehicleRange: ['#98a374', '#c6c6ae'],
 };
 
 export const PLUSH_TREE: Record<string, { canopy: string; canopyLight: string; trunk: string }> = {

@@ -1,6 +1,8 @@
 import type { Enemy } from './game';
-import { BOSS_LINKS } from './boss-links';
+import { castLane, queenThread } from './boss-cast-art';
+import { BOSS_COUNTERS, BOSS_LINKS } from './boss-links';
 import { drawCounterToken } from './boss-link-counter-art';
+import { pharaohEclipseAt } from './pharaoh-eclipse-face';
 
 type Point = { x: number; y: number };
 type Project = (x: number, y: number, height?: number) => Point;
@@ -9,7 +11,7 @@ const green = '#99ffd5';
 
 /** Single projected ground pass for both the WebGL and fallback worlds. Every
  * shape comes from the same frozen points/widths used in tickBossLink. */
-export function drawBossLinks(ctx: CanvasRenderingContext2D, e: Enemy, project: Project) {
+export function drawBossLinks(ctx: CanvasRenderingContext2D, e: Enemy, project: Project, radarHoldAt?: Point) {
   const c=e.link;
   if (!c) return;
   const colour=BOSS_LINKS[c.id][2];
@@ -105,49 +107,33 @@ export function drawBossLinks(ctx: CanvasRenderingContext2D, e: Enemy, project: 
     }
     ctx.restore();
     rim(m,m.radius,bright,t);
-    if (c.id==='radarWarden') rim(m,45,green,Math.min(1,c.still*2));
   }
   if (c.circles.some(m=>m.hole)) {
     ctx.restore();
     for (const m of c.circles) if (m.hole) {
       // Do not make the original burning sunspot look safe before it cools.
-      const hot=c.id==='pharaohFalcon'&&c.age < (e.skillPhase?3.1:2.6);
+      const hot=c.id==='pharaohFalcon'&&c.age < pharaohEclipseAt(e.skillPhase);
       rim(m,m.hole,hot?'#ff9353':green,1);
     }
   }
+  // A standstill works anywhere inside Silent Echo, not on the old cast centre.
+  // The badge is feedback only; the projected outer field remains the threat.
+  if (c.id==='radarWarden' && radarHoldAt && c.still>0) {
+    const p=screen(radarHoldAt), x=p.x+28, y=p.y-32, r=11;
+    ctx.beginPath(); ctx.arc(x,y,r,0,TAU);
+    ctx.fillStyle='#213d4a'; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle='#70b4c5'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.min(1,c.still/.5)*TAU);
+    ctx.lineWidth=2.5; ctx.strokeStyle=green; ctx.stroke();
+    ctx.fillStyle='#e8fff4';
+    ctx.fillRect(x-4,y-3.5,2.5,7); ctx.fillRect(x+1.5,y-3.5,2.5,7);
+  }
   for (const {a,b,width} of c.seams) {
-    const theta=Math.atan2(b.y-a.y,b.x-a.x);
-    const x=-Math.sin(theta)*width*.5, y=Math.cos(theta)*width*.5;
-    const corners=[project(a.x+x,a.y+y),project(b.x+x,b.y+y),project(b.x-x,b.y-y),project(a.x-x,a.y-y)];
-    ctx.beginPath(); ctx.moveTo(corners[0].x,corners[0].y);
-    for (const point of corners.slice(1)) ctx.lineTo(point.x,point.y);
-    ctx.closePath();
-    ellipse(a,width*.5); ellipse(b,width*.5);
-    ctx.fillStyle=colour+(t>.8?'63':'42'); ctx.fill();
-    for (const i of [0,2]) {
-      thread(corners[i],corners[i+1],'#5134259c',4);
-      thread(corners[i],corners[i+1],bright,2,[7,4]);
-    }
-    const start=screen(a), end=screen(b);
-    ctx.lineDashOffset=-c.age*32;
-    thread(start,end,bright,2,[4,10]); ctx.lineDashOffset=0;
-    const size=Math.hypot(corners[0].x-corners[3].x,corners[0].y-corners[3].y);
-    const length=Math.hypot(start.x-end.x,start.y-end.y);
-    const count=Math.max(1,Math.min(10,Math.floor(length/26)));
-    for(let j=0;j<count;j++){
-      const f=(j+.50+.21*Math.sin(c.age*5+j))/count;
-      icon(c.id,{x:start.x+(end.x-start.x)*f,y:start.y+(end.y-start.y)*f},
-        Math.min(9,size*.30,length/(count*3)),bright+'cf');
-    }
-    rim(a,width*.43,bright,t); rim(b,width*.43,bright,t);
+    castLane(ctx,project,a,b,width,colour,t,'seam');
   }
   if (c.units) for (const unit of c.units) {
     if (unit.dead || !unit.vis || !e.vis) continue;
-    const a=screen(e),b=screen(unit);
-    thread(a,b,'#254338ba',6);
-    thread(a,b,green,3,[6,3]);
-    rim(unit,unit.r+7,green,t);
-    icon(c.id,b,5,green);
+    queenThread(ctx,project,e,unit,c.age,t);
   }
   for (const m of c.buttons) {
     const p=screen(m), ink=c.locked?'#e6acff':green;
@@ -156,6 +142,12 @@ export function drawBossLinks(ctx: CanvasRenderingContext2D, e: Enemy, project: 
     rim(m,m.radius,ink,t);
     const r=Math.max(7,Math.min(14,Math.abs(project(m.x+m.radius*.55,m.y).x-p.x)));
     drawCounterToken(ctx,p.x,p.y,r, c.id,ink,!!c.locked);
+    if(c.id==='foundryBoss' && c.still>0) {
+      ctx.beginPath();ctx.strokeStyle='#fff5ce';ctx.lineWidth=2.5;
+      // Both difficulties reach a full ring at the actual vent threshold.
+      ctx.arc(p.x,p.y,r+4,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,c.still/(c.counterHold??BOSS_COUNTERS.foundryBoss.hold[0])));
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }

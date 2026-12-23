@@ -231,34 +231,36 @@
   width:var(--loom-disc);
   height:var(--loom-disc);
   border-radius:50%;
-  border:3px solid #fff1c8;
-  background:var(--loom-patch,#ffd688) var(--pl-key-fabric) center / 148% 169% no-repeat;
-  background-blend-mode:multiply;
-  box-shadow:inset 0 3px 5px #fff8,inset 0 -4px 5px #7e401c4f,0 3px 0 #9e6c3e,0 6px 8px #122a25a6;
+  border:2px solid var(--loom-patch,#f5c58c);
+  background:#f5d3a8;
+  box-shadow:0 3px 0 #a36638,0 6px 8px #122a25a6;
   transition:box-shadow .16s,filter .16s,translate .16s;
 }
-.plush-ui .loom-disc::before {
-  content:"";
-  position:absolute;
-  inset:2px;
-  border:1.5px dashed #855b386e;
-  border-radius:inherit;
+/* Keep the entire hit target. Stitches are part of the felt badge,
+   not a second dashed border floating over the original embroidery. */
+.plush-ui .loom-emblem {
+  display:block;
+  width:100%;
+  height:100%;
+  background-image:url('../assets/talent-patches.webp');
+  background-repeat:no-repeat;
+  border-radius:50%;
   pointer-events:none;
+  box-shadow:inset 0 1px 2px #fff5dca6,inset 0 -2px 2px #69361942;
 }
-.plush-ui .loom-emblem { display:block; width:64%; height:64%; filter:drop-shadow(0 1px 0 #fff2cf); }
 .plush-ui .loom-node[data-tier="3"] .loom-disc {
-  border-radius:36% 36% 46% 46%;
-  border-color:#ffe28a;
+  border-color:#ffdd7a;
+  box-shadow:0 0 0 2px #b87532,0 4px 0 #784327,0 6px 8px #122a25a6;
 }
 .plush-ui .loom-node[data-state="locked"] .loom-disc {
-  background-color:#b8cebf;
-  border-color:#bacdbd;
-  box-shadow:inset 0 2px 5px #ffd9,inset 0 -4px 5px #385d4e63,0 3px 0 #496e60,0 5px 6px #112a239c;
+  background:#749784;
+  border-color:#90b5a3;
+  box-shadow:0 3px 0 #496e60,0 5px 6px #112a239c;
 }
-.plush-ui .loom-node[data-state="locked"] .loom-emblem { filter:saturate(.38); opacity:.78; }
+.plush-ui .loom-node[data-state="locked"] .loom-emblem { filter:saturate(.38); opacity:.74; }
 .plush-ui .loom-node[data-state="lit"] .loom-disc {
-  background-color:#bce79b;
-  border-color:#fff1a8;
+  border-color:#bce79b;
+  box-shadow:0 0 0 2px #2a875e,0 4px 0 #195240,0 6px 8px #122a25a6;
 }
 .plush-ui .loom-stitch {
   display:grid;
@@ -528,3 +530,42 @@
 .plush-ui .loom-levels { display:grid; align-content:space-evenly; padding:5px 10px; border-radius:16px; background:var(--loom-paper); color:var(--loom-ink); font-size:clamp(12px,1.5vw,16px); }
 .plush-ui .loom-levels [data-earned=true] { color:#15634a; font-weight:700; }
 @media (max-width:740px) { .plush-ui .loom-tabs button {padding-inline:6px;font-size:12px} }
+
+/* In phone landscape retain a side-by-side tree, details and reachable CTA.
+   Portrait keeps the stacked, scrollable workshop above. */
+@media (orientation:landscape) and (min-width:540px) and (max-height:460px) {
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-header {padding:3px 8px}
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading {flex-wrap:nowrap;gap:5px}
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading h2 {font-size:clamp(14px,2.4vw,19px);letter-spacing:0}
+  .plush-ui dialog[data-variant="talents"] .lobby-dialog-heading > .lobby-button {padding-inline:9px;font-size:13px}
+  .plush-ui .loom-tabs {width:auto;order:0}
+  .plush-ui .loom-tabs button {flex:auto}
+  .plush-ui .loom-workshop {
+    grid-template-columns:minmax(0,1fr) clamp(196px,31%,265px);
+    grid-template-rows:minmax(0,1fr);
+    min-height:232px;
+  }
+  .plush-ui .loom-side {min-height:0}
+  .plush-ui .loom-profile {min-width:0}
+  .plush-ui .loom-tree button.loom-node {gap:4px}
+  .plush-ui .loom-title span {padding-inline:6px}
+}
+@media (orientation:landscape) and (min-width:540px) and (max-height:460px) and (max-width:740px),
+       (orientation:landscape) and (min-width:540px) and (max-height:350px) {
+  .plush-ui .loom-workshop {--loom-disc:clamp(34px,5.7vw,39px);--loom-small:11px}
+  .plush-ui .loom-side {gap:4px;padding:8px 10px}
+  .plush-ui .loom-profile {gap:2px;padding-bottom:4px}
+  .plush-ui .loom-profile progress {height:7px}
+  .plush-ui .loom-picker select {font-size:13px;min-height:29px;padding-inline:4px}
+  .plush-ui .loom-picker strong {font-size:15px}
+  .plush-ui .loom-detail {gap:3px}
+  .plush-ui .loom-side h3 {font-size:15px}
+  .plush-ui .loom-side .loom-buy {min-height:34px}
+  .plush-ui .loom-stages b {font-size:11px;letter-spacing:0}
+  .plush-ui .loom-shared {padding:8px;gap:5px}
+  .plush-ui .loom-shared button {font-size:12px}
+  .plush-ui .loom-stash {font-size:12px;gap:4px}
+  :lang(en) .plush-ui .loom-detail {font-size:12px;line-height:1.18}
+  :lang(en) .plush-ui .loom-caption {width:clamp(58px,11vw,80px);font-size:10.5px;overflow-wrap:normal}
+  :lang(en) .plush-ui .loom-root b {font-size:10.5px}
+}

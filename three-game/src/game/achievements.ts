@@ -1,4 +1,35 @@
 import type { RaidResult } from './game';
+import type { CharacterId } from './data';
+import type { RaidMapId } from './map';
+import { CAMPAIGN_MAPS, campaignComplete, type OriginProgress } from './origin-progress';
+import { RESCUE_KITS, rescuedIds } from './rescue';
+import { squadUnlocked } from './squad';
+import { getWorldInteractionPoints } from './world-interaction-points';
+
+export const EPILOGUE_ACHIEVEMENT = 'first-epilogue' as const;
+const MAP_TRAIL_GOAL = 5;
+type RecentProgress = Pick<OriginProgress, 'linearClears' | 'storyRescues' | 'originEnding'> & {
+  unlockedCharacters: readonly CharacterId[];
+  achievementMaps?: readonly RaidMapId[];
+};
+const isRecordedRescue = (who:string | undefined) =>
+  !!who && Object.prototype.hasOwnProperty.call(RESCUE_KITS,who);
+const hasPoints = (r:RaidResult,...ids:string[]) => ids.every(id => r.tour?.points.includes(id));
+export const countsForAchievements = (r:RaidResult, debugMode:boolean) =>
+  !debugMode && !r.deployment?.debugMode && r.mode === 'raid' && !r.training &&
+  r.outcome === 'extract' && r.mapId !== 'vehicleRange';
+
+export function readAchievementMaps(value: unknown): RaidMapId[] {
+  if (!Array.isArray(value)) return [];
+  return CAMPAIGN_MAPS.filter(map => value.includes(map) && getWorldInteractionPoints(map).length > 0);
+}
+
+export function recordAchievementMap(r:RaidResult, existing: readonly RaidMapId[] = [], debug = false) {
+  if (!countsForAchievements(r,debug) || !r.extraction || existing.includes(r.mapId)) return existing;
+  const visited = getWorldInteractionPoints(r.mapId).some(({ id }) => r.tour?.points.includes(id));
+  if (!visited && !(r.mapId === 'hatchery' && r.characterId === 'duck' && r.tour?.roses)) return existing;
+  return [...existing,r.mapId];
+}
 
 export const SPEEDRUN_SECONDS = 3 * 60;
 export const LOW_HEALTH_PERCENT = 10;
@@ -14,16 +45,16 @@ function homecoming(r: RaidResult, map: RaidResult['mapId'], who: NonNullable<Ra
   return r.mapId === map && (r.rescuedCharacter === who || r.characterId === who);
 }
 
-export const ACHIEVEMENTS = [
+const ORIGINAL_ACHIEVEMENTS = [
   { id: 'first-extract', name: '第一次回家', description: '首次从正式战区成功撤离。', enName: 'Home at Last', enDescription: 'Extract from a standard raid for the first time.', qualifies: () => true },
   { id: 'quick-extract', name: '速战速撤', description: `在 ${SPEEDRUN_SECONDS / 60} 分钟内成功撤离。`, enName: 'In and Out', enDescription: `Extract within ${SPEEDRUN_SECONDS / 60} minutes.`, qualifies: (r: RaidResult) => r.time <= SPEEDRUN_SECONDS },
   { id: 'single-item', name: '只此一件', description: '结算时恰好带出 1 件战利品。', enName: 'Just the One', enDescription: 'Extract with exactly one piece of loot on the results screen.', qualifies: (r: RaidResult) => r.items.length === 1 },
   { id: 'low-health', name: '命悬一线', description: `以 ${LOW_HEALTH_PERCENT}% 或更低的生命值成功撤离。`, enName: 'By a Feather', enDescription: `Extract with ${LOW_HEALTH_PERCENT}% health or less.`, qualifies: (r: RaidResult) => !!r.extraction && r.extraction.healthRatio > 0 && r.extraction.healthRatio <= LOW_HEALTH_PERCENT / 100 },
   { id: 'empty-loadout', name: '空手起家', description: '选择零装备出击并成功撤离，途中可以拾取装备。', enName: 'Empty-Handed', enDescription: 'Deploy with no equipment and extract. You may pick up gear during the raid.', qualifies: (r: RaidResult) => r.startedWithoutGear },
   { id: 'no-kills', name: '和平撤离', description: '在击杀数为 0 的情况下成功撤离。', enName: 'No Feathers Ruffled', enDescription: 'Extract with zero kills.', qualifies: (r: RaidResult) => r.extraction?.kills === 0 },
-  { id: 'red-loot', name: '大红到手', description: '至少带出 1 件最高稀有度的红色战利品。', enName: 'Seeing Red', enDescription: 'Extract with at least one top-rarity red item.', qualifies: (r: RaidResult) => r.items.some((item) => item.rarity === 5) },
+  { id: 'red-loot', name: '珍藏到手', description: '至少带出 1 件最高稀有度的红色战利品。', enName: 'A Treasure of My Own', enDescription: 'Extract with at least one top-rarity red item.', qualifies: (r: RaidResult) => r.items.some((item) => item.rarity === 5) },
   { id: 'boss-extract', name: '首领猎手', description: '击败至少一名首领，并从同一局成功撤离。', enName: 'Boss Hunter', enDescription: 'Defeat a boss and extract in the same raid.', qualifies: (r: RaidResult) => (r.extraction?.bossKills ?? 0) > 0 },
-  { id: 'island-duet', name: '小岛二重唱', description: '在鸭鸭岛救出叽叽并撤离，或使用叽叽在该岛撤离。', enName: 'Island Duet', enDescription: 'Extract from Duckling Isle after rescuing Peep or playing as Peep.', qualifies: (r: RaidResult) => homecoming(r, 'island', 'chick') },
+  { id: 'island-duet', name: '小镇二重唱', description: '在鸭鸭镇救出叽叽并撤离，或使用叽叽从镇上撤离。', enName: 'Town Duet', enDescription: 'Extract from Duck Town after rescuing Peep or while playing as Peep.', qualifies: (r: RaidResult) => homecoming(r, 'island', 'chick') },
   { id: 'harbor-home', name: '归港的羽毛', description: '在盐雾货港救出浪条并撤离，或使用浪条在该港撤离。', enName: 'Home Port', enDescription: 'Extract from Saltmist Harbor after rescuing Ripple or playing as Ripple.', qualifies: (r: RaidResult) => homecoming(r, 'harbor', 'gull') },
   { id: 'forge-friend', name: '炉火有伴', description: '在赤炉工厂救出铁头并撤离，或使用铁头在该厂撤离。', enName: 'Hearthmates', enDescription: 'Extract from Redforge Works after rescuing Ironhead or playing as Ironhead.', qualifies: (r: RaidResult) => homecoming(r, 'foundry', 'tank') },
   { id: 'park-pass', name: '双人票', description: '在绒云乐园救出栗栗并撤离，或使用栗栗在乐园撤离。', enName: 'Admit Two', enDescription: 'Extract from Cloudstitch Park after rescuing Chestnut or playing as Chestnut.', qualifies: (r: RaidResult) => homecoming(r, 'playland', 'hamster') },
@@ -52,14 +83,28 @@ export const ACHIEVEMENTS = [
   { id: 'peep-leads', name: '小个子领队', description: '使用叽叽，击败首领并在 3 分钟内撤离。', enName: 'Little Leader', enDescription: 'As Peep, defeat a boss and extract within 3 minutes.', qualifies: (r: RaidResult) => r.characterId === 'chick' && (r.extraction?.bossKills ?? 0) > 0 && r.time <= 180 },
   { id: 'sunny-crown', name: '小黄觐见', description: '使用小黄，在鸭王王宫击败鸭王并撤离。', enName: 'Royal Audience', enDescription: 'As Sunny, defeat the Duck King at Duck King Palace and extract.', qualifies: (r: RaidResult) => r.characterId === 'duck' && r.mapId === 'mausoleum' && (r.killsBy.duckKing ?? 0) > 0 },
   { id: 'bare-badge', name: '白手取章', description: '零装备出击，击败首领并成功撤离。', enName: 'Badge from Scratch', enDescription: 'Deploy empty, defeat a boss and extract.', qualifies: (r: RaidResult) => r.startedWithoutGear && (r.extraction?.bossKills ?? 0) > 0 },
-  { id: 'silent-red', name: '静悄悄的大红', description: '零击杀带出至少 1 件红色战利品。', enName: 'Silent Ruby', enDescription: 'Extract with zero kills and at least one red item.', qualifies: (r: RaidResult) => r.extraction?.kills === 0 && r.items.some(item => item.rarity === 5) },
-  { id: 'feather-kept', name: '岛风作签', description: '在鸭鸭岛击败该区首领，带出鹅老大羽冠。', enName: 'Wind Bookmark', enDescription: 'Defeat the boss in Duckling Isle and extract with the Goose Crest.', qualifies: (r: RaidResult) => r.mapId === 'island' && (r.killsBy.goose ?? 0) > 0 && r.items.some(item => item.icon === '🪶' && item.rarity === 4) },
+  { id: 'silent-red', name: '悄悄带回的珍藏', description: '零击杀带出至少 1 件红色战利品。', enName: 'A Quiet Treasure', enDescription: 'Extract with zero kills and at least one red item.', qualifies: (r: RaidResult) => r.extraction?.kills === 0 && r.items.some(item => item.rarity === 5) },
+  { id: 'feather-kept', name: '羽毛书签', description: '在鸭鸭镇击败鹅老大，带出鹅老大羽冠。', enName: 'Feather Bookmark', enDescription: 'Defeat the boss in Duck Town and extract with the Goose Crest.', qualifies: (r: RaidResult) => r.mapId === 'island' && (r.killsBy.goose ?? 0) > 0 && r.items.some(item => item.icon === '🪶' && item.rarity === 4) },
   { id: 'ships-diary', name: '航海日记', description: '在盐雾货港击败该区首领，带出船长航海日志。', enName: 'Captain’s Pages', enDescription: 'Defeat the boss in Saltmist Harbor and extract with the Captain’s Log.', qualifies: (r: RaidResult) => r.mapId === 'harbor' && (r.killsBy.harborBoss ?? 0) > 0 && r.items.some(item => item.icon === '📕' && item.rarity === 4) },
   { id: 'warm-core', name: '熄灯以后', description: '在赤炉工厂击败该区首领，带出封存炉芯。', enName: 'After the Glow', enDescription: 'Defeat the boss in Redforge Works and extract with the Sealed Core.', qualifies: (r: RaidResult) => r.mapId === 'foundry' && (r.killsBy.foundryBoss ?? 0) > 0 && r.items.some(item => item.icon === '🧿' && item.rarity === 5) },
   { id: 'golden-nest', name: '金窝归客', description: '在腐叶孵化场击败该区首领，带出鸭后金蛋。', enName: 'Golden Nest', enDescription: 'Defeat the boss in Rotleaf Hatchery and extract with the Broodqueen’s Golden Egg.', qualifies: (r: RaidResult) => r.mapId === 'hatchery' && (r.killsBy.broodQueen ?? 0) > 0 && r.items.some(item => item.icon === '🥚' && item.rarity === 5) },
   { id: 'scarab-courier', name: '沙海信使', description: '在金砂绿洲击败该区首领，带出法老圣甲虫。', enName: 'Dune Courier', enDescription: 'Defeat the boss in Golden Sands Oasis and extract with the Pharaoh’s Scarab.', qualifies: (r: RaidResult) => r.mapId === 'desert' && (r.killsBy.pharaohFalcon ?? 0) > 0 && r.items.some(item => item.icon === '🪲' && item.rarity === 5) },
   { id: 'button-crown', name: '纽扣加冕', description: '在绒云乐园击败该区首领，带出熊王纽扣冠。', enName: 'Crowned in Buttons', enDescription: 'Defeat the boss in Cloudstitch Park and extract with the Teddy’s Button Crown.', qualifies: (r: RaidResult) => r.mapId === 'playland' && (r.killsBy.teddyBear ?? 0) > 0 && r.items.some(item => item.icon === '🧸' && item.rarity === 5) },
 ] as const;
+
+const RECENT_ACHIEVEMENTS = [
+  { id: 'wheatfield-finish', name:'麦田归途', description:'击败第二关麦浪花丘的麦穗稻草鸭，并成功撤离。', enName:'Home Through the Wheat', enDescription:'Defeat Straw Duck in Chapter 2, Wheatfield Hills, then extract.', qualifies:(r:RaidResult) => r.mapId === 'spool' && (r.killsBy.harvest ?? 0) > 0 },
+  { id: 'rose-memory', name:'把花香带回去', description:'用小黄在孵化场闻玫瑰，听完那句悄悄话后撤离。', enName:'A Pocket Full of Roses', enDescription:'As Sunny, smell the roses in Rotleaf Hatchery, hear the full line, then extract.', qualifies:(r:RaidResult) => r.mapId === 'hatchery' && r.characterId === 'duck' && r.tour?.roses === true },
+  { id: 'park-three-stops', name:'乐园三站', description:'同一局在乐园投布纽扣、敲铜铃，并带获救伙伴撤离。', enName:'Three Stops at the Fair', enDescription:'In one park raid, toss a cloth button, ring the fair bell and extract with a rescued friend.', qualifies:(r:RaidResult) => r.mapId === 'playland' && hasPoints(r,'wishing-pool','fair-bell') && rescuedIds(r.rescuedCharacter).some(isRecordedRescue) },
+  { id: 'town-bell-visitor', name:'钟楼来信', description:'同一局在鸭鸭镇听钟楼报时、盖鸭掌邮戳，然后撤离。', enName:'A Letter from the Clock Tower', enDescription:'Hear the Duck Town clock, stamp a postcard and extract in the same raid.', qualifies:(r:RaidResult) => r.mapId === 'island' && hasPoints(r,'town-clock','postcard') },
+  { id: 'world-thread-trail', name:'拼布地图', description:'在 5 张不同的地图完成一处场景互动并撤离，进度可跨局累积。', enName:'A Patchwork Map', enDescription:'Finish a landmark interaction and extract on each of 5 different maps. Progress carries between raids.', qualifies:() => false },
+  { id: 'rescue-reunion', name:'三次重逢', description:'在 3 个不同关卡首次通关时，各带一位获救伙伴成功撤离。', enName:'Three Reunions', enDescription:'On your first story clear of each of 3 different chapters, extract with a rescued companion.', qualifies:() => false },
+  { id: 'squad-together', name:'凑齐全队', description:'正式行动中救出并永久招募全部 7 位伙伴，解锁随队玩法。', enName:'The Whole Crew', enDescription:'Rescue and permanently recruit all 7 companions in standard raids to unlock squad play.', qualifies:() => false },
+  { id: 'wing-test-drive', name:'小翼试车', description:'用小翼驾驶民用玩具车或飞行中的邮政机，累计行进至少 60 米（游戏内距离）后撤离。', enName:'Wing Takes the Wheel', enDescription:'As Wing, travel 60 in-game meters in a civilian toy car or in the airborne mail plane, then extract.', qualifies:(r:RaidResult) => r.characterId === 'pilot' && (r.tour?.wingDistance ?? 0) >= 600 },
+  { id: EPILOGUE_ACHIEVEMENT, name:'翻到新一页', description:'正式通关后，打开任意一关新增的关尾 CG。故事相册重看也有效。', enName:'A New Page', enDescription:'Open any new chapter epilogue after a verified clear. Replaying it in the Story Album also counts.', qualifies:() => false },
+  { id: 'back-to-the-pillow', name:'回到枕头边', description:'完成全部 12 关的正式通关目标，并解锁小黄回到枕头边的结局。', enName:'Back on the Pillow', enDescription:'Clear all 12 story chapters and unlock Sunny’s return to the pillow.', qualifies:() => false },
+] as const;
+export const ACHIEVEMENTS = [...ORIGINAL_ACHIEVEMENTS, ...RECENT_ACHIEVEMENTS] as const;
 
 export type AchievementId = (typeof ACHIEVEMENTS)[number]['id'];
 export type AchievementUnlocks = Partial<Record<AchievementId, number>>;
@@ -75,15 +120,41 @@ export function normalizeAchievements(value: unknown): AchievementUnlocks {
   return unlocks;
 }
 
-export function achievementsForRaid(result: RaidResult, existing: AchievementUnlocks, debugMode: boolean): AchievementId[] {
-  if (debugMode || result.mode !== 'raid' || result.training || result.outcome !== 'extract') return [];
-  return ACHIEVEMENTS.filter(({ id, qualifies }) => !existing[id] && qualifies(result)).map(({ id }) => id);
+function verifiedStoryAwards(progress?: RecentProgress): AchievementId[] {
+  if (!progress) return [];
+  const awards: AchievementId[] = [];
+  if (progress.linearClears.includes('spool')) awards.push('wheatfield-finish');
+  if (progress.linearClears.filter(id => isRecordedRescue(progress.storyRescues?.[id])).length >= 3) awards.push('rescue-reunion');
+  if (squadUnlocked(progress.unlockedCharacters)) awards.push('squad-together');
+  if (progress.originEnding && campaignComplete(progress.linearClears)) awards.push('back-to-the-pillow');
+  return awards;
+}
+
+/** Older verified clear/roster receipts are valid; guessed travel/reading never is. */
+export function recognizeVerifiedAchievements(existing: AchievementUnlocks, progress: RecentProgress, at: number) {
+  const added = verifiedStoryAwards(progress).filter(id => !existing[id]);
+  if (!added.length) return existing;
+  const result = { ...existing };
+  for (const id of added) result[id] = at;
+  return result;
+}
+
+export function achievementsForRaid(result: RaidResult, existing: AchievementUnlocks, debugMode: boolean, progress?: RecentProgress): AchievementId[] {
+  if (!countsForAchievements(result,debugMode)) return [];
+  const ids: AchievementId[] = ORIGINAL_ACHIEVEMENTS.filter(({ qualifies }) => qualifies(result)).map(({ id }) => id);
+  if (result.extraction) {
+    ids.push(...RECENT_ACHIEVEMENTS.filter(({ qualifies }) => qualifies(result)).map(({ id }) => id));
+    ids.push(...verifiedStoryAwards(progress));
+    if (readAchievementMaps(progress?.achievementMaps).length >= MAP_TRAIL_GOAL) ids.push('world-thread-trail');
+  }
+  return [...new Set(ids)].filter(id => !existing[id]);
 }
 
 // Category order is presentation only; save IDs are stable and independent of row order.
 export const ACHIEVEMENT_GROUPS: readonly {
   name: string; enName: string; ids: readonly AchievementId[];
 }[] = [
+  { name: '新的旅途', enName: 'A New Journey', ids: RECENT_ACHIEVEMENTS.map(({ id }) => id) },
   { name: '入门', enName: 'Basics', ids: ['first-extract', 'quick-extract', 'single-item', 'low-health', 'empty-loadout', 'no-kills', 'red-loot', 'boss-extract'] },
   { name: '家园重逢', enName: 'Homecomings', ids: ['island-duet', 'harbor-home', 'forge-friend', 'park-pass', 'hatchery-trail', 'oasis-hop'] },
   { name: '战利品', enName: 'Collections', ids: ['full-seams', 'patchwork-palette', 'tidy-trove', 'million-haul', 'rainbow-run', 'matchbox'] },

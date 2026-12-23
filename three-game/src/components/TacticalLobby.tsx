@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
-import { CHARACTERS, TALENTS, characterArmor, characterMoveSpeed, fmtMoney, type CharacterDef, type CharacterId } from '../game/data';
+import { CHARACTERS, characterArmor, characterMoveSpeed, fmtMoney, type CharacterDef, type CharacterId, type CharacterUpgrades, type TalentMap } from '../game/data';
+import { operatorEN } from '../game/operator-en';
+import { useLocale } from '../i18n';
 import { motionReduced } from '../utils/motion';
 import ThermalKnob from './ThermalKnob';
 import FlipCard from './FlipCard';
+import OperatorTalentDossier from './OperatorTalentDossier';
 
 import { operatorArt } from './operator-art';
 
@@ -39,14 +42,26 @@ export function tacticalClick(event: MouseEvent<HTMLElement>) {
   }
 }
 
-export function OperatorCarousel({ character, unlocked, onSelect }: {
-  character: CharacterDef; unlocked: readonly CharacterId[]; onSelect: (id: CharacterId) => void;
+export function OperatorCarousel({ character, unlocked, talents, upgrades, onSelect, onTalents }: {
+  character: CharacterDef; unlocked: readonly CharacterId[];
+  talents: TalentMap; upgrades: CharacterUpgrades;
+  onSelect: (id: CharacterId) => void; onTalents: (id: CharacterId) => void;
 }) {
+  const en = useLocale() === 'en';
   const [preview, setPreview] = useState(character.id);
   const index = CHARACTERS.findIndex(candidate => candidate.id === preview);
   const viewed = CHARACTERS[index];
+  const profile = en ? operatorEN(viewed) : {
+    name: viewed.name, role: viewed.role, bio: operatorBackground[viewed.id],
+    specialty: viewed.specialty.description, trait: viewed.trait.description,
+  };
+  const lockedLabel = en ? 'Locked' : '未营救';
   const canSelect = (id: CharacterId) => id === 'duck' || unlocked.includes(id);
   const locked = !canSelect(viewed.id);
+  const hint = !locked ? (en ? 'Armor shown with Lv. 2 gear' : '护甲按二级甲计算')
+    : viewed.id === 'pilot' ? (en ? 'Sunset Isles: rescue Wing at the East Lighthouse and extract.' : '晚霞群岛 · 东灯塔营救后撤离')
+    : viewed.id === 'rabbit' ? (en ? 'Golden Oasis: rescue Hopper and extract together.' : '金砂绿洲 · 救出跳跳后一起撤离')
+    : en ? 'Rescue and extract to unlock' : '营救并成功撤离后可选';
   const speed = Math.round(characterMoveSpeed(viewed) / CHARACTERS[0].speed * 100);
   const armor = characterArmor(viewed, 60);
   const track = useRef<HTMLDivElement>(null);
@@ -96,7 +111,7 @@ export function OperatorCarousel({ character, unlocked, onSelect }: {
 
   return (
     <div className="operator-layout">
-      <div className="carousel-shell stagger-in" role="group" aria-label="选择角色"
+      <div className="carousel-shell stagger-in" role="group" aria-label={en ? 'Select operator' : '选择角色'}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
           event.preventDefault();
@@ -132,33 +147,28 @@ export function OperatorCarousel({ character, unlocked, onSelect }: {
                 onPointerMove={tilt} onPointerLeave={(event) => clearTilt(event.currentTarget)}>
                 <img src={operatorArt[candidate.id]} alt="" draggable={false} />
                 <span className="char-holo-glare" aria-hidden="true" />
-                {unavailable && <span className="operator-lock"><span aria-hidden="true">🔒</span>未营救</span>}
-                <span className="tactical-char-copy"><strong>{candidate.name}</strong></span>
+                {unavailable && <span className="operator-lock"><span aria-hidden="true">🔒</span>{lockedLabel}</span>}
+                <span className="tactical-char-copy"><strong>{en ? operatorEN(candidate).name : candidate.name}</strong></span>
               </button>
             );
           })}
         </div>
       </div>
-      <FlipCard key={viewed.id} className="operator-dossier stagger-in" mode="fade" frontLabel="返回概览" backLabel="背景与天赋"
+      <FlipCard key={viewed.id} className="operator-dossier stagger-in" mode="fade" frontLabel={en ? 'Overview' : '返回概览'} backLabel={en ? 'Bio & Talents' : '背景与天赋'}
         front={<>
-          <header className="operator-dossier-heading"><h3>{viewed.name}</h3><span>{locked ? '未营救' : viewed.role}</span></header>
+          <header className="operator-dossier-heading"><h3>{profile.name}</h3><span>{locked ? lockedLabel : profile.role}</span></header>
           <dl className="operator-dossier-grid">
-            <div><dt>移速</dt><dd>{speed}%</dd></div>
-            <div><dt>护甲</dt><dd>{armor}</dd></div>
-            <div><dt>武器专精</dt><dd>{viewed.specialty.description}</dd></div>
-            <div><dt>人物特性</dt><dd>{viewed.trait.description}</dd></div>
+            <div><dt>{en ? 'Speed' : '移速'}</dt><dd>{speed}%</dd></div>
+            <div><dt>{en ? 'Armor' : '护甲'}</dt><dd>{armor}</dd></div>
+            <div><dt>{en ? 'Specialty' : '武器专精'}</dt><dd>{profile.specialty}</dd></div>
+            <div><dt>{viewed.id === 'pilot' ? (en ? 'Driver perk' : '驾驶专精') : (en ? 'Trait' : '人物特性')}</dt><dd>{profile.trait}</dd></div>
           </dl>
-          <small>{locked ? viewed.id==='pilot'?'晚霞群岛 · 东灯塔营救后撤离':'营救并成功撤离后可选' : '护甲按二级甲计算'}</small>
+          <small>{hint}</small>
         </>}
         back={<>
-          <header className="operator-dossier-heading"><h3>{viewed.name}</h3></header>
-          <p className="operator-background">{operatorBackground[viewed.id]}</p>
-          <h4 className="operator-talent-title">天赋路线</h4>
-          <dl className="operator-talent-preview">
-            {TALENTS[viewed.id].filter((node) => node.tier === 0).map((node) => (
-              <div key={node.id}><dt>{node.name}</dt><dd>{node.desc}</dd></div>
-            ))}
-          </dl>
+          <header className="operator-dossier-heading"><h3>{profile.name}</h3></header>
+          <OperatorTalentDossier key={viewed.id} character={viewed.id} owned={talents[viewed.id] ?? []}
+            upgrades={upgrades} locked={locked} bio={profile.bio} onEdit={() => onTalents(viewed.id)} />
         </>} />
     </div>
   );
@@ -167,6 +177,7 @@ export function OperatorCarousel({ character, unlocked, onSelect }: {
 export function BudgetCrown({ amount, max, balance, onChange, onDetent }: {
   amount: number; max: number; balance: number; onChange: (amount: number) => void; onDetent?: () => void;
 }) {
+  const en = useLocale() === 'en';
   const [displayed, setDisplayed] = useState(amount);
   const number = useRef(amount);
   const detent = useRef<number | null>(null);
@@ -195,8 +206,8 @@ export function BudgetCrown({ amount, max, balance, onChange, onDetent }: {
       <ThermalKnob amount={amount} max={max} onChange={update} onDetent={onDetent} />
       <div className="budget-readout">
         <div className="budget-heading">
-          <label htmlFor="raid-budget">出击预算</label>
-          <output htmlFor="raid-budget" aria-live="off">{'¥' + fmtMoney(displayed)}</output>
+          <label htmlFor="raid-budget">{en ? 'Raid budget' : '出击预算'}</label>
+          <output htmlFor="raid-budget" aria-live="off">{(en ? 'Coins ' : '¥') + fmtMoney(displayed)}</output>
         </div>
         <div className="budget-heat" data-hot={max > 0 && amount / max >= .75}
           style={{ '--budget-fill': `${max ? amount / max * 100 : 0}%` } as CSSProperties}>
@@ -208,8 +219,8 @@ export function BudgetCrown({ amount, max, balance, onChange, onDetent }: {
             value={amount} onChange={(event) => update(Number(event.currentTarget.value))} />
         </div>
         <div className="budget-notes">
-          <span>{'可用余额 ¥' + fmtMoney(balance)}</span>
-          <span>{'预算上限 ¥' + fmtMoney(max)}</span>
+          <span>{(en ? 'Balance: ' : '可用余额 ¥') + fmtMoney(balance)}</span>
+          <span>{(en ? 'Limit: ' : '预算上限 ¥') + fmtMoney(max)}</span>
         </div>
       </div>
     </div>

@@ -248,6 +248,7 @@ check('lootCurve',()=>{
     const boss=ENEMIES[map.boss];
     const stage=raidStage(map.id);
     const plan=bossLootPlan(boss,stage);
+    assert.equal(plan.count,6);
     g.mapId=map.id;
     const samples=1800;
     let value=0, count=0, rare=0;
@@ -257,8 +258,8 @@ check('lootCurve',()=>{
       count+=drops.length;
       rare+=drops.filter(item=>item.def.rarity>=4).length;
     }
-    // The captain also drops the chart and rescue key.
-    assert.equal(count/samples,plan.count + (boss.id==='blackSail' ? 2 : 0));
+    // The captain's chart and rescue key count toward the same six-item cap.
+    assert.equal(count/samples,plan.count);
     const variants=(map.bosses??[map.boss]).map(id=>bossLootPlan(ENEMIES[id],stage).expectedValue);
     return {stage,map:map.id,count:plan.count,expectedValue:Math.round(plan.expectedValue),sampleValue:Math.round(value/samples),
       highRarityMean:+(rare/samples).toFixed(2),min:Math.min(...variants),max:Math.max(...variants)};
@@ -269,7 +270,7 @@ check('lootCurve',()=>{
   for (let i=1;i<campaign.length;i++) {
     assert.ok(campaign[i].min>campaign[i-1].max);
     assert.ok(Math.abs(campaign[i].expectedValue-campaign[i-1].expectedValue-300000)<2);
-    assert.ok(campaign[i].count>campaign[i-1].count && campaign[i].sampleValue>campaign[i-1].sampleValue);
+    assert.ok(campaign[i].count===6 && campaign[i-1].count===6 && campaign[i].sampleValue>campaign[i-1].sampleValue);
   }
   return rows;
 });

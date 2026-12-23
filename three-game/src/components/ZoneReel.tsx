@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { fmtMoney } from '../game/data';
 import type { RaidMapDef, RaidMapId } from '../game/map';
 import Portrait from './Portrait';
-import { formatZoneUnlock, useLocale } from '../i18n';
+import { translate, useLocale } from '../i18n';
 
 export function recommendedBudget(level: RaidMapDef) {
   return 35000 + level.requiredExtracts * 12000;
@@ -14,7 +14,8 @@ const WHEEL_IDLE_MS = 95;
 const FRAME_SECONDS = 1 / 60;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
+export default function ZoneReel({ zones, activeIndex, isLocked, onPick, completed }: {
+  completed: readonly RaidMapId[];
   zones: readonly RaidMapDef[];
   activeIndex: number;
   isLocked: (level: RaidMapDef) => boolean;
@@ -37,6 +38,7 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
   });
   const pointer = useRef<{ id: number; x: number; y: number; origin: number; last: number; at: number; dragging: boolean } | null>(null);
   const suppressClick = useRef(false);
+  const explicitTarget = useRef<number | null>(null);
   const selection = useRef({ rows, onPick, isLocked });
   useLayoutEffect(() => { selection.current = { rows, onPick, isLocked }; }, [rows, onPick, isLocked]);
 
@@ -70,8 +72,10 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
     state.velocity = 0;
     state.target = null;
     paint();
+    const alreadyPicked = explicitTarget.current === index;
+    explicitTarget.current = null;
     const item = selection.current.rows[index];
-    if (!item || selection.current.isLocked(item)) return;
+    if (alreadyPicked || !item || selection.current.isLocked(item)) return;
     selection.current.onPick(item.id);
   }
 
@@ -111,6 +115,7 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
   }
 
   function stop() {
+    explicitTarget.current = null;
     const state = motion.current;
     cancelAnimationFrame(state.frame);
     state.frame = 0;
@@ -127,6 +132,18 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
     schedule();
   }
 
+  function activate(index: number) {
+    const item = selection.current.rows[index];
+    if (!item || selection.current.isLocked(item)) return;
+    goTo(index);
+    if (!motion.current.reduced) {
+      // Commit an explicit press before any immediately following Deploy.
+      // The reel still animates to the requested row.
+      explicitTarget.current = index;
+      selection.current.onPick(item.id);
+    }
+  }
+
   function overscroll(offset: number) {
     const edge = clamp(offset, 0, lastIndex);
     const distance = offset - edge;
@@ -134,8 +151,12 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
   }
 
   useLayoutEffect(() => {
+    if (explicitTarget.current === selectedIndex && motion.current.target === selectedIndex) return;
     stop();
-    motion.current.offset = selectedIndex;
+    // Keep the bedroom one tap above Wheatfield Hills on a newly opened picker.
+    // Later wheel/drag selections keep the normal snap-to-row behavior.
+    motion.current.offset = selectedId === 'spool' && !motion.current.lastFrame
+      ? Math.max(0, selectedIndex - 1) : selectedIndex;
     paint();
   }, [selectedId, lastIndex]);
 
@@ -266,17 +287,19 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
               <li key={level.id} data-index={index}>
                 <button type="button" className="lobby-button zone-board-button" data-zone-id={level.id}
                   aria-pressed={level.id === selectedId} disabled={locked} tabIndex={index === selectedIndex ? 0 : -1}
-                  onClick={() => { if (!suppressClick.current) goTo(index); }}
+                  onClick={() => { if (!suppressClick.current) activate(index); }}
                   onFocus={() => { if (Math.abs(motion.current.offset - index) > .004) goTo(index); }}>
                   {!locked
                     ? <Portrait id={level.boss} className="zone-board-portrait" />
                     : <span className="zone-board-portrait zone-unknown" aria-hidden="true">?</span>}
                   <span className="zone-board-copy">
-                    <strong>{locked ? '???' : level.name}</strong>
+                    <strong>{completed.includes(level.id) ? '✓ ' : ''}{level.name}</strong>
                     <span className="zone-board-meta">
                       {!locked && <small>{level.difficulty}</small>}
                       {!locked && <small>{'推荐预算 ¥' + fmtMoney(recommendedBudget(level))}</small>}
-                      {locked && <small className="zone-unlock">{formatZoneUnlock(level.requiredExtracts, locale)}</small>}
+                      {locked && <small className="zone-unlock">{locale === 'en'
+                        ? 'Clear ' + translate(rows[index - 1]?.name ?? rows[0].name)
+                        : '先通关「' + (rows[index - 1]?.name ?? rows[0].name) + '」'}</small>}
                     </span>
                   </span>
                 </button>
@@ -285,7 +308,7 @@ export default function ZoneReel({ zones, activeIndex, isLocked, onPick }: {
           })}
         </ol>
       </div>
-      <div className="zone-scroll-rail" role="slider" tabIndex={0} aria-label="战区列表滚动位置"
+      <div className="zone-scroll-rail" role="slider" tabIndex={0} aria-label={locale === 'en' ? 'Zone list scroll position' : '战区列表滚动位置'}
         aria-orientation="vertical" aria-valuemin={0} aria-valuemax={lastIndex} aria-valuenow={selectedIndex}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import FeltSelect from './FeltSelect';
+import { useEffect, useRef, useState } from 'react';
 import {
   ARMORS, ITEM_BANDAGE, ITEM_MEDKIT, RARITY_COLORS, RARITY_NAMES, THROWABLE_IDS, THROWABLES,
   WEAPONS, characterArmor, fmtMoney, getCharacter,
@@ -8,20 +9,23 @@ import {
 import type { SaveData } from '../game/storage';
 import {
   ARMOR_TUNE_DESCS, ARMOR_TUNE_LABELS, ARMOR_TUNE_TAGS, ARMOR_TUNE_TYPES, CONSUMABLE_LIMITS,
-  TUNE_DESCS, TUNE_LABELS, TUNE_TAGS, armorModsOf, armorModSlots, armorValue, consumableCount,
+  armorModsOf, armorModSlots, armorValue, consumableCount,
   gearDef, gearLabel, gearMods, gearSellPrice, gunWithMods, modSlots, modsKey, normalizeConsumables,
-  normalizeSupplies, RISKY_TUNES, sameGear, supplySellPrice, tuningPrice, tunesForWeapon, weaponCombo,
-  type ArmorTuneType, type GearItem, type SupplyKey, type TuneType, type WeaponTuneAction,
+  normalizeSupplies, sameGear, supplySellPrice, tuningPrice, weaponCombo,
+  type ArmorTuneType, type ConsumableLoadout, type GearItem, type SupplyKey, type WeaponTuneAction,
 } from '../game/warehouse';
 import LobbyDialog from './LobbyDialog';
 import PageControls from './PageControls';
-import { useLocale } from '../i18n';
+import { translate, useLocale } from '../i18n';
 import { cn } from '../utils/cn';
 import GearIcon from './GearIcon';
+import WeaponClass from './WeaponClass';
 import GunPreview3D from './GunPreview3D';
 import ArmorPreview3D from './ArmorPreview3D';
 import WeaponStats from './WeaponStats';
 import WeaponTuning from './WeaponTuning';
+import './armory-purchase.css';
+import { weaponIdentity } from '../game/weapon-identity';
 import { supplyIcon } from '../game/supply-icons';
 
 import type { TalentPurchase } from '../game/talent-purchases';
@@ -29,17 +33,18 @@ import type { TalentPurchase } from '../game/talent-purchases';
 export type WarehouseAction =
   | TalentPurchase
   | { type: 'select'; slot: 'weapon' | 'armor'; gear?: GearItem }
+  | { type: 'setConsumables'; value: ConsumableLoadout }
   | { type: 'consumable'; key: SupplyKey; delta: number }
-  | { type: 'buy'; id: string }
+  | { type: 'buy'; id: string; quantity?: number }
   | { type: 'sell'; target: { kind: 'gear'; gear: GearItem } | { kind: 'supply'; key: SupplyKey } }
   | WeaponTuneAction
   | { type: 'tuneArmor'; gear: GearItem; mod: ArmorTuneType };
 
 // Newly added guns surface first so players can spot them on the first shop page.
-const NEW_GUN_IDS = new Set(['w_bubbleWhale', 'w_mendBunny', 'w_starLoom', 'w_glock', 'w_magnum', 'w_aug', 'w_famas', 'w_qbz']);
+const NEW_GUN_IDS = new Set(['w_petalFan', 'w_moonBeacon', 'w_mintRay', 'w_ribbonKoi', 'w_honeyHummer', 'w_bubbleWhale', 'w_mendBunny', 'w_starLoom', 'w_glock', 'w_magnum', 'w_aug', 'w_famas', 'w_qbz']);
 // Red-tier guns are boss trophies and never appear in the shop.
 const shopCatalog: ItemDef[] = [
-  ...Object.keys(WEAPONS).filter((id) => WEAPONS[id].rarity < 5).map(weaponItem),
+  ...Object.keys(WEAPONS).filter((id) => WEAPONS[id].rarity < 5 && id !== 'chicago').map(weaponItem),
   ...ARMORS,
 ].sort((a, b) => {
   const an = NEW_GUN_IDS.has(a.id) ? 0 : 1;
@@ -49,24 +54,85 @@ const shopCatalog: ItemDef[] = [
 type Tab = 'owned' | 'supplies' | 'shop';
 type SortBy = 'value' | 'rarity' | 'name';
 const CATEGORIES = ['全部', '手枪', '冲锋枪', '霰弹枪', '突击步枪', '精确射手', '狙击枪', '机枪', '发射器', '毛绒玩具', '护甲'];
-const SHOP_FILTERS = ['全部', '武器', '护甲'];
+const CATEGORY_EN = ['All gear','Pistols','SMGs','Shotguns','Assault rifles','Marksman rifles','Sniper rifles','Machine guns','Launchers','Plush toys','Armor'];
+const SHOP_FILTERS = ['全部', '武器', '护甲'] as const;
+type ShopFilter = typeof SHOP_FILTERS[number];
 
-export default function Armory({ save, onAction, onClose, mode, initialTab = 'owned' }: {
+// Keep the same item selected as the drawer changes shape on rotation.
+function counterLayout() {
+  if (!matchMedia('(orientation: landscape) and (min-width: 540px)').matches) return 'stacked';
+  return matchMedia('(max-height: 650px), (max-width: 800px)').matches ? 'compact' : 'wide';
+}
+
+function PurchaseLine({id, name, price, stock, stash, onBuy, english}: {
+  id: string; name: string; price: number; stock: number; stash: number;
+  english: boolean; onBuy: (action: WarehouseAction) => void;
+}) {
+  const [quantity, setQuantity] = useState(1);
+  const [receipt, setReceipt] = useState<{quantity:number; total:number}>();
+  const pending = useRef<{stock:number;stash:number;quantity:number}|undefined>(undefined);
+  const max = Math.min(99,Math.floor(stash/Math.max(1,price)));
+  const count = Math.min(quantity,Math.max(1,max));
+  const total = price*count;
+  const canBuy = max >= count;
+  const l = (zh:string,en:string) => english ? en : zh;
+  const money = (value:number) => english ? value.toLocaleString('en-US')+' coins' : '¥'+value.toLocaleString('zh-CN');
+  useEffect(()=>{
+    const previous=pending.current;
+    if (!previous || stock <= previous.stock || stash >= previous.stash) return;
+    pending.current=undefined;
+    setReceipt({quantity:Math.min(previous.quantity,stock-previous.stock),total:previous.stash-stash});
+  },[stock,stash]);
+  return <div className="armory-purchase-v2" data-purchase-id={id}>
+    <dl className="armory-purchase-metrics">
+      <div><dt>{l('当前在库','In stock')}</dt><dd data-stock={stock}>{stock}</dd></div>
+      <div><dt>{l('本次购买','Buying')}</dt><dd data-quantity={count}>{canBuy ? count : 0}</dd></div>
+      <div><dt>{l('购买后在库','After purchase')}</dt><dd>{stock+(canBuy?count:0)}</dd></div>
+    </dl>
+    <div className="armory-purchase-controls">
+      <div className="armory-buy-stepper" role="group" aria-label={l('购买数量','Purchase quantity')}>
+        <button className="armory-step" type="button" aria-label={l('减少购买数量','Decrease quantity')} disabled={count<=1} onClick={()=>setQuantity(count-1)}>−</button>
+        <button className="armory-step" type="button" aria-label={l('增加购买数量','Increase quantity')} disabled={count>=max} onClick={()=>setQuantity(count+1)}>+</button>
+      </div>
+      <button type="button" className="armory-primary" disabled={!canBuy}
+        aria-label={l('购买 '+name,'Buy '+name)+' ×'+count}
+        onClick={()=>{pending.current={stock,stash,quantity:count};onBuy({type:'buy',id,quantity:count});}}>
+        {canBuy ? l('买入 ×','Buy ×')+count+' · '+money(total) : l('余额不足','Not enough coins')}
+      </button>
+    </div>
+    <p className="armory-purchase-receipt" role="status">
+      {receipt ? l('刚买入 ×','Just bought ×')+receipt.quantity+' · '+l('已付 ','Paid ')+money(receipt.total)+' · '+l('单价 ','Each ')+money(price) : l('单价 ','Each ')+money(price)}
+    </p>
+  </div>;
+}
+
+export default function Armory({ save, onAction, onClose, mode, initialTab = 'owned', initialCategory }: {
   save: SaveData;
   onAction: (action: WarehouseAction) => GearItem | undefined;
   onClose: () => void;
   initialTab?: Tab;
+  initialCategory?: ShopFilter | '补给';
   mode: 'inventory' | 'loadout';
 }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(initialCategory === '补给' ? 'supplies' : initialTab);
   const [category, setCategory] = useState('全部');
   const [inspectArmor3D, setInspectArmor3D] = useState(false);
-  const [shopFilter, setShopFilter] = useState(initialTab === 'shop' ? '武器' : '全部');
+  const [shopFilter, setShopFilter] = useState<ShopFilter>(initialCategory === '补给' ? '全部' : initialCategory ?? (initialTab === 'shop' ? '武器' : '全部'));
   const [sort, setSort] = useState<SortBy>('value');
   const [shopSelection, setShopSelection] = useState<string | null>(null);
   const [inspected, setInspected] = useState<GearItem>();
   const [ownedPage, setOwnedPage] = useState(0);
+  const [supplyIndex, setSupplyIndex] = useState(0);
+  const [layout, setLayout] = useState(counterLayout);
+  const compact = layout === 'compact';
+  const shelf = layout !== 'stacked';
+  useEffect(() => {
+    const resize = () => setLayout(counterLayout());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const [tuning, setTuning] = useState<GearItem>();
+  const tunedReturn = useRef<GearItem | undefined>(undefined);
   const editing = mode === 'loadout';
   const english = useLocale() === 'en';
   const body = useRef<HTMLDivElement>(null);
@@ -104,7 +170,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
     if (sort === 'rarity') return db.rarity - da.rarity || db.value - da.value;
     return db.value - da.value;
   });
-  const visibleCount = 4;
+  const visibleCount = compact && editing ? 3 : 4;
   const ownedPages = Math.ceil(ownedRows.length / visibleCount);
   const displayedPage = Math.min(ownedPage, Math.max(0, ownedPages - 1));
   const visibleOwned = ownedRows.slice(displayedPage * visibleCount, (displayedPage + 1) * visibleCount);
@@ -115,6 +181,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
     return shopFilter === '护甲' ? def.kind === 'armor' : def.kind !== 'armor';
   });
   const shopPageSize = 4;
+  const supplyPage = Math.floor(supplyIndex / shopPageSize);
   const shopIndex = Math.max(0, shopRows.findIndex((row) => row.id === shopSelection));
   const shopPage = Math.floor(shopIndex / shopPageSize);
   const shopItem = shopRows[shopIndex];
@@ -133,18 +200,54 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
     openTab('shop');
   }
 
-  if (tuning) return <WeaponTuning gear={tuning} save={save} onEdit={onAction} onClose={() => setTuning(undefined)} />;
+  if (tuning) return <WeaponTuning gear={tuning} save={save} onEdit={action => {
+    const updated = onAction(action);
+    if (updated) tunedReturn.current = updated;
+    return updated;
+  }} onClose={() => {
+    const updated = tunedReturn.current;
+    tunedReturn.current = undefined;
+    if (updated) {
+      // A tuned copy may sort onto another page, while the old copy can still exist.
+      const index = ownedRows.findIndex(item => sameGear(item, updated));
+      if (index >= 0) { setInspected(updated); setOwnedPage(Math.floor(index / visibleCount)); }
+    }
+    setTuning(undefined);
+  }} />;
+
+  const gearFilters = (
+    <div className="armory-filters" aria-label="装备筛选" role="group">
+      {editing || compact ? (
+        <FeltSelect field="wardrobe-category" label={english?'Item category':'装备分类'} value={category}
+          onChange={next=>{setCategory(next);setOwnedPage(0);}}
+          choices={CATEGORIES.map((value,i)=>({value,label:english?CATEGORY_EN[i]??value:i===0?'全部装备':value}))}/>
+      ) : CATEGORIES.map((c) => (
+        <button key={c} type="button" aria-pressed={category === c} className="armory-filter" onClick={() => { setCategory(c); setOwnedPage(0); }}>{c}</button>
+      ))}
+      <FeltSelect field="wardrobe-sort" className="ml-auto" label={english?'Sort by':'排序方式'}
+        value={sort} onChange={next=>{setSort(next);setOwnedPage(0);}}
+        choices={[
+          {value:'value',label:english?'By value':'按价值'},
+          {value:'rarity',label:english?'By rarity':'按稀有度'},
+          {value:'name',label:english?'By name':'按名称'},
+        ] as const}/>
+    </div>
+  );
 
   return (
     <LobbyDialog variant="armory" title={editing ? '自定义配装' : '背包'} onClose={onClose}
       accessory={<span className="armory-balance" aria-live="polite"><span>可用余额</span><strong className="font-num">¥{fmtMoney(save.stash)}</strong></span>}
       toolbar={
-        <div className="armory-toolbar">
+        <div className="armory-toolbar" data-counter={layout}>
           <nav className="armory-tabs" aria-label={editing ? '配装分区' : '背包分区'}>
             {tabs.map((t) => (
-              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}>{t.label}</button>
+              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}
+                aria-label={compact && t.id === 'supplies' ? translate(t.label) : undefined}>
+                {compact && t.id === 'supplies' ? (english ? 'Supplies' : '补给') : t.label}
+              </button>
             ))}
           </nav>
+          {compact && tab === 'owned' && !!items.length && gearFilters}
           {tab === 'shop' && (
             <div className="armory-shop-filters" aria-label="商店筛选" role="group">
               {SHOP_FILTERS.map((f) => (
@@ -154,7 +257,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
           )}
         </div>
       }>
-      <div className="armory-body" data-editing={editing} data-empty={tab === 'owned' && !items.length} ref={body}>
+      <div className="armory-body" data-tab={tab} data-counter={layout} data-editing={editing} data-empty={tab === 'owned' && !items.length} ref={body}>
         {editing && tab === 'owned' && (
           <details className="armory-loadout" aria-label="本次配装">
             <summary className="armory-loadout-heading">
@@ -166,7 +269,8 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                 <li className="armory-slot" key={slot}>
                   {item && <GearIcon id={item.id} className="size-10 shrink-0" />}
                   <div className="min-w-0">
-                    <div className="armory-slot-label">{slot === 'weapon' ? '武器' : '护甲'}</div>
+                    <div className="armory-slot-label">{slot === 'weapon' && item
+                      ? <WeaponClass id={gearDef(item.id)!.weapon!} /> : slot === 'weapon' ? '武器' : '护甲'}</div>
                     <div className="armory-slot-value truncate">{item ? gearDef(item.id)?.name : '未配装'}</div>
                     {item && gearLabel(item) && <span className="block truncate text-[11px] text-[#a9d5cf]">{gearLabel(item)}</span>}
                   </div>
@@ -176,28 +280,61 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
           </details>
         )}
         {tab === 'supplies' ? (
-          <div className="space-y-2">
-            {editing && <p className="text-xs leading-relaxed text-white/65">先在仓库买入并持有药品/投掷物，再勾选本次携带量；出击时从库存扣除，成功撤离后归还并加上路上搜到的补给。投掷物携带总数上限 {CONSUMABLE_LIMITS.totalThrowables}，库存无上限。</p>}
+          <div className={shelf ? 'shop-browser supply-counter' : 'space-y-2'}>
+            {shelf && <section className="shop-list-panel" aria-label={english ? 'Supplies' : '补给'}>
+              <h3 className="shop-list-heading">{english ? 'Choose an item' : '选择商品'}</h3>
+              <ul className="shop-product-list">
+                {supplyRows.slice(supplyPage * shopPageSize, (supplyPage + 1) * shopPageSize).map((row, i) => {
+                  const index = supplyPage * shopPageSize + i;
+                  return <li key={row.key}>
+                    <button type="button" className="lobby-button shop-product"
+                      aria-pressed={supplyIndex === index} onClick={() => setSupplyIndex(index)}>
+                      <img className="size-9 shrink-0" src={supplyIcon(row.key)} alt="" />
+                      <span>
+                        <strong>{row.name}</strong>
+                        <small className="gear-meta">
+                          <span>{english ? 'Coins ' : '¥'}{fmtMoney(row.price)}</span>
+                          <span>{english ? 'Stock' : '在库'} ×{row.count}</span>
+                          <span className="supply-carried">{english ? 'Carrying' : '携带'} {row.carried}</span>
+                        </small>
+                      </span>
+                    </button>
+                  </li>;
+                })}
+              </ul>
+              <PageControls page={supplyPage} pages={Math.ceil(supplyRows.length / shopPageSize)}
+                onPage={page => setSupplyIndex(page * shopPageSize)} />
+            </section>}
+            {editing && !shelf && <p className="text-xs leading-relaxed text-white/65">{english
+              ? `Selected supplies are deducted on deployment. Supplies you extract turn into coins, not stock. Carry up to ${CONSUMABLE_LIMITS.totalThrowables} throwables; warehouse stock is unlimited.`
+              : `出击时扣除所选库存。成功撤离后，带回的补给折成金币，不补回库存。投掷物最多携带 ${CONSUMABLE_LIMITS.totalThrowables} 个，库存无上限。`}</p>}
             <ul className="armory-supply-grid grid gap-2 sm:grid-cols-2">
-              {supplyRows.map((row) => {
+              {(shelf ? [supplyRows[supplyIndex]] : supplyRows).map((row) => {
                 const noStock = row.count <= row.carried;
                 const atMax = row.carried >= row.max || (row.key !== 'bandages' && row.key !== 'medkits' && throwableTotal >= CONSUMABLE_LIMITS.totalThrowables);
                 return (
                   <li key={row.key} className="space-y-2 rounded-lg border border-white/10 bg-black/15 p-2.5">
-                    <div className="flex items-center gap-2">
+                    <div className="supply-intro flex items-center gap-2">
                       <img className="size-11 shrink-0" src={supplyIcon(row.key)} alt="" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-[#ffe183]">{row.name} <span className="font-num text-xs text-white/60">库存 {row.count} · 携带 {row.carried}</span></span>
-                        <span className="block truncate text-[11px] text-white/60">{row.desc} · 单价 ¥{fmtMoney(row.price)}</span>
+                        <span className="armory-supply-caption text-sm font-bold text-[#ffe183]">
+                          <span>{row.name}</span>
+                          <span className="font-num text-xs text-white/60">{english ? 'Carrying' : '携带'} {row.carried}</span>
+                        </span>
+                        <span className="block text-xs text-white/60">{row.desc}</span>
+                        {editing && shelf && <span className="supply-hint">{english
+                          ? `Supplies cash out on extraction. Up to ${CONSUMABLE_LIMITS.totalThrowables} throwables.`
+                          : `撤离后补给折现。投掷物最多 ${CONSUMABLE_LIMITS.totalThrowables} 个。`}</span>}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button type="button" className="armory-primary" disabled={save.stash < row.price} onClick={() => onAction({ type: 'buy', id: row.key })}>买入 ¥{fmtMoney(row.price)}</button>
+                    <PurchaseLine id={row.key} name={row.name} price={row.price} stock={row.count} stash={save.stash} onBuy={onAction} english={english} />
+                    <div className="supply-actions flex flex-wrap items-center gap-1.5">
                       <button type="button" className="armory-quiet armory-sell" disabled={row.count <= 0} onClick={() => onAction({ type: 'sell', target: { kind: 'supply', key: row.key } })}>卖出 ¥{fmtMoney(supplySellPrice(row.key))}</button>
                       {editing && <span className="ml-auto flex items-center gap-1">
-                        <button type="button" aria-label={`减少携带${row.name}`} className="armory-step" disabled={row.carried <= 0} onClick={() => onAction({ type: 'consumable', key: row.key, delta: -1 })}>−</button>
+                        {shelf && <span>{english ? 'Carry' : '携带'}</span>}
+                        <button type="button" aria-label={english ? `Carry fewer: ${translate(row.name)}` : `减少携带${row.name}`} className="armory-step" disabled={row.carried <= 0} onClick={() => onAction({ type: 'consumable', key: row.key, delta: -1 })}>−</button>
                         <span className="font-num min-w-5 text-center text-sm tabular-nums">{row.carried}</span>
-                        <button type="button" aria-label={`增加携带${row.name}`} className="armory-step" disabled={noStock || atMax} onClick={() => onAction({ type: 'consumable', key: row.key, delta: 1 })}>+</button>
+                        <button type="button" aria-label={english ? `Carry more: ${translate(row.name)}` : `增加携带${row.name}`} className="armory-step" disabled={noStock || atMax} onClick={() => onAction({ type: 'consumable', key: row.key, delta: 1 })}>+</button>
                       </span>}
                     </div>
                   </li>
@@ -218,16 +355,13 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
               </div>
               <div className="shop-intel">
                 <h3 title={shopItem.name}>{shopItem.name}</h3>
-                <p style={{ color: RARITY_COLORS[shopItem.rarity] }}>{RARITY_NAMES[shopItem.rarity]} · 在库 {ownedCount(shopItem.id)}</p>
+                <p style={{ color: RARITY_COLORS[shopItem.rarity] }}>
+                  {shopWeapon && <><WeaponClass id={shopWeapon.id} /> · </>}
+                  {RARITY_NAMES[shopItem.rarity]}
+                </p>
                 {shopWeapon ? <WeaponStats base={shopWeapon} tuned={shopWeapon} /> : <p>护甲 {shopItem.armor}</p>}
-                <div className="shop-purchase">
-                  <strong>¥{fmtMoney(shopItem.value)}</strong>
-                  <button type="button" className="armory-primary" aria-label={`购买 ${shopItem.name} ¥${fmtMoney(shopItem.value)}`}
-                    disabled={save.stash < shopItem.value} onClick={() => onAction({ type: 'buy', id: shopItem.id })}>
-                    {save.stash < shopItem.value ? '余额不足' : '购买'}
-                  </button>
-                </div>
               </div>
+              <PurchaseLine key={shopItem.id} id={shopItem.id} name={shopItem.name} price={shopItem.value} stock={ownedCount(shopItem.id)} stash={save.stash} onBuy={onAction} english={english} />
             </section>}
             <section className="shop-list-panel" aria-label={english ? 'Shop items' : '商店商品'}>
               <h3 className="shop-list-heading">{english ? 'Choose an item' : '选择商品'}</h3>
@@ -236,10 +370,14 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                   <li key={def.id}>
                     <button type="button" className="lobby-button shop-product"
                       aria-pressed={def.id === shopItem?.id} onClick={() => setShopSelection(def.id)}>
-                      <GearIcon id={def.id} className="size-8 shrink-0" />
+                      <GearIcon id={def.id} compact className="size-8 shrink-0" />
                       <span title={def.name}>
                         <strong>{def.name}{NEW_GUN_IDS.has(def.id) && <em className="shop-new-tag">{english ? 'New' : '新'}</em>}</strong>
-                        <small>{english ? 'Coins ' : '¥'}{fmtMoney(def.value)} · {english ? 'Owned' : '在库'} {ownedCount(def.id)}</small>
+                        <small className="gear-meta">
+                          {def.weapon && <WeaponClass id={def.weapon} />}
+                          <span>{english ? 'Coins ' : '¥'}{fmtMoney(def.value)}</span>
+                          <span title={english ? 'In stock' : '在库'}>{english?'Stock':'在库'} ×{ownedCount(def.id)}</span>
+                        </small>
                       </span>
                     </button>
                   </li>
@@ -250,22 +388,8 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
             </section>
           </div>
         ) : items.length ? (
-          <div className="space-y-3">
-            <div className="armory-filters" aria-label="装备筛选" role="group">
-              {editing ? (
-                <select aria-label={english ? 'Item category' : '装备分类'} value={category}
-                  onChange={e => { setCategory(e.target.value); setOwnedPage(0); }}>
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c === '全部' ? (english ? 'All gear' : '全部装备') : c}</option>)}
-                </select>
-              ) : CATEGORIES.map((c) => (
-                <button key={c} type="button" aria-pressed={category === c} className="armory-filter" onClick={() => { setCategory(c); setOwnedPage(0); }}>{c}</button>
-              ))}
-              <select aria-label="排序方式" value={sort} onChange={(e) => { setSort(e.target.value as SortBy); setOwnedPage(0); }} className="ml-auto min-h-8 rounded-md border border-white/20 bg-[#171b20] px-2 text-xs text-white/80">
-                <option value="value">按价值</option>
-                <option value="rarity">按稀有度</option>
-                <option value="name">按名称</option>
-              </select>
-            </div>
+          <div className="owned-counter space-y-3">
+            {!compact && gearFilters}
             {visibleOwned.length ? (
               <>
                 <div className="owned-browser">
@@ -277,8 +401,16 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                         const equipped = sameGear(selected[def.kind === 'armor' ? 'armor' : 'weapon'], item);
                         return <li key={[item.id, modsKey(gearMods(item)), ...armorModsOf(item)].join(':')}>
                           <button type="button" className="lobby-button shop-product" aria-pressed={sameGear(inspectedGear, item)} onClick={() => setInspected(item)}>
-                            <GearIcon id={item.id} className="size-9" />
-                            <span title={[def.name,gearLabel(item)].filter(Boolean).join(" · ")}><strong>{def.name}</strong><small>×{item.count} {gearLabel(item)} {equipped && (english ? 'Equipped' : '已配装')}</small></span>
+                            <GearIcon id={item.id} compact className="size-9" />
+                            <span title={[def.name,gearLabel(item)].filter(Boolean).join(" · ")}>
+                              <strong>{def.name}</strong>
+                              <small className="gear-meta">
+                                {def.weapon && <WeaponClass id={def.weapon} />}
+                                <span>×{item.count}</span>
+                                {equipped && <span>{english ? 'Equipped' : '已配装'}</span>}
+                                {!compact && gearLabel(item) && <span className="truncate">{gearLabel(item)}</span>}
+                              </small>
+                            </span>
                           </button>
                         </li>;
                       })}
@@ -292,18 +424,18 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                     const equipped = sameGear(selected[slot], item);
                     const mods = gearMods(item);
                     const aMods = armorModsOf(item);
-                    const availableMods = slot === 'weapon' ? tunesForWeapon(item.id!) : ARMOR_TUNE_TYPES;
                     const slots = slot === 'weapon' ? modSlots(item.id) : armorModSlots(item.id);
                     const activeCount = mods.length + aMods.length;
                     const full = activeCount >= slots;
                     const base = slot === 'weapon' ? WEAPONS[def.weapon!] : undefined;
                     const trait = base && weaponTrait(base.id);
+                    const identity = base && weaponIdentity(base.id, english ? 'en' : 'zh');
                     const passive = base && weaponPassiveLabel(base.id);
                     const sell = gearSellPrice(item);
                     const combo = weaponCombo(mods, base?.id);
                     const descriptions = <>
                       {combo && <span className="block text-xs">{english ? 'Combo' : '组合'} · {combo.name} · {combo.desc}</span>}
-                      {trait && <span className="block text-xs">{trait}</span>}
+                      {identity ? <span className="block break-words text-xs"><strong>{identity.name}</strong> · {identity.description}</span> : trait && <span className="block text-xs">{trait}</span>}
                       {passive && passive !== trait && <span className="block text-xs">{english ? 'Passive' : '先天'} · {passive}</span>}
                     </>;
                     return (
@@ -320,12 +452,12 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                               <span className="block truncate text-xs text-white/65">
                                 {RARITY_NAMES[def.rarity]}{slot === 'armor'
                                   ? ` · 护甲 ${characterArmor(character, armorValue(def.armor ?? 0, aMods))}`
-                                  : ` · ${weaponCategory(def.weapon ?? '')}`}
+                                  : <> · <WeaponClass id={def.weapon!} /></>}
                               </span>
                               {slot === 'weapon' && character.specialty.categories.includes(weaponCategory(def.weapon ?? '')) && (
                                 <span className="block truncate text-xs text-[#f5b82e]">武器专精</span>
                               )}
-                              {!editing && descriptions}
+                              {!editing && !compact && descriptions}
                             </span>
                           </span>
                           {equipped && <span className="armory-equipped">已配装</span>}
@@ -342,10 +474,10 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                           </summary>
                           <div className="armory-detail-body" data-weapon={!!base}>
                             <div className="armory-detail-stats">
-                              {editing && descriptions}
+                              {(editing || compact) && <div className="armory-prose">{descriptions}</div>}
                               {base && <WeaponStats base={base} tuned={gunWithMods(def.weapon!, mods) ?? base} />}
                               {base && <button type="button" className="armory-primary" aria-haspopup="dialog"
-                                onClick={() => setTuning(item)}>武器改装</button>}
+                                onClick={() => setTuning(item)}>{english ? 'Weapon tuning' : '武器改装'}</button>}
                               <div className="flex items-center gap-1 text-[11px] text-white/55">
                                 <span>{slot === 'weapon' ? '改造槽' : '护甲改装'}</span>
                                 {Array.from({ length: slots }, (_, i) => (
@@ -355,20 +487,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                               </div>
                             </div>
                             <div className="armory-detail-mods flex flex-wrap gap-1.5">
-                              {slot === 'weapon' ? (availableMods as TuneType[]).map((t) => {
-                                const price = tuningPrice(def, t);
-                                const active = mods.includes(t);
-                                const disabled = active || full || save.stash < price;
-                                return (
-                                  <button key={t} type="button" title={TUNE_DESCS[t]} aria-pressed={active} disabled={disabled}
-                                    className={cn('armory-mod', RISKY_TUNES.has(t) && 'armory-mod-risky')}
-                                    onClick={() => onAction({ type: 'tune', gear: item, mod: t })}>
-                                    <span className="armory-mod-name">{RISKY_TUNES.has(t) && <span className="mr-0.5 text-[#ff8a5c]">!</span>}{TUNE_LABELS[t]}</span>
-                                    <span className="armory-mod-tag font-num text-white/50">{TUNE_TAGS[t]}</span>
-                                    <span className="armory-mod-price font-num">¥{fmtMoney(price)}</span>
-                                  </button>
-                                );
-                              }) : (availableMods as ArmorTuneType[]).map((t) => {
+                              {slot === 'armor' && ARMOR_TUNE_TYPES.map((t) => {
                                 const price = tuningPrice(def, t);
                                 const active = aMods.includes(t);
                                 const disabled = active || full || save.stash < price;

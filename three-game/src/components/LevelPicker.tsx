@@ -1,15 +1,18 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useLocale } from '../i18n';
+import { translate, useLocale } from '../i18n';
 import ZoneReel, { recommendedBudget } from './ZoneReel';
 import { ENEMIES, fmtMoney } from '../game/data';
-import { RAID_MAPS, type RaidMapDef, type RaidMapId } from '../game/map';
+import type { RaidMapDef, RaidMapId } from '../game/map';
+import type { SaveData } from '../game/storage';
+import { onBedroomPath } from '../game/bedroom-route';
+import { CAMPAIGN_ZONES as zones, zoneLocked } from '../game/origin-progress';
+import { requiresCampaignRescue } from '../game/campaign-rescue';
 import { VEHICLES, type VehicleKind } from '../game/vehicles';
 import MapPreview3D, { MAP_MARKER_COLORS } from './MapPreview3D';
 import Portrait from './Portrait';
 import FlipCard from './FlipCard';
 import PageControls from './PageControls';
 
-const zones = RAID_MAPS.filter((level) => level.id !== 'vehicleRange').sort((a,b)=>a.requiredExtracts-b.requiredExtracts);
 
 /** 可驾驶载具的型号（去重），用于取代「几个点位」的计数说法。 */
 function driveableVehicles(map: ReturnType<RaidMapDef['build']>) {
@@ -22,8 +25,9 @@ function driveableVehicles(map: ReturnType<RaidMapDef['build']>) {
 }
 
 function BossBriefing({ bosses, zoneName, defeatedBosses }: { bosses: readonly (keyof typeof ENEMIES)[]; zoneName: string; defeatedBosses: readonly string[] }) {
+  const en = useLocale() === 'en';
   const [page, setPage] = useState(0);
-  if(!bosses.length)return <p>轻松探索 · 无首领巡逻</p>;
+  if(!bosses.length)return <p>{en ? 'Free exploration · No bosses' : '轻松探索 · 无首领巡逻'}</p>;
   const boss = ENEMIES[bosses[page]];
   const revealed = defeatedBosses.includes(boss.id);
   return (
@@ -34,7 +38,7 @@ function BossBriefing({ bosses, zoneName, defeatedBosses }: { bosses: readonly (
         <div>
           <h5>{revealed ? boss.name : '???'}</h5>
           <p>{'生命值 ' + (revealed ? boss.hp : '?') + ' · 护甲 ' + (revealed ? boss.armor : '?')}</p>
-          <p>{revealed ? boss.encounter?.warning : '击败首领后解锁情报'}</p>
+          <p>{revealed ? translate(boss.encounter?.warning ?? '') : en ? 'Defeat the boss to unlock intel.' : '击败首领后解锁情报'}</p>
         </div>
       </article>
       <PageControls page={page} pages={bosses.length} onPage={setPage} />
@@ -67,23 +71,34 @@ function ZoneIntel({ zone, vehicles, bosses, defeatedBosses }: {
   );
 }
 
-export default function LevelPicker({ selected, extracts, defeatedBosses, debugMode, onPick }: { selected: RaidMapId; extracts: number; defeatedBosses: readonly string[]; debugMode: boolean; onPick: (id: RaidMapId) => void }) {
+export default function LevelPicker({ selected, save, gentle, onPick }: { selected: RaidMapId; save: SaveData; gentle: boolean; onPick: (id: RaidMapId) => void }) {
+  const { defeatedBosses, linearClears } = save;
+  const english = useLocale() === 'en';
+  const isLocked = useCallback((level: RaidMapDef) => zoneLocked(level, save), [save]);
   const [markers, setMarkers] = useState(true);
-  const activeIndex = Math.max(0, zones.findIndex((level) => level.id === selected && (debugMode || extracts >= level.requiredExtracts)));
+  const activeIndex = Math.max(0, zones.findIndex((level) => level.id === selected && !isLocked(level)));
   const active = zones[activeIndex];
   const bosses = active.bosses ?? [active.boss];
   const hasRoyalPair = bosses.includes('duckKing') && bosses.includes('broodQueen') && defeatedBosses.includes('duckKing') && defeatedBosses.includes('broodQueen');
-  const map = useMemo(() => active.build(), [active]);
+  const map = useMemo(() => {
+    const area = active.build();
+    return gentle && active.id === 'bedroom'
+      ? { ...area, enemySpots: area.enemySpots.filter(spot => !onBedroomPath(spot)) } : area;
+  }, [active, gentle]);
   // Match in-game vehicle interaction eligibility and exclude hostile emplacements.
   const vehicles = useMemo(() => driveableVehicles(map), [map]);
-  const isLocked = useCallback((level: RaidMapDef) => !debugMode && extracts < level.requiredExtracts, [debugMode, extracts]);
+  const hint = !save.debugMode && !linearClears.includes(active.id)
+    ? requiresCampaignRescue(active.id)
+      ? english ? 'Defeat the boss, rescue your buddy, then extract.' : '击败首领、救出同伴，再成功撤离'
+      : english ? 'Defeat the boss, then extract.' : '击败首领后成功撤离'
+    : active.theme;
 
   return (
     <div className="war-table">
       <FlipCard mode="fade" className="war-table-chart" frontLabel="翻回战区地图" backLabel="查看战区情报"
         back={<ZoneIntel key={active.id} zone={active} vehicles={vehicles} bosses={bosses} defeatedBosses={defeatedBosses} />}
         front={(visible) => <>
-        <header className="pl-flip-heading"><h3>{active.name}</h3><p>{active.theme}</p></header>
+        <header className="pl-flip-heading"><h3>{active.name} · {linearClears.length}/{zones.length}</h3><p>{hint}</p></header>
         <div className="radar-screen">
           <MapPreview3D map={map} level={active} showMarkers={markers} revealedBosses={defeatedBosses} visible={visible} />
           <span className="radar-crosshair" aria-hidden="true" />
@@ -103,7 +118,7 @@ export default function LevelPicker({ selected, extracts, defeatedBosses, debugM
           )}
         </div>
         </>} />
-      <ZoneReel zones={zones} activeIndex={activeIndex} isLocked={isLocked} onPick={onPick} />
+      <ZoneReel zones={zones} completed={linearClears} activeIndex={activeIndex} isLocked={isLocked} onPick={onPick} />
     </div>
   );
 }

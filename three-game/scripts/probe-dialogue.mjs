@@ -451,6 +451,91 @@ check('captorReunions', () => {
   return { rescued: rescued.size, bilingualLines: rescued.size * 4, defaults, palaceReunion: true };
 });
 
+check('hauntRescue', () => {
+  const key = 'story.haunt.exit';
+  pair('story.haunt.ticketJoke');
+  const [zh,en] = pair(key);
+  assert(zh === '快被吓死了！' && en === 'That nearly scared the stuffing out of me!', 'haunt line changed');
+  let dx = 0, dy = 0, tap = false;
+  const control = {
+    touchMode: false, mouseX: -999, held: new Set(), layout: touchLayout(1, 1),
+    consume(action) { if (action !== 'interact' || !tap) return false; tap = false; return true; },
+    moveVec(out) { out.x = dx; out.y = dy; }, firing: () => false, aimActive: () => false,
+  };
+  const g = new Game({play(){},beep(){}}, control);
+  const paths = {};
+  for (const side of ['south','east']) {
+    g.startRaid('knife', false, 'playland', 'duck');
+    g.enemies.length = 0; // isolate the route, not the map, nav mesh or follower
+    const a = g.rescueBuddy, p = g.player;
+    const room = g.map.floors.find(f => f.name === '缝影鬼屋');
+    assert(a?.characterId === 'hamster' && !a.rescued && a.x > room.x && a.x < room.x + room.w &&
+      a.y > room.y && a.y < room.y + room.h, 'Chestnut must start locked in the room');
+    p.x = 2700; p.y = 690;
+    let first, speaking = false, count = 0;
+    function step() {
+      const x = a.x, y = a.y;
+      g.update(1/60);
+      assert(Math.hypot(a.x - x, a.y - y) < 9, 'follower teleported on ' + side);
+      const line = g.dialogue.line;
+      if (line?.key === key) {
+        assert(a.rescued && line.speaker === 'hamster', 'wrong speaker or not rescued');
+        assert(side === 'east' ? a.x >= 2900 : a.y >= 565, 'haunt line inside or wrong exit');
+        if (!speaking) { count++; first ??= [a.x, a.y].map(Math.round); }
+      }
+      speaking = line?.key === key;
+    }
+    function walk(x,y) {
+      for (let frame = 0; frame < 180; ++frame) {
+        const dist = Math.hypot(x-p.x,y-p.y);
+        if (dist < 5) break;
+        dx = (x-p.x)/dist; dy = (y-p.y)/dist;
+        step();
+      }
+      dx = dy = 0;
+      assert(Math.hypot(x-p.x,y-p.y) < 6, 'player blocked on ' + side + ' at ' + [p.x,p.y]);
+    }
+    const wait = frames => { for (let i=0;i<frames;i++) step(); };
+    walk(2700,440); wait(12);
+    assert(g.nearRescue, 'no interact prompt');
+    tap = true; wait(35); tap = true; wait(10);
+    assert(!a.rescued && a.progress === 0 && !count, 'cancel freed captive');
+    tap = true; wait(106);
+    assert(!a.rescued && !count, 'unlocked too early');
+    wait(8);
+    assert(a.rescued && !count, 'not freed or premature speech');
+    if (side === 'east') { walk(2700,398); walk(2810,398); walk(2810,440); walk(2975,440); }
+    else walk(2700,745);
+    wait(180);
+    assert(count === 1, 'missing dialogue after ' + side + ' crossing, buddy at ' + [a.x,a.y]);
+    if (side === 'south') { walk(2700,410); wait(48); walk(2700,745); wait(108); }
+    assert(count === 1, 'second exit repeated the line');
+    paths[side] = first;
+    g.finish(side === 'south' ? 'dead' : 'extract');
+    assert(g.buildResult().rescuedCharacter === (side === 'south' ? undefined : 'hamster'), 'rescue settlement');
+  }
+  g.startRaid('knife', false, 'playland', 'duck', undefined, undefined, [], ['duck','hamster']);
+  assert(!g.rescueBuddy && !g.hauntShelter && !g.dialogue.line, 'unlocked companion duplicated');
+  g.startRaid('knife', false, 'island', 'duck');
+  assert(g.rescueBuddy?.characterId === 'chick' && !g.hauntShelter, 'cross-map rescue leaked');
+  return paths;
+});
+
+check('parkTicketDialogue', () => {
+  for (const step of ['locked','found','claimed']) {
+    const d = new RaidDialogue(), key = 'story.park.ticket.' + step;
+    pair(key);
+    d.parkTicket('duck',step);
+    d.update(.25,false,false);
+    assert(d.line?.key === key && d.line.speaker === 'duck','wrong ticket bark');
+    d.update(10,false,false);
+    d.parkTicket('duck',step);
+    d.update(.25,false,false);
+    assert(!d.line,'repeated ticket bark');
+  }
+  return { stages:3, oncePerRaid:true };
+});
+
 check('textTable', () => {
   const keys = Object.keys(DIALOGUE_TEXT);
   const orphans = keys.filter(k => !reachable.has(k));
@@ -890,3 +975,4 @@ const { results, problems } = await import(
 const all = [...sourceProblems, ...problems];
 console.log(JSON.stringify({ results, sourceProblems, problems, problemsAll: all.length ? all : [] }, null, 2));
 assert.deepEqual(all, []);
+

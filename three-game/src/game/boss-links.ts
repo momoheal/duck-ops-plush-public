@@ -14,9 +14,9 @@ type LinkSpec = [name: string, cue: string, colour: string, seconds: number];
 export const BOSS_LINKS = {
   harvest:       ['回垄风', '换到刚割过的麦垄', '#ffd45c', 1.65],
   goose:         ['脚印回响', '别踩回三次震地的脚印', '#ffb868', 1.55],
-  blackSail:     ['退潮漩涡', '横跨蓝绳，避开回流', '#66e4ff', 1.7],
+  blackSail:     ['退潮漩涡', '翻滚横穿拖索可扯断它，也可离开危险区', '#66e4ff', 1.7],
   harborBoss:    ['铁钩收缆', '离开身后的拖索', '#79d3ff', 1.45],
-  foundryBoss:   ['炉心回压', '躲进内圈或实墙后', '#ff975d', 1.9],
+  foundryBoss:   ['炉心回压', '站稳泄压钮，或退出热圈躲到实墙后', '#ff975d', 1.9],
   broodQueen:    ['绒线哺育', '踩断绿线，阻止幼崽披甲', '#9ff4b6', 3.4],
   frostMarshal:  ['冰室封冻', '走出缺口或打破一块冰', '#9ce8ff', 2.3],
   ironGuard:     ['铁幕换防', '抢占任一绿扣，打断换防', '#94f7c9', 2.2],
@@ -28,6 +28,12 @@ export const BOSS_LINKS = {
 } satisfies Partial<Record<EnemyType, LinkSpec>>;
 
 type LinkId = keyof typeof BOSS_LINKS;
+
+/** Optional counters leave the original danger geometry and fallback in place. */
+export const BOSS_COUNTERS = {
+  blackSail: { kind:'roll-seam', grace:.2, stun:1.15, success:'拖索扯断！' },
+  foundryBoss: { kind:'hold-vent', hold:[.48,.58], radius:28, speed:30, stun:1.6, success:'泄压成功！' },
+} as const;
 export interface BossLink {
   id: LinkId;
   age: number;
@@ -38,6 +44,8 @@ export interface BossLink {
   units?: Enemy[];
   ice?: Icewall[];
   still: number;
+  counterHold?: number;
+  priorPlayer?: Point;
   face?: number;
   locked?: boolean;
   start: Point;
@@ -55,6 +63,16 @@ function nearSeam(p: Point, {a,b,width}: Seam) {
   const dx=b.x-a.x, dy=b.y-a.y;
   const f=((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy || 1);
   return dist(p,along(a,b,Math.max(0,Math.min(f,1)))) <= width*.5;
+}
+
+function crossesTowline(from:Point,to:Point,{a,b}:Seam) {
+  const dx=b.x-a.x,dy=b.y-a.y, span=dx*dx+dy*dy;
+  if (span<1) return false;
+  const pre=dx*(from.y-a.y)-dy*(from.x-a.x), post=dx*(to.y-a.y)-dy*(to.x-a.x);
+  if (!pre || pre*post>0) return false;
+  const hit=along(from,to,pre/(pre-post));
+  const t=((hit.x-a.x)*dx+(hit.y-a.y)*dy)/span;
+  return t>=0 && t<=1;
 }
 
 /** Called while the original warning geometry still exists. */
@@ -82,6 +100,7 @@ export function beginBossLink(g: Game, e: Enemy, additions?: Enemy[]) {
     case 'blackSail': {
       if (!e.tideTarget || e.castSkill==='summon') return;
       const target=pos(e.tideTarget);
+      c.priorPlayer=pos(p);
       // Remaining crew tow their own lines to the old anchor; no live homing.
       c.seams.push({a:pos(e),b:target,width:62});
       for (const mate of g.enemies.filter(m=>m.pirate&&!m.dead&&dist(m,target)<360).slice(0,2))
@@ -93,9 +112,21 @@ export function beginBossLink(g: Game, e: Enemy, additions?: Enemy[]) {
       if (!e.linkTrail?.length) return;
       c.seams.push({a:e.linkTrail[0], b:pos(e), width:74});
       break;
-    case 'foundryBoss':
-      c.circles.push(spot(e,phase.range+74,phase.range*.73));
+    case 'foundryBoss': {
+      const inner=phase.range*.73, {radius,hold}=BOSS_COUNTERS.foundryBoss;
+      c.counterHold=hold[g.difficulty==='hero'?1:0];
+      c.circles.push(spot(e,phase.range+74,inner));
+      // Place the optional vent just inside the safe eye, on a walkable,
+      // visible lane. Never promise a counter when no unblocked site exists.
+      const offset=inner-radius-8;
+      if (offset>e.r+radius+12) for (const turn of [0,Math.PI/3,-Math.PI/3,2*Math.PI/3,-2*Math.PI/3,Math.PI]) {
+        const a=angle+turn, node={x:e.x+Math.cos(a)*offset,y:e.y+Math.sin(a)*offset};
+        if (g.nav.isOpen(node.x,node.y) && g.squadSpace(node.x,node.y,p.r+2) && seen(g,node,e)) {
+          c.buttons.push(spot(node,radius)); break;
+        }
+      }
       break;
+    }
     case 'broodQueen':
       if (!additions?.length) return;
       c.units=additions.filter(unit=>!unit.dead&&!unit.def.boss);
@@ -164,7 +195,8 @@ export function beginBossLink(g: Game, e: Enemy, additions?: Enemy[]) {
     }
   }
   e.link=c;
-  g.msg(name+' · '+(c.locked?'先离开王印，再回踩':cue), colour);
+  const hint=key==='foundryBoss'&&!c.buttons.length?'退出热圈或躲到实墙后':cue;
+  g.msg(name+' · '+(c.locked?'先离开王印，再回踩':hint), colour);
   g.sfx.beep(585);
 }
 
@@ -206,7 +238,23 @@ export function tickBossLink(g: Game, e: Enemy, dt: number): boolean {
     c.still=free && Math.hypot(p.vx,p.vy)<12 && p.rollT<=0 ? c.still+dt : 0;
     if (c.still>=.5) return success('静默成功！');
   }
-  if (c.buttons.length) {
+  if (c.id==='blackSail') {
+    const prior=c.priorPlayer;
+    c.priorPlayer=pos(p);
+    if (prior && c.age<c.duration && free && p.rootT<=0 && p.rollT>0 &&
+      c.age>=BOSS_COUNTERS.blackSail.grace && dist(prior,p)<=Math.max(14,dt*850) &&
+      c.seams.some(seam=>crossesTowline(prior,p,seam)) && seen(g,c.start,p)) {
+      return success(BOSS_COUNTERS.blackSail.success,BOSS_COUNTERS.blackSail.stun);
+    }
+  }
+  if (c.age<c.duration && c.id==='foundryBoss') {
+    const vent=BOSS_COUNTERS.foundryBoss, button=c.buttons[0];
+    const holding=free && !!button && dist(p,button)<=button.radius &&
+      p.rootT<=0 && p.rollT<=0 && Math.hypot(p.vx,p.vy)<=vent.speed && seen(g,p,button);
+    c.still=holding?c.still+dt:0;
+    if (c.still>=(c.counterHold??vent.hold[g.difficulty==='hero'?1:0])) return success(vent.success,vent.stun);
+  }
+  if (c.buttons.length && c.id!=='foundryBoss') {
     const touching=c.buttons.some(node=>dist(node,p)<=node.radius);
     if (c.locked && !touching) {
       c.locked=false;

@@ -74,6 +74,18 @@ const mausoleum = song(66, 60, harmonic, 'horn', 2, '1645132514674511',
   '1---35-- 6--8--63 4---1-46 5------. 8---35-8 A--9-75. 6--4--2- 7----... ' +
   '8---5-38 6---4-18 8--36--- 7----.24 6--8-415 7---2-7- 8---5-3- 1----...');
 
+// A lights-out toy-piano/harp lullaby, and a spry felt-cat motif that
+// answers it in short minor sixths. Original score, no samples or requests.
+const bedroom = song(67, 65, ionian, 'whistle', 1, '16345125',
+  '3--5-. 8---65 3--21. 4---6- 7--53. 6---48 9--7-4 5---..');
+const cookieCat = song(113, 60, dorian, 'cello', 2, '17435145',
+  '1-3.58 7-.542 6-4.68 3-.421 5-8.95 1-.358 4-6.8A 5-.21.', 1);
+const sceneTexture = {
+  bedroom: { seat:'chime', tones:[7,9,7,11], bars:[0,3,5], amp:.046 },
+  skerries: { seat:'harp', tones:[4,7,9,7], bars:[0,3,5], amp:.060 },
+  playland: { seat:'chime', tones:[11,9,7,9], bars:[1,4,6], amp:.049 },
+} satisfies Record<string, { seat:Seat; tones:number[]; bars:number[]; amp:number }>;
+
 export const TRACKS = {
   menu: song(76, 62, dorian, 'whistle', 1, '1473154714743617',
     '.3--5-8- 6---45-6 7---.247 5--3--2. 1---.358 9---7-5- 6--4-1-6 7----... ' +
@@ -86,6 +98,7 @@ export const TRACKS = {
   skerries, skerriesFight: battle(skerries), spool, spoolFight: battle(spool),
   playland, playlandFight: battle(playland), desert, desertFight: battle(desert),
   airbase, airbaseFight: battle(airbase),
+  bedroom, bedroomFight: battle(bedroom), bossCookieCat: cookieCat,
   bossGoose: song(112, 58, minor, 'horn', 1, '14751645',
     '1--5.358 6--4-6-8 7--42-47 5---.235 8--5.58A 8---6-53 4--816-4 5--2--..', 2),
   bossCaptain: song(109, 60, dorian, 'strings', 3, '1743174517346157',
@@ -118,6 +131,7 @@ const wrap = (n: number, floor: number, range: number) =>
 export function orchestrate(key: MusicKey): Entry[] {
   const s = TRACKS[key];
   const playful = key === 'spool' || key === 'playland';
+  const texture = sceneTexture[key as keyof typeof sceneTexture];
   const unit = 30 / s.bpm, bars = s.chords.length, w = s.width, drive = s.energy;
   const pitch = (d: number) => s.root + s.mode[wrap(d, 0, 7)] + Math.floor(d / 7) * 12;
   const voices: Entry[] = [];
@@ -171,6 +185,15 @@ export function orchestrate(key: MusicKey): Entry[] {
       }
       if (bar % 4 === 0 || (high && bar % 2 === 0)) cue('drum', start, 0, 1, high ? .18 : .12);
       if ((bar + 1) % 8 === 0) cue('swell', start + w - 3, 0, 3, .077);
+    }
+    if (texture && texture.bars.includes(bar % 8)) {
+      // A sparse, tonic-relative room accent; never competes with the lead.
+      const degree = wrap(root + texture.tones[bar % 4], 4, 9);
+      cue(texture.seat, start + w * .73, degree, Math.min(2.2, w * .26), texture.amp);
+    }
+    if (key === 'bossCookieCat' && bar % 2 === 0) {
+      cue('harp', start + w * .74, wrap(root + 5, 1, 7), .7, .083);
+      cue('chime', start + w * .87, wrap(root + 2, 7, 7), .66, .042);
     }
     if (playful) {
       cue('cello', start + 3, wrap(root + 4, -12, 7), .81, .143);

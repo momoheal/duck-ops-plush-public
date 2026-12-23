@@ -13,7 +13,7 @@ export type TuneType =
   | 'blast' | 'heavy' | 'cluster';
 
 /** Negative mods cost something in exchange for raw output; the UI flags them. */
-export const RISKY_TUNES: ReadonlySet<TuneType> = new Set<TuneType>(['overload']);
+export const RISKY_TUNES: ReadonlySet<TuneType> = new Set<TuneType>(['drum', 'overload']);
 export type ArmorTuneType = 'regen' | 'cap' | 'plate' | 'aegis';
 export type SupplyKey = 'bandages' | 'medkits' | ThrowableId;
 
@@ -137,7 +137,7 @@ export const TUNE_TYPES: TuneType[] = [
 ];
 
 export const TUNE_LABELS: Record<TuneType, string> = {
-  damage: '高装药', mag: '扩容弹匣', quick: '快速弹夹',
+  damage: '高装药', mag: '扩容弹匣', quick: '快装弹匣',
   trigger: '轻量扳机', rapid: '轻量复进', stable: '稳定枪机', drum: '扩容弹鼓', pierce: '穿甲弹', overload: '过载枪机',
   choke: '收束器', auto: '自动化枪机',
   scope: '战术准镜', match: '竞赛枪管', bolt: '快拉枪机',
@@ -146,29 +146,29 @@ export const TUNE_LABELS: Record<TuneType, string> = {
 };
 export const TUNE_DESCS: Record<TuneType, string> = {
   damage: '直击伤害 +12%',
-  mag: '弹匣容量 +50%',
-  quick: '装填时间 −40%',
-  trigger: '射速 +30%（手枪专属）',
+  mag: '容量 +35% · 装填时间 +10%（供弹件，互斥）',
+  quick: '装填时间 −30% · 容量不变（供弹件，互斥）',
+  trigger: '射速 +30%',
   rapid: '射速 +20%',
   stable: '后坐 −35% · 镜头震动 −20%',
-  drum: '弹匣容量 +100%（冲锋枪/霰弹/机枪专属）',
+  drum: '容量 +85% · 装填时间 +25% · 每次尝试射击有 3.5% 概率卡壳（供弹件，互斥）',
   pierce: '穿透 +2',
-  overload: '射速 +40%，但每发有 8% 概率卡壳空放（高风险）',
+  overload: '射速 +40% · 每次尝试射击有 8% 概率卡壳；叠加风险最高 10%',
   choke: '散布 −45%（霰弹枪专属）',
   auto: '射速 ×1.8 · 单发伤害 −25% · 散布 +15%（霰弹枪转全自动）',
   scope: '散布 −40% · 射程 +15%',
-  match: '散布 −20% · 射程 +12%（狙击/精确射手专属）',
+  match: '散布 −20% · 射程 +12%',
   bolt: '射速 +35% · 装填 −20%（狙击/精确射手专属）',
-  belt: '弹匣容量 +75%（机枪专属）',
+  belt: '容量 +75% · 装填时间 +18% · 不增加卡壳概率（供弹件，互斥）',
   blast: '爆炸伤害 +18% · 爆炸半径 +12%',
   heavy: '直击无视 30% 敌人护甲 · 对载具直击伤害 +15%',
   cluster: '爆炸范围 +45% · 爆炸伤害、直击 −15%',
 };
 export const TUNE_TAGS: Record<TuneType, string> = {
-  damage: '直击+12%', mag: '弹匣+50%', quick: '装填−40%',
-  trigger: '射速+30%', rapid: '射速+20%', stable: '后坐−35%', drum: '弹匣+100%', pierce: '穿透+2', overload: '射速+40%·会卡壳',
+  damage: '直击+12%', mag: '容量+35%·装填较慢', quick: '装填−30%',
+  trigger: '射速+30%', rapid: '射速+20%', stable: '后坐−35%', drum: '容量+85%·会卡壳', pierce: '穿透+2', overload: '射速+40%·会卡壳',
   choke: '散布−45%', auto: '全自动', scope: '准镜', match: '散布−20%', bolt: '射速+35%',
-  belt: '弹匣+75%', blast: '爆炸+18%', heavy: '破甲30%', cluster: '范围+45%',
+  belt: '容量+75%·装填较慢', blast: '爆炸+18%', heavy: '破甲30%', cluster: '范围+45%',
 };
 
 export interface WeaponCombo { id: string; name: string; desc: string }
@@ -195,6 +195,7 @@ export function signatureCombo(id: string) {
 }
 
 export function weaponCombo(mods: TuneType[], id?: string): WeaponCombo | undefined {
+  mods = normalizeWeaponMods(mods, id);
   const signature = id ? SIGNATURE_COMBOS[id] : undefined;
   if (signature && signature.needs.every((mod) => mods.includes(mod))) return signature.combo;
   const set = new Set(mods);
@@ -219,6 +220,8 @@ const weaponId = (id: string) => id.startsWith('w_') ? id.slice(2) : id;
 
 export const WEAPON_CACHE_LOOT: readonly (readonly [string, number])[] = [
   ['bubbleWhale', 5], ['mendBunny', 3], ['starLoom', 1.8],
+  ['mintRay', 2.1], ['ribbonKoi', 2.0],
+  ['petalFan', 3.4], ['moonBeacon', 1.9], ['honeyHummer', 2.4],
   ['smg', 20], ['mp9', 14], ['shotgun', 15], ['rifle', 16], ['ak', 13],
   ['lmg', 7], ['sniper', 5], ['dmr', 4.5],
   ['m1911', 8], ['revolver', 6], ['s12k', 7], ['mini14', 5], ['sr25', 3.5], ['m79', 3], ['m32', 1.5],
@@ -231,10 +234,24 @@ export const WEAPON_CACHE_LOOT: readonly (readonly [string, number])[] = [
  * one-size-fits-all spread. Universal picks stay (damage/mag/reload) so any gun
  * can still be pushed toward DPS, but the rest is what makes the class feel unique.
  */
+// Workshop extras are additive: older compatible upgrades remain installed.
+const MODEL_WORKSHOP_EXTRAS: Partial<Record<string, readonly TuneType[]>> = {
+  pistol:['stable'], m1911:['pierce'], blackstar:['scope'], glock:['rapid'],
+  smg:['scope'], mp9:['trigger'], frostmp9:['pierce'],
+  rifle:['stable'], m4legend:['stable'], hk416:['stable'], aug:['match'], famas:['trigger'], qbz:['match'],
+  shotgun:['stable'], s12k:['rapid'], aa12:['stable'], ironbreaker:['match'],
+  mini14:['rapid'], sr25:['stable'], awmlegend:['stable'], barrett:['overload'],
+};
 export function tunesForWeapon(id: string): TuneType[] {
-  const w = WEAPONS[weaponId(id)];
+  const key = weaponId(id);
+  const allowed = familyTunes(key);
+  return [...new Set([...allowed, ...(MODEL_WORKSHOP_EXTRAS[key] ?? [])])];
+}
+
+function familyTunes(id: string): TuneType[] {
+  const w = WEAPONS[id];
   if (!w) return [];
-  const category = weaponCategory(weaponId(id));
+  const category = weaponCategory(id);
   const common: TuneType[] = ['damage', 'mag', 'quick'];
   if (w.lootAmmo || category === '毛绒玩具') return common;
   if (w.blast) return [...common, 'blast', 'heavy', 'cluster'];
@@ -257,15 +274,31 @@ export function armorModSlots(id: string): number {
   return /armor[56]$/.test(id) ? 3 : 2;
 }
 
+// Only one feed upgrade may occupy a weapon at once. Old saves keep the
+// specialist/highest-investment option without disturbing unrelated upgrades.
+const FEED_PRIORITY: readonly TuneType[] = ['drum', 'belt', 'mag', 'quick'];
+
+export function feedTuneConflict(installed: readonly TuneType[], next: TuneType): TuneType | undefined {
+  if (!FEED_PRIORITY.includes(next)) return;
+  return FEED_PRIORITY.find(mod => mod !== next && installed.includes(mod));
+}
+
+function normalizeWeaponMods(mods: readonly TuneType[], id?: string) {
+  const allowed = id === undefined ? TUNE_TYPES : tunesForWeapon(id);
+  const unique = mods.filter((mod, i) => allowed.includes(mod) && mods.indexOf(mod) === i);
+  const feed = FEED_PRIORITY.find(mod => unique.includes(mod));
+  const filtered = unique.filter(mod => mod === feed || !FEED_PRIORITY.includes(mod));
+  return id === undefined ? filtered : filtered.slice(0, modSlots(id));
+}
+
 /** Older saves stored a single `mod`; everything now reads through this. */
 export function gearMods(item: GearItem | undefined): TuneType[] {
   if (!item) return [];
   const def = WEAPONS[weaponId(item.id)];
   if (!def) return [];
   const legacy = (item as GearItem & { mod?: TuneType }).mod;
-  const allowed = tunesForWeapon(item.id);
   const list = Array.isArray(item.mods) ? item.mods : legacy ? [legacy] : [];
-  return list.filter((mod, i) => allowed.includes(mod) && list.indexOf(mod) === i).slice(0, modSlots(item.id));
+  return normalizeWeaponMods(list, item.id);
 }
 
 export function armorModsOf(item: GearItem | undefined): ArmorTuneType[] {
@@ -287,8 +320,10 @@ export function changeWeaponMods(source: GearItem, action: WeaponTuneAction): Ge
   const installed = gearMods(source);
   let mods: TuneType[];
   if (action.type === 'tune') {
-    if (!tunesForWeapon(source.id).includes(action.mod) || installed.includes(action.mod) || installed.length >= modSlots(source.id)) return;
-    mods = [...installed, action.mod];
+    if (!tunesForWeapon(source.id).includes(action.mod) || installed.includes(action.mod)) return;
+    const conflict = feedTuneConflict(installed, action.mod);
+    if (!conflict && installed.length >= modSlots(source.id)) return;
+    mods = [...installed.filter(mod => mod !== conflict), action.mod];
   } else {
     mods = action.type === 'resetTunes' ? [] : installed.filter((mod) => mod !== action.mod);
     if (mods.length === installed.length) return;
@@ -302,27 +337,29 @@ export function gearLabel(item: GearItem | undefined): string {
 }
 
 export function modWeapon(base: WeaponDef, mods: TuneType[]): WeaponDef {
+  mods = normalizeWeaponMods(mods, base.id);
   const def: WeaponDef = { ...base, blast: base.blast ? { ...base.blast } : undefined };
   for (const mod of mods) {
     if (mod === 'damage') def.dmg *= 1.12;
-    else if (mod === 'mag') def.mag = Math.round(def.mag * 1.5);
-    else if (mod === 'quick') def.reload *= 0.6;
+    else if (mod === 'mag') { def.mag = Math.round(def.mag * 1.35); def.reload *= 1.1; }
+    else if (mod === 'quick') def.reload *= 0.7;
     else if (mod === 'trigger') def.rate *= 1.3;
     else if (mod === 'rapid') def.rate *= 1.2;
     else if (mod === 'stable') { def.kick *= 0.65; def.shake *= 0.8; }
-    else if (mod === 'drum') def.mag = Math.round(def.mag * 2);
+    else if (mod === 'drum') { def.mag = Math.round(def.mag * 1.85); def.reload *= 1.25; def.jamChance = (def.jamChance ?? 0) + .035; }
     else if (mod === 'pierce') def.pierce += 2;
     else if (mod === 'choke') def.spread *= 0.55;
     else if (mod === 'auto') { def.rate *= 1.8; def.dmg *= 0.75; def.spread *= 1.15; }
     else if (mod === 'scope') { def.spread *= 0.6; def.range *= 1.15; }
     else if (mod === 'match') { def.spread *= .8; def.range *= 1.12; }
     else if (mod === 'bolt') { def.rate *= 1.35; def.reload *= 0.8; }
-    else if (mod === 'belt') def.mag = Math.round(def.mag * 1.75);
+    else if (mod === 'belt') { def.mag = Math.round(def.mag * 1.75); def.reload *= 1.18; }
     else if (mod === 'overload') { def.rate *= 1.4; def.jamChance = (def.jamChance ?? 0) + 0.08; }
     else if (mod === 'blast' && def.blast) { def.blast.dmg *= 1.18; def.blast.radius *= 1.12; }
     else if (mod === 'heavy') def.antiArmor = Math.max(def.antiArmor ?? 0, .3);
     else if (mod === 'cluster' && def.blast) { def.blast.radius *= 1.45; def.blast.dmg *= 0.85; def.dmg *= 0.85; }
   }
+  if (def.jamChance !== undefined) def.jamChance = Math.min(def.jamChance, .10);
   // Mod combos: two specific mods on the same gun unlock an extra perk and tag the weapon.
   const combo = weaponCombo(mods, base.id);
   if (combo) {
@@ -374,11 +411,13 @@ export function sameGear(a: GearItem | undefined, b: GearItem) {
 
 export function availableGear(warehouse: Warehouse): RaidGear {
   const { items, supplies, selected } = warehouse;
-  const armed = raidGearItems(selected).every((gear) => items.some((item) => sameGear(gear, item)));
   const consumables = clampCarryToStock(normalizeConsumables(selected.consumables), normalizeSupplies(supplies));
-  if (armed) return { ...selected, consumables };
-  // A lost weapon must not silently erase the consumable part of a custom kit.
-  return consumableCount(consumables) > 0 ? { consumables } : {};
+  // Weapon, armor and stock are independent cards. A missing item clears only its own slot.
+  return {
+    weapon: items.find((item)=>sameGear(selected.weapon,item)),
+    armor: items.find((item)=>sameGear(selected.armor,item)),
+    consumables,
+  };
 }
 
 export function raidGearItems(gear: RaidGear): GearItem[] {
@@ -422,9 +461,9 @@ export function changeStock(items: GearStack[], gear: GearItem, delta: number): 
 }
 
 const TUNE_PRICE_PERCENT: Record<TuneType | ArmorTuneType, number> = {
-  damage: 36, match: 28, mag: 18, belt: 27, drum: 37,
+  damage: 36, match: 28, mag: 24, belt: 36, drum: 50,
   rapid: 22, trigger: 30, bolt: 40, overload: 46, auto: 44,
-  quick: 32, stable: 20, pierce: 26, choke: 24, scope: 23,
+  quick: 14, stable: 20, pierce: 26, choke: 24, scope: 23,
   blast: 42, heavy: 50, cluster: 34,
   regen: 22, cap: 30, plate: 37, aegis: 46,
 };

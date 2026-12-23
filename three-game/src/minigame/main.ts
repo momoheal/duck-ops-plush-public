@@ -21,7 +21,7 @@ import { Music, trackFor } from '../game/music';
 import { LOADOUTS, findLoadout } from '../game/data';
 import { getRaidMap, type RaidMapId } from '../game/map';
 import { awardExtractionXp, staleDeployment, xpDeployment } from '../game/character-xp';
-import { rescuedIds } from '../game/rescue';
+import { extractedRoster } from '../game/rescue';
 import { insertScore, loadSave, writeSave, type SaveData, type ScoreEntry } from '../game/storage';
 import { changeStock, moveSupplies, normalizeSupplies } from '../game/warehouse';
 import { VEHICLES } from '../game/vehicles';
@@ -279,7 +279,7 @@ game.onGameOver = (r: RaidResult) => {
     rank = res.rank;
   }
   const { characterXp, lastXpRaid } = awardExtractionXp(s, r);
-  const unlockedCharacters = ok ? [...new Set([...s.unlockedCharacters, ...rescuedIds(r.rescuedCharacter)])] : s.unlockedCharacters;
+  const unlockedCharacters = extractedRoster(s.unlockedCharacters, r);
   commit({
     ...s, characterXp, lastXpRaid, stash, scores, unlockedCharacters,
     extracts: s.extracts + (ok ? 1 : 0),
@@ -474,7 +474,7 @@ function loop() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.font = `700 ${Math.round(Math.min(W, H) * 0.06)}px "PingFang SC", sans-serif`;
-      ctx.fillText('小鸭特攻', W / 2, H / 2 - 30);
+      ctx.fillText('鸭鸭快撤！', W / 2, H / 2 - 30);
       ctx.fillStyle = '#f2efe6';
       ctx.font = `400 ${Math.round(Math.min(W, H) * 0.035)}px "PingFang SC", sans-serif`;
       ctx.fillText('当前微信版本不支持 WebGL2，无法启动 3D 画面。', W / 2, H / 2 + 10);

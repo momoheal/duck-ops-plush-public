@@ -1,3 +1,6 @@
+import { keepsakeIcon } from './keepsake-icons';
+import { feltPatch } from './felt-patch-icons';
+
 const art = {
   black_key: new URL('../assets/skerries/black_key.svg', import.meta.url).href,
   gold_captain_hat: new URL('../assets/skerries/gold_captain_hat.svg', import.meta.url).href,
@@ -17,5 +20,8 @@ const legacyIcons: Record<string, keyof typeof art> = {
 };
 
 export function supplyIcon(id?: string): string | undefined {
-  return id ? art[(legacyIcons[id] ?? id) as keyof typeof art] : undefined;
+  if (id?.startsWith('snug:')) return keepsakeIcon(id.slice(5));
+  if (!id) return;
+  const key = legacyIcons[id] ?? id;
+  return (key === 'bandages' || key === 'medkits' ? feltPatch(key) : undefined) ?? art[key as keyof typeof art];
 }

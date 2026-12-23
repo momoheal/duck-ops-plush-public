@@ -1,17 +1,21 @@
-import { CHARACTERS, type CharacterId } from './data';
+import { CHARACTERS, WEAPONS, type CharacterId } from './data';
 import { F_BULLET, F_MOVE, F_SIGHT, getRaidMap, type RaidMapId } from './map';
 import { segCircle } from './physics';
 import { RESCUE_KITS } from './rescue';
 import type { Game, Enemy } from './game';
 
 export const SQUAD_LIMIT = 2;
+const permanentCrew = CHARACTERS.filter(({ id }) => id !== 'duck').map(({ id }) => id);
+export const SQUAD_RESCUE_TOTAL = permanentCrew.length;
+export const squadRescueCount = (unlocked: readonly CharacterId[]) => permanentCrew.filter(id => unlocked.includes(id)).length;
+export const squadUnlocked = (unlocked: readonly CharacterId[]) => squadRescueCount(unlocked) === SQUAD_RESCUE_TOTAL;
 export function squadEligible(id: RaidMapId) {
   return id !== 'vehicleRange' && (getRaidMap(id).bosses?.length ?? 1) > 1;
 }
 
 // Neither storage nor a caller can recruit an unreleased/locked character, clone the
 // leader, or bypass the two support slots. Preserve the player's assignment order.
-export function squadRoster(value: unknown, leader: CharacterId, unlocked: readonly CharacterId[]) {
+export function squadRoster(value: unknown, leader: CharacterId | undefined, unlocked: readonly CharacterId[]) {
   const list: CharacterId[] = [];
   if (Array.isArray(value)) for (const id of value) {
     if (id !== leader && (id === 'duck' || unlocked.includes(id)) &&
@@ -43,6 +47,11 @@ export class Companion {
   x = 0; y = 0; vx = 0; vy = 0; walk = 0;
   angle = 0; aimAngle = 0; kick = 0; flash = 0;
   hp: number;
+  readonly maxHp: number;
+  ammo: number;
+  reload = 0;
+  cooldown = 0;
+  covered = 0;
   links = 0;
   linkedUntil = 0;
   linkX = 0; linkY = 0;
@@ -50,8 +59,9 @@ export class Companion {
   readonly tint: string;
   readonly trail: Point[] = [];
   constructor(readonly id: CharacterId, readonly slot: number) {
-    this.hp = SUPPORT[id].hp;
+    this.hp = this.maxHp = SUPPORT[id].hp;
     this.weapon = id === 'duck' ? 'rifle' : RESCUE_KITS[id].weapon;
+    this.ammo = WEAPONS[this.weapon].mag;
     this.tint = slot ? '#a6d7ff' : '#83f1bb';
   }
 }
@@ -165,7 +175,9 @@ export class FieldSquad {
       m.walk += step * .083;
       m.kick = Math.max(0, m.kick - dt * 24);
       m.flash = Math.max(0, m.flash - dt * 6);
-      if (g.t > m.linkedUntil) m.aimAngle = p.aim;
+      const kit = m.id === 'duck' ? { weapon: m.weapon } : RESCUE_KITS[m.id];
+      const target = distance(m, p) < 176 ? g.companionTarget(m.x, m.y, kit) : undefined;
+      if (!g.updateCompanionFire(m, kit, target, dt) && g.t > m.linkedUntil) m.aimAngle = p.aim;
       m.angle = step > .25 ? Math.atan2(m.vy, m.vx) : m.aimAngle;
     }
   }
@@ -180,8 +192,7 @@ export class FieldSquad {
     return !this.game.icewalls.some(w => !w.dead && segCircle(a.x, a.y, b.x-a.x, b.y-a.y, w.x, w.y, w.r) >= 0);
   }
 
-  // One player-confirmed impact, one damage transaction. No independent
-  // projectiles, autonomous kills, gate progress, XP receipts or loot rolls.
+  // Independent companion bullets do not trigger the linked-hit perk.
   link(e: Enemy, damage: number) {
     const g = this.game;
     if (!e.vis || e.visA < .3 || distance(g.player, e) > 440 || damage <= 0 ||
@@ -210,6 +221,7 @@ export class FieldSquad {
       if (damage <= 0 || !this.connected(m)) continue;
       const guard = Math.min(m.hp, damage * SUPPORT[m.id].guard / 100);
       m.hp -= guard;
+      m.covered += guard;
       m.flash = 1;
       spared += guard;
       if (m.hp <= 0) this.game.text(m.x, m.y - 18, 'SOS', '#ffc7a4', 14);
@@ -219,7 +231,7 @@ export class FieldSquad {
 
   receipt(): SquadReceipt[] {
     return this.members.map(m => ({
-      id: m.id, retired: m.hp <= 0, covered: Math.round(SUPPORT[m.id].hp - m.hp), links: m.links,
+      id: m.id, retired: m.hp <= 0, covered: Math.round(m.covered), links: m.links,
     }));
   }
 }

@@ -1,7 +1,8 @@
+import { feltPatch } from './felt-patch-icons';
 import { plushBadge } from './plush-badges';
 import { isToy } from './plush-toys';
 import { toyBadge } from './plush-toy-icons';
-import { RARITY_COLORS, WEAPONS } from './data';
+import { RARITY_COLORS, WEAPONS, weaponCategory } from './data';
 
 /**
  * Weapon icons drawn as small, stylised side-view SVGs in a 144x88 box.
@@ -300,4 +301,38 @@ export function weaponIconSvg(id: string): string {
 
 export function weaponIconDataUrl(id: string): string {
   return `data:image/svg+xml,${encodeURIComponent(weaponIconSvg(id))}`;
+}
+
+// Compact class patches for list rows only. Full-size exhibit art stays separate.
+const patches: Record<string, [string, string]> = {
+  手枪: ['#f6c27e','M6 9Q6 8 8 8H20V12H13L11 18H7L8 12H6Z'],
+  冲锋枪: ['#8ae2d3','M5 10H8V8H18V10H21V13H16L17 18H14L13 13H11L10 17H7L8 13H5Z'],
+  霰弹枪: ['#fa9d88','M5 12L10 9H21V12H16V14H11L6 17Z'],
+  突击步枪: ['#aad3fa','M5 10L9 11V9H17V10H21V13H15L17 17L14 18L12 14H9L5 16Z'],
+  精确射手: ['#c9b7fa','M5 12H9V10H11V8H16V10H21V12H14V15H11L10 13L5 17Z'],
+  狙击枪: ['#e6adc9','M5 12L9 10H12V9H10V7H17V9H15V10H21V12H12L6 17Z'],
+  机枪: ['#becf8b','M5 10H8V8H17V10H21V13H16V18H10V13L5 15Z'],
+  发射器: ['#ffb465','M5 9H17L20 7V15L17 13H12L10 18H7L8 13H5Z'],
+  bubbleWhale: ['#78d9ef','M5 12Q10 5 16 12L20 9L19 14Q13 21 6 15Z M12 9A2 2 0 1 1 12 5A2 2 0 1 1 12 9'],
+  mendBunny: ['#ffb4ce','M9 11Q5 4 9 5Q11 5 13 11Q15 4 17 5Q21 5 17 11C25 21 1 21 9 11Z'],
+  petalFan: ['#ffc0d6','M12 8Q4 4 5 11Q1 14 8 16Q7 22 12 18Q17 22 18 16Q25 13 19 11Q20 4 12 8Z M11 12h2v2h-2Z'],
+  moonBeacon: ['#a5d1ff','M10 7Q9 2 13 2Q17 2 16 7L19 10V18Q13 22 7 18V10Z M14 10Q8 11 11 17Q6 12 14 10Z'],
+  mintRay:['#74efd3','M2 11Q8 4 14 8L22 4L19 14L13 20L10 14Z'],
+  ribbonKoi:['#ff816c','M2 6L8 10Q18 2 22 12Q19 20 8 14L2 18L4 12Z'],
+  honeyHummer: ['#ffc86c','M10 10Q5 4 12 4L14 9Q17 3 20 7L17 11Q24 16 16 19Q6 22 5 15L2 13L6 13Z M11 12v6 M14 12v6'],
+  starLoom: ['#ffda7c','M13 5L15 10L21 11L17 15L18 20L13 17L8 20L9 15L5 11L11 10Z'],
+};
+const patchUrls = new Map<string,string>();
+export function weaponListIcon(raw: string): string {
+  const id = raw.replace(/^(gear:)?w_/, '');
+  const key = isToy(id) ? id : weaponCategory(id);
+  const themed = isToy(id) ? feltPatch(id) : undefined;
+  if (themed) return themed;
+  const hit = patchUrls.get(key);
+  if (hit) return hit;
+  const [felt, mark] = patches[key] ?? patches.starLoom;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><rect x=".5" y="1" width="25" height="25" rx="9" fill="#473646"/><rect x=".5" y=".5" width="25" height="24" rx="9" fill="${felt}" stroke="#463342"/><rect x="2.5" y="2.5" width="21" height="20" rx="7" fill="none" stroke="#fff9e5" stroke-dasharray="2 2" stroke-linecap="round"/><path d="${mark}" transform="translate(0 1)" fill="#fff4e0"/><path d="${mark}" fill="#382e41" stroke="#382e41" stroke-width=".55" stroke-linejoin="round"/></svg>`;
+  const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  patchUrls.set(key, url);
+  return url;
 }

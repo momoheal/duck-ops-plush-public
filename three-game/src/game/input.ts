@@ -3,30 +3,47 @@ export type Action = 'reload' | 'interact' | 'grenade' | 'throwableNext' | 'heal
 export interface Btn { id: string; x: number; y: number; r: number; label: string }
 
 export interface BagSlot { x: number; y: number; w: number; h: number; index: number }
+type BagRect = { x: number; y: number; w: number; h: number };
+export const BAG_PAGE_SIZE = 20;
 export interface BagUi {
   x: number; y: number; w: number; h: number;
   slots: BagSlot[];
+  pages?: { prev: BagRect; next: BagRect };
   dropLowest: { x: number; y: number; w: number; h: number };
   close: { x: number; y: number; w: number; h: number };
 }
 
 /** Shared geometry so the renderer and input hit-testing agree on bag panel positions. */
-export function bagUi(W: number, H: number, u: number): BagUi {
-  const cols = 5, rows = 4, gap = 6 * u;
-  const cell = Math.min(58 * u, (W - 44) / cols - gap);
+export function bagUi(W: number, H: number, u: number, safe: SafeArea = zeroInset, page = 0, pageCount = 1, capacity = BAG_PAGE_SIZE): BagUi {
+  // Keep every slot and both actions visible; flatten the grid only when the phone is short and wide.
+  const width = W - safe.left - safe.right, height = H - safe.top - safe.bottom;
+  const actions = Math.max(44, 36 * u);
+  const pageRow = pageCount > 1 ? Math.max(44, 34 * u) : 0;
+  const extra = pageRow ? pageRow + 5*u : 0;
+  const chrome = 77 * u + actions + extra;
+  const cols = width >= 530 && height <= 430 && width / height > 1.5 ? 10 : 5;
+  const rows = BAG_PAGE_SIZE / cols, gap = 6 * u;
+  const cell = Math.max(1, Math.min(58 * u, (width - 16 - 28*u - (cols-1)*gap) / cols,
+    (height - 16 - chrome - (rows-1)*gap) / rows));
   const gridW = cols * cell + (cols - 1) * gap;
   const gridH = rows * cell + (rows - 1) * gap;
-  const w = Math.min(W - 24, gridW + 28 * u);
-  const h = Math.min(H - 24, gridH + 92 * u);
-  const x = (W - w) / 2, y = (H - h) / 2;
-  const gx = x + (w - gridW) / 2, gy = y + 34 * u;
+  const w = gridW + 28 * u, h = gridH + chrome;
+  const x = safe.left + (width - w) / 2, y = safe.top + (height - h) / 2;
+  const gx = x + (w - gridW) / 2, gy = y + 49 * u;
   const slots: BagSlot[] = [];
-  for (let i = 0; i < 20; i++) {
+  const displayedSlots = Math.min(BAG_PAGE_SIZE, Math.max(0, capacity - page * BAG_PAGE_SIZE));
+  for (let i = 0; i < displayedSlots; i++) {
     const c = i % cols, r = Math.floor(i / cols);
-    slots.push({ x: gx + c * (cell + gap), y: gy + r * (cell + gap), w: cell, h: cell, index: i });
+    slots.push({ x: gx + c * (cell + gap), y: gy + r * (cell + gap), w: cell, h: cell, index: page * BAG_PAGE_SIZE + i });
   }
-  const by = gy + gridH + 10 * u, bw = (gridW - gap) / 2, bh = 32 * u;
-  return { x, y, w, h, slots, dropLowest: { x: gx, y: by, w: bw, h: bh }, close: { x: gx + bw + gap, y: by, w: bw, h: bh } };
+  const navY = gy + gridH + 10*u;
+  const navW = Math.max(44, gridW * .29);
+  const pages = pageRow ? {
+    prev: { x: gx, y: navY, w: navW, h: pageRow },
+    next: { x: gx + gridW - navW, y: navY, w: navW, h: pageRow },
+  } : undefined;
+  const by = navY + extra, bw = (gridW - gap) / 2, bh = actions;
+  return { x, y, w, h, slots, pages, dropLowest: { x: gx, y: by, w: bw, h: bh }, close: { x: gx + bw + gap, y: by, w: bw, h: bh } };
 }
 
 export interface TouchLayout {
@@ -39,6 +56,9 @@ export interface TouchLayout {
   moveHint: { x: number; y: number };
   aimHint: { x: number; y: number };
   mm: number; // minimap width
+  portrait: boolean;
+  controlTop: number;
+  topControlBottom: number;
 }
 
 export function hudScale(W: number, H: number, touch: boolean) {
@@ -70,20 +90,47 @@ function safeArea(el: HTMLElement): SafeArea {
 export function touchLayout(W: number, H: number, safe: SafeArea = zeroInset): TouchLayout {
   const u = hudScale(W, H, true);
   const width = W - safe.left - safe.right, height = H - safe.top - safe.bottom;
+  const portrait = height > width;
   const q = Math.max(.94, Math.min(1.18, height / 390, width / 382));
   const left = safe.left + 6, right = W - safe.right - 6, floor = H - safe.bottom - 7;
   const button = (id: string, label: string, side: number, x: number, y: number, r = 20): Btn =>
     ({ id, label, x: side > 0 ? left + x*q : right - x*q, y: floor - y*q, r: Math.max(20, r*q) });
   const mm = Math.round(Math.min(132 * u, width * .28, height * .33));
-  const pauseX = right - mm - 38;
-  // One arc per thumb: supplies/backpack on the left, actions on the right.
-  // Keep the default origins clear even with every context action visible.
+  const pauseX = right - mm - 38, pauseY = safe.top + 29;
+  const bag = { id:'bag', label:'背包', x:portrait ? pauseX : pauseX - 47, y:portrait ? pauseY + 47 : pauseY, r:20 };
+  const topControlBottom = Math.max(pauseY, bag.y) + 22;
+  if (portrait && width < 515) {
+    // Stagger the facing clusters. In portrait the old deep center columns
+    // collided at 320px, sending an interact/roll tap to another action.
+    const inward = Math.min(119, width * .405 - 9);
+    const pbtn = (id: string, label: string, side: number, x: number, y: number, r = 20): Btn =>
+      ({id,label,x:side > 0 ? left+x : right-x,y:floor-y,r});
+    const btns = [
+      bag,
+      pbtn('throwableNext','切雷',1,inward,160),
+      pbtn('grenade','投掷',1,inward,107,22),
+      pbtn('heal','治疗',1,inward,49,22),
+      pbtn('laser','激光',-1,27,148),
+      pbtn('sidearm','手枪',-1,62,189),
+      pbtn('reload','换弹',-1,inward,152),
+      pbtn('roll','翻滚',-1,inward,49,22),
+    ];
+    const interact = pbtn('interact','交互',-1,inward,100,24);
+    const stickR = Math.min(42, width * .1125);
+    return {u,safe,stickR,btns,interact,
+      pause:{id:'pause',label:'II',x:pauseX,y:pauseY,r:20},
+      moveHint:{x:left+42,y:floor-53},aimHint:{x:right-42,y:floor-53},
+      mm,portrait,controlTop:floor-216,topControlBottom};
+  }
+  // Reserve space for a notice and three lines of dialogue above the left pad.
+  const leftDrop = W > H ? Math.max(0, Math.min(12, 313 - height)) : 0;
   return {
-    u, safe,
-    stickR: 44 * q,
+    u, safe, mm, portrait, topControlBottom,
+    controlTop:floor-179*q,
+    stickR:44*q,
     btns: [
-      button('bag', '背包', 1, 24, 142),
-      button('throwableNext', '切雷', 1, 133, 145),
+      bag,
+      button('throwableNext', '切雷', 1, 133, 145 - leftDrop),
       button('grenade', '投掷', 1, 153, 86, 22),
       button('heal', '治疗', 1, 134, 25, 22),
       button('laser', '红外', -1, 26, 141),
@@ -92,10 +139,9 @@ export function touchLayout(W: number, H: number, safe: SafeArea = zeroInset): T
       button('roll', '翻滚', -1, 134, 26, 23),
     ],
     interact: button('interact', '搜索', -1, 153, 86, 24),
-    pause: { id: 'pause', label: 'II', x: pauseX, y: safe.top + 29, r: 20 },
+    pause: { id: 'pause', label: 'II', x: pauseX, y: pauseY, r: 20 },
     moveHint: { x: left + 60*q, y: floor - 65*q },
     aimHint: { x: right - 60*q, y: floor - 65*q },
-    mm,
   };
 }
 
@@ -125,7 +171,23 @@ export class Input {
   weaponPanel?: { x: number; y: number; w: number; h: number };
   hasLaser = false;
   enabled = false;
-  bagOpen = false;
+  private bagShown = false;
+  private currentBagPage = 0;
+  bagItemCount = () => 0;
+  bagCapacity = () => BAG_PAGE_SIZE;
+  get bagOpen() { return this.bagShown; }
+  set bagOpen(open: boolean) { this.setBagVisibility(open); }
+  setBagVisibility(visible: boolean, temporarilyCovered = false) {
+    this.bagShown = visible;
+    if (!visible && !temporarilyCovered) this.currentBagPage = 0;
+  }
+  get bagPageCount() { return Math.max(1, Math.ceil(this.bagItemCount() / BAG_PAGE_SIZE)); }
+  get bagPage() {
+    return this.currentBagPage = Math.min(this.currentBagPage, this.bagPageCount - 1);
+  }
+  private moveBagPage(delta: number) {
+    this.currentBagPage = Math.max(0, Math.min(this.bagPage + delta, this.bagPageCount - 1));
+  }
   dropLowestEnabled = false;
   onPause: () => void = () => {};
   onMute: () => void = () => {};
@@ -148,7 +210,8 @@ export class Input {
     on(el, 'pointerdown', (e: PointerEvent) => this.onDown(e), { passive: false });
     on(window, 'pointermove', (e: PointerEvent) => this.onMove(e), { passive: false });
     on(window, 'pointerup', (e: PointerEvent) => this.onUp(e));
-    on(window, 'pointercancel', (e: PointerEvent) => this.onUp(e));
+    on(window, 'pointercancel', (e: PointerEvent) => this.releasePointer(e, true));
+    on(el, 'lostpointercapture', (e: PointerEvent) => this.releasePointer(e, true));
     on(el, 'contextmenu', (e: Event) => e.preventDefault());
     on(el, 'wheel', (e: WheelEvent) => { if (this.enabled && Math.abs(e.deltaY) > 4) this.press('swap'); }, { passive: true });
     on(el, 'touchstart', (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
@@ -157,15 +220,31 @@ export class Input {
   destroy() { this.cleanup.forEach((f) => f()); this.cleanup = []; }
 
   setSize(W: number, H: number) {
+    if ((W > H) !== (this.W > this.H)) {
+      // A pointer started on the old coordinate space must never keep firing or
+      // dragging across a rotation. Keyboard state and the open bag are retained.
+      this.mouseDown = false;
+      this.mouseX = this.mouseY = -1000;
+      this.moveS.id = this.aimS.id = -1;
+      this.btnPointers.clear();
+      this.held.clear();
+    }
     this.W = W; this.H = H;
     this.layout = touchLayout(W, H, safeArea(this.el));
   }
 
   private press(a: string) { if (this.enabled) this.pressed.add(a); }
 
+  hasPending(a: Action) { return this.pressed.has(a); }
+
   consume(a: Action): boolean {
     if (this.pressed.has(a)) { this.pressed.delete(a); return true; }
     return false;
+  }
+
+  releaseFire() {
+    this.mouseDown = false;
+    this.aimS.id = -1;
   }
 
   reset() {
@@ -181,6 +260,12 @@ export class Input {
   private onKey(e: KeyboardEvent, down: boolean) {
     const c = e.code;
     if (down) {
+      if (this.enabled && this.bagOpen && this.bagPageCount > 1 && (c === 'PageUp' || c === 'PageDown') &&
+        !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        if (!e.repeat) this.moveBagPage(c === 'PageUp' ? -1 : 1);
+        return;
+      }
       if (this.enabled && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(c)) e.preventDefault();
       if (c === 'KeyM' && !e.repeat) this.onMute();
       if (e.repeat) return;
@@ -242,10 +327,13 @@ export class Input {
     const { x, y } = this.pointerPosition(e);
     if (this.bagOpen) {
       if (e.cancelable) e.preventDefault();
-      const ui = bagUi(this.W, this.H, this.layout.u);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const ui = bagUi(this.W, this.H, this.layout.u, this.layout.safe, this.bagPage, this.bagPageCount, this.bagCapacity());
       const inRect = (r: { x: number; y: number; w: number; h: number }) =>
         x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-      if (inRect(ui.dropLowest)) this.onBagDropLowest();
+      if (ui.pages && inRect(ui.pages.prev)) this.moveBagPage(-1);
+      else if (ui.pages && inRect(ui.pages.next)) this.moveBagPage(1);
+      else if (inRect(ui.dropLowest)) this.onBagDropLowest();
       else if (inRect(ui.close) || !inRect(ui)) this.onBagClose();
       else {
         const slot = ui.slots.find(inRect);
@@ -302,15 +390,22 @@ export class Input {
     else if (e.pointerId === this.aimS.id) this.follow(this.aimS, x, y);
   }
 
-  private onUp(e: PointerEvent) {
+  private onUp(e: PointerEvent) { this.releasePointer(e, false); }
+
+  private releasePointer(e: PointerEvent, cancelled: boolean) {
     if (e.pointerType === 'mouse') {
-      if (e.button === 0) this.mouseDown = false;
+      if (cancelled || e.button === 0) this.mouseDown = false;
       return;
     }
     if (e.pointerId === this.moveS.id) this.moveS.id = -1;
     if (e.pointerId === this.aimS.id) this.aimS.id = -1;
     const b = this.btnPointers.get(e.pointerId);
-    if (b) { this.btnPointers.delete(e.pointerId); this.held.delete(b); }
+    if (b) {
+      this.btnPointers.delete(e.pointerId);
+      // Lifting one finger must not drop another finger's held action.
+      for (const remaining of this.btnPointers.values()) if (remaining === b) return;
+      this.held.delete(b);
+    }
   }
 
   moveVec(out: { x: number; y: number }) {

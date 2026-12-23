@@ -55,6 +55,8 @@ export const CREW_CALLS = [
   ['foundry','duck', ['电台：我那份饭热了吗？','Radio: Is my lunch warm yet?'],['热了。饭盒上能煎第二份。','Hot. I can fry more on the lid.']],
   ['foundry','tank', ['电台：厂里还听得见我回声吗？','Radio: Hear my echo in there?'],['在呢。它刚说下班了。','Yes. It just clocked out.']],
   ['playland','duck', ['电台：鬼屋还收门票吗？','Radio: Haunted house still charging?'],['进去免费。出来卖你一张照片。','Free entry. They sell you the photo.']],
+  ['playland','pilot', ['电台：你也想坐云霄飞车？','Radio: Tempted by the coaster?'],['看它连着翻了三个弯。再来一圈我就晕了，不用上车。','Three bends already. One more lap and I’ll be dizzy just watching.']],
+  ['playland','rabbit', ['电台：秋千围栏上是胡萝卜吗？','Radio: Are those carrots on the swing fence?'],['毛毡做的。别问我怎么知道。','Felt. Don’t ask how I know.']],
   ['playland','hamster', ['电台：鬼屋里什么最吓人？','Radio: Scariest thing in there?'],['出口那张价目表。','The price list at the exit.']],
   ['hatchery','duck', ['电台：鸭后的花园有多大？','Radio: How big is her garden?'],['正门到后门，鞋底薄了一层。','A whole shoe sole from gate to gate.']],
   ['hatchery','scout', ['电台：那颗蛋还盯着你吗？','Radio: Is the egg still staring?'],['嗯。我眨了两次，它赢了。','Yes. I blinked twice. It won.']],

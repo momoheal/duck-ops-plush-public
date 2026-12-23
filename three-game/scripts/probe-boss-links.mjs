@@ -20,7 +20,10 @@ const input={touchMode:false,mouseX:-999,held:new Set(),firing:()=>false,
 let seed=190;
 Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 let fixtures=0;
-const ids=Object.values(ENEMIES).filter(def=>def.boss).map(d=>d.id);
+const roster=Object.values(ENEMIES).filter(def=>def.boss).map(d=>d.id);
+// Chonk has his own lure/counter state, not the general linked-cast pipeline.
+assert(roster.includes('cookieCat') && !('cookieCat' in BOSS_LINKS));
+const ids=roster.filter(id=>id!=='cookieCat');
 assert.deepEqual(ids.slice().sort(),Object.keys(BOSS_LINKS).sort());
 function fixture(id,phase,skill=ENEMIES[id].encounter.skill) {
   fixtures++;

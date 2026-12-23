@@ -94,9 +94,38 @@
 .h-book li b{font-size:1.18em;color:#79401d;white-space:nowrap}
 .h-book footer{font-size:.94em;color:#80573f;min-height:8.7cqh;}
 .plush-ui .h-book footer div button{width:8cqh;padding:0;font-size:1.45em}
+/* Use one short row, keeping loot, score and actions visible on a 320px-high screen. */
+.h-stage[data-campaign=true] {grid-template-rows:22% 14% 29% 8% 9% 13%;}
+.h-campaign {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-self:center;
+  width:max-content;max-width:min(90cqw,163cqh);gap:.34em .7em;padding:.33em .8em;
+  margin:0;border:1px solid #d5b77ea6;border-radius:.8em;
+  background:#123d35d9;color:#fff0cc;font:700 clamp(11px,min(3cqh,1.8cqw),18px)/1.15 var(--h-title,system-ui);
+  box-shadow:0 3px 7px #071f1b54;
+}
+.h-campaign p,.h-campaign ul {margin:0;padding:0;}
+.h-campaign-reader {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+ .h-campaign p {color:#ffe09a;}
+.h-squad-unlock {color:#231a31;background:#f6dc95;border:1px dashed #8445a0;border-radius:.55em;padding:.15em .45em;white-space:nowrap;font-family:system-ui,sans-serif;}
+.h-campaign ul {display:flex;flex-wrap:wrap;justify-content:center;gap:.22em .75em;list-style:none;}
+.h-campaign li[data-done=true] {color:#c9ffe4;}
+.h-campaign li[data-done=false] {color:#ffd7ac;}
+.pl-result-summary .h-campaign {max-width:100%;margin:.7em auto;font-size:clamp(12px,2.4vw,17px);}
+.h-end[data-mission-action=true] {grid-template-columns:1.42fr .87fr 1.42fr .8fr;}
+.h-end[data-campaign-final=true] {grid-template-columns:1.42fr 1.42fr .8fr;}
+.plush-ui .h-victory .h-end[data-mission-action=true] .h-report {
+  --edge:#bf8a50;--thread:#b69064;background:linear-gradient(155deg,#fff7e8,transparent 56%),var(--h-cream);color:var(--h-ink);
+}
 @media(orientation:portrait) {
   .h-victory[data-book=true]::before{mask-image:linear-gradient(#000 85%,transparent);height:54%;background-size:auto 100%;background-position:4% 50%}
   .h-stage{grid-template-rows:16% 12% 45% 7% 16%;padding:5cqh 0 4cqh;}
+  .h-stage[data-campaign=true]{grid-template-rows:15% 11% 36% 8% 8% 16%;}
+  .h-campaign{font-size:clamp(11px,3.2cqw,15px);width:92cqw;max-width:92cqw;}
+  .h-end[data-mission-action=true]{grid-template-columns:1fr 1fr;}
+  .h-end[data-mission-action=true] .h-report{grid-column:auto;grid-row:auto;}
+  .h-end[data-campaign-final=true] .h-again{grid-column:1/-1;}
   .h-scores,.h-gifts,.h-end{width:92cqw;gap:2.4cqw;}
   .h-scores div{display:grid;text-align:center;gap:1cqh;font-size:4cqw;}
   .h-scores b{font-size:6cqw;}

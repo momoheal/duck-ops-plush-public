@@ -196,22 +196,27 @@ export class Nav {
   cs = 32;
   cols: number;
   rows: number;
-  blocked: Uint8Array;
-  dist: Float32Array;
+  // Each Nav owns an immutable occupancy snapshot; changing gates creates a new Nav.
+  private readonly blocked: Uint8Array;
+  private readonly dist: Float32Array;
+  private readonly edges: Uint8Array;
+  private readonly offsets: number[];
+  private computedTarget = -1;
   private hi: Int32Array;
   private hv: Float32Array;
   private hn = 0;
 
-  constructor(w: number, h: number, grid: Grid) {
+  constructor(w: number, h: number, grid: Grid, inf = 13) {
     this.cols = Math.ceil(w / this.cs);
     this.rows = Math.ceil(h / this.cs);
     const N = this.cols * this.rows;
     this.blocked = new Uint8Array(N);
+    this.edges = new Uint8Array(N);
+    this.offsets = DIRS.map(([dx, dy]) => dy * this.cols + dx);
     this.dist = new Float32Array(N).fill(1e9);
     this.hi = new Int32Array(N * 8);
     this.hv = new Float32Array(N * 8);
     const tmp: Solid[] = [];
-    const inf = 13;
     for (let cy = 0; cy < this.rows; cy++) {
       for (let cx = 0; cx < this.cols; cx++) {
         const x = (cx + 0.5) * this.cs, y = (cy + 0.5) * this.cs;
@@ -225,6 +230,22 @@ export class Nav {
           } else if (Math.hypot(x - s.x, y - s.y) < s.r + inf) b = 1;
         }
         this.blocked[cy * this.cols + cx] = b;
+      }
+    }
+    // Each cell stores its legal outgoing directions in original DIRS order.
+    // Include blocked source cells: a stranded actor can still walk out.
+    const { cols, rows, blocked, edges, offsets } = this;
+    for (let cy = 0; cy < rows; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        const i = cy * cols + cx;
+        let mask = 0;
+        for (let k = 0; k < 8; k++) {
+          const nx = cx + DIRS[k][0], ny = cy + DIRS[k][1];
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || blocked[i + offsets[k]]) continue;
+          if (k >= 4 && (blocked[cy * cols + nx] || blocked[ny * cols + cx])) continue;
+          mask |= 1 << k;
+        }
+        edges[i] = mask;
       }
     }
   }
@@ -288,10 +309,12 @@ export class Nav {
   }
 
   compute(tx: number, ty: number) {
-    const { cols, rows, blocked, dist } = this;
-    dist.fill(1e9);
+    const { edges, offsets, dist } = this;
     const t = this.nearestOpen(tx, ty);
     const s = this.idx(t.x, t.y);
+    // All path costs depend on the resolved cell, not the target's sub-cell position.
+    if (s === this.computedTarget) return;
+    dist.fill(1e9);
     dist[s] = 0;
     this.hn = 0;
     this.push(s, 0);
@@ -300,13 +323,9 @@ export class Nav {
       const d0 = this.hv[0];
       const i = this.pop();
       if (d0 > dist[i]) continue;
-      const cx = i % cols, cy = (i / cols) | 0;
-      for (let k = 0; k < 8; k++) {
-        const nx = cx + DIRS[k][0], ny = cy + DIRS[k][1];
-        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-        const ni = ny * cols + nx;
-        if (blocked[ni]) continue;
-        if (k >= 4 && (blocked[cy * cols + nx] || blocked[ny * cols + cx])) continue;
+      for (let mask = edges[i]; mask !== 0; mask &= mask - 1) {
+        const k = 31 - Math.clz32(mask & -mask);
+        const ni = i + offsets[k];
         const nd = d0 + DIRS[k][2];
         if (nd < dist[ni]) {
           dist[ni] = nd;
@@ -314,10 +333,11 @@ export class Nav {
         }
       }
     }
+    this.computedTarget = s;
   }
 
   /** direction to follow the flow field from (x,y). returns false if no route */
-  dir(x: number, y: number, out: { x: number; y: number }): boolean {
+  dir(x: number, y: number, out: { x: number; y: number }, lookAhead = true): boolean {
     const { cols, rows, blocked, dist, cs } = this;
     const cx = Math.max(0, Math.min(cols - 1, Math.floor(x / cs)));
     const cy = Math.max(0, Math.min(rows - 1, Math.floor(y / cs)));
@@ -336,7 +356,7 @@ export class Nav {
     let ti = bi;
     const bx = bi % cols, by = (bi / cols) | 0;
     let best2 = dist[bi];
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; lookAhead && k < 8; k++) {
       const nx = bx + DIRS[k][0], ny = by + DIRS[k][1];
       if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
       const ni = ny * cols + nx;

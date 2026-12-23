@@ -1,0 +1,35 @@
+/* The list patch and its label are independent of the full-size exhibit art. */
+.plush-ui :is(.shop-product, .selection-reel-card, .kit-g-icon) .gear-list-patch {
+  width: 26px; height: 26px; flex: none; object-fit: contain;
+}
+.gear-class { display: inline-block; white-space: nowrap; font-weight: 800; }
+.plush-ui :is(.shop-product, .selection-reel-card, .kit-g-option, .shop-intel, .armory-gear-line) .gear-class {
+  color: #15574c;
+}
+.plush-ui .armory-body .shop-product-list .shop-product .gear-meta {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px .45em;
+  min-width: 0; font-size: clamp(11px, 1.7vh, 14px); line-height: 1.2;
+}
+.plush-ui .armory-body .shop-product-list .gear-meta > span { white-space: nowrap; }
+.plush-ui .armory-body .owned-list .shop-product .gear-meta { flex-wrap: nowrap; }
+.plush-ui .armory-body .shop-product > span:last-child { grid-template-columns: minmax(0,1fr); }
+.plush-ui .kit-g-room .kit-g-list[data-mode=guns] .kit-g-option {
+  grid-template-columns: 26px minmax(0,1fr) auto;
+}
+.kit-g-option-name .gear-class { display: block; font-size: clamp(11px,1.75vh,14px); }
+.plush-ui .museum-browser .selection-reel-card :is(strong, small) {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Tiny landscape windows: keep the four rows legible even if the action bar wraps. */
+@media (orientation:landscape) {
+  .plush-ui .kit-g-room:has(.kit-g-list[data-mode=guns]) { min-height: 244px; }
+  .plush-ui .kit-g-room .kit-g-pager select { min-width: 0; }
+}
+@media (orientation:landscape) and (max-width:780px) {
+  .plush-ui .lobby[data-stage=equipment] .lobby-step-actions:has(.kit-custom) .lobby-button {
+    min-width: 0; padding-inline: 10px; font-size: 13px;
+  }
+  .plush-ui .lobby[data-stage=equipment] .kit-empty-toggle { font-size: 12px; }
+  .plush-ui .kit-g-room .kit-g-pager { gap: 3px; }
+  .plush-ui .kit-g-room .kit-g-pager :is(button,select) { padding-inline: 3px; }
+}

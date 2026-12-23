@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import BossMuseum, { type BossMuseumSelection } from './BossMuseum';
+import { BOSS_MUSEUM } from '../game/boss-museum-art';
 import type { Sfx } from '../game/audio';
-import { fmtMoney, RARITY_COLORS, RARITY_NAMES, WEAPONS, weaponCategory } from '../game/data';
+import { fmtMoney, RARITY_COLORS, RARITY_NAMES, WEAPONS } from '../game/data';
 import { gearDef, gearLabel, gearMods, modSlots, modWeapon, modsKey, sameGear, TUNE_DESCS, TUNE_LABELS, tuningPrice, tunesForWeapon, type GearItem, type WeaponTuneAction } from '../game/warehouse';
-import { weaponIconDataUrl } from '../game/gear-icons';
+import WeaponClass from './WeaponClass';
 import { GUN_MOD_PARTS } from '../game/gun-models';
 import type { SaveData } from '../game/storage';
 import WeaponStats from './WeaponStats';
@@ -11,17 +13,49 @@ import GearIcon from './GearIcon';
 import LobbyDialog from './LobbyDialog';
 import MuseumTrial from './MuseumTrial';
 import SelectionReel from './SelectionReel';
+import { useLocale } from '../i18n';
+import { EN_TUNES } from '../game/weapon-tuning-en';
+import type { TuneType } from '../game/warehouse';
 
-export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
+const EN_PARTS: Record<TuneType, string> = {
+  damage: 'Gold ammo trim', pierce: 'Steel ammo trim', blast: 'Orange tip', cluster: 'Grouped tips',
+  trigger: 'Gold trigger', rapid: 'Light cover', bolt: 'Quick handle', overload: 'Red cover',
+  auto: 'Auto cover', scope: 'Optic and twin mounts', drum: 'Wide drum', belt: 'Visible belt',
+  choke: 'Stepped sleeve', stable: 'Textured foregrip', heavy: 'Thick slotted sleeve',
+  mag: 'Larger feed part', match: 'Long barrel with gold ring', quick: 'Quick pull ring',
+};
+
+// The lobby owns this in-memory visit record; it is never saved or shared.
+export type MuseumVisit = { collection:'weapons' | 'bosses'; boss?:BossMuseumSelection; bossScrollTop?:number };
+
+export default function WeaponMuseum({ visit, save, onEdit, onClose, sfx }: {
+  visit: MuseumVisit;
   save: SaveData;
   onEdit: (action: WeaponTuneAction) => GearItem | undefined;
   onClose: () => void;
   sfx: Sfx;
 }) {
+  const en = useLocale() === 'en';
+  const t = (zh: string, english: string) => en ? english : zh;
+  const label = (mod: TuneType) => en ? EN_TUNES[mod][0] : TUNE_LABELS[mod];
   const { items, selected } = save.warehouse;
   const [focus, setFocus] = useState(selected.weapon);
   const [view, setView] = useState<'detail' | 'trial'>('detail');
   const [tab, setTab] = useState<'overview' | 'tuning'>('overview');
+  const [collection, setCollection] = useState(visit.collection);
+  const [boss, setBoss] = useState<BossMuseumSelection>(()=>visit.boss ?? ({
+    index:Math.max(0,BOSS_MUSEUM.findIndex(record=>save.defeatedBosses.includes(record.id))),
+    angle:'front',
+  }));
+  const chooseCollection=(next:MuseumVisit['collection'])=>{
+    visit.collection=next;
+    setCollection(next);
+  };
+  const chooseBoss=(next:BossMuseumSelection)=>{
+    visit.boss=next;
+    setBoss(next);
+  };
+  const catalogueId=useId();
   const backFocus = useRef<HTMLButtonElement>(null);
   const trialEntry = useRef<HTMLButtonElement>(null);
   const lastView = useRef(view);
@@ -35,9 +69,19 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
     const result = onEdit(action);
     if (result) setFocus(result);
   };
+  const scrollArea = useRef<HTMLDivElement | null>(null);
+  const onShown = (dialog: HTMLDialogElement) => {
+    scrollArea.current = dialog.querySelector<HTMLDivElement>('.lobby-dialog-content');
+    if (collection === 'bosses' && scrollArea.current)
+      scrollArea.current.scrollTop = visit.bossScrollTop ?? 0;
+  };
+  const close = () => {
+    if (collection === 'bosses' && scrollArea.current) visit.bossScrollTop = scrollArea.current.scrollTop;
+    onClose();
+  };
   const back = () => {
     if (view === 'trial') setView('detail');
-    else onClose();
+    else close();
   };
   useEffect(() => {
     if (view === lastView.current) return;
@@ -47,28 +91,45 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
   }, [view]);
 
   return (
-    <LobbyDialog title="武器博物馆" variant="museum" onClose={onClose} onCancel={back}
+    <LobbyDialog title={t("博物馆", "Museum")} variant="museum" onClose={close} onCancel={back} onShown={onShown}
       accessory={<>
         {<button ref={backFocus} type="button" className="lobby-button museum-back" onClick={back}>
           {view === 'trial' ? '返回展品' : '返回'}
         </button>}
-        <span className="museum-balance">余额 <strong>¥{fmtMoney(save.stash)}</strong></span>
+        {collection==='weapons' && <span className="museum-balance">{t('余额', 'Balance')} <strong>¥{fmtMoney(save.stash)}</strong></span>}
+        {view==='detail'&&<div className="museum-collection-tabs" role="tablist" aria-label={t('馆藏类别','Museum collections')}>
+          {(['weapons','bosses'] as const).map((id)=><button key={id}
+            id={catalogueId+'-'+id} type="button" className="lobby-button"
+            role="tab" aria-selected={collection===id} aria-controls={catalogueId+'-panel'} tabIndex={collection===id?0:-1}
+            onClick={()=>chooseCollection(id)}
+            onKeyDown={event=>{
+              if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+              event.preventDefault();
+              const next=event.key==='Home'?'weapons':event.key==='End'?'bosses':id==='weapons'?'bosses':'weapons';
+              chooseCollection(next);
+              document.getElementById(catalogueId+'-'+next)?.focus();
+            }}>
+            {id==='weapons'?t('武器','Weapons'):t('首领','Bosses')}
+          </button>)}
+        </div>}
       </>}>
       {view === 'trial' && base ? (
         <MuseumTrial base={base} mods={mods} sfx={sfx} />
-      ) : view === 'detail' && active && item && base ? (
+      ) : (
+        <div id={catalogueId+'-panel'} role="tabpanel" aria-labelledby={catalogueId+'-'+collection}>
+        {collection==='bosses' ? <BossMuseum defeated={save.defeatedBosses} value={boss} onPick={chooseBoss} /> : active && item && base ? (
         <div className="museum-browser">
           <SelectionReel label="已收藏武器" activeIndex={guns.indexOf(active)}
             onPick={(index) => setFocus(guns[index])}
             items={guns.map((gear) => {
               const def = gearDef(gear.id)!;
               return { id: `${gear.id}|${modsKey(gearMods(gear))}`, content: <>
-                <img src={weaponIconDataUrl(def.weapon!)} alt="" />
-                <span><strong>{def.name}</strong><small>{RARITY_NAMES[def.rarity]} · ×{gear.count}{sameGear(selected.weapon, gear) && ' · 已配装'}</small>
-                {gearLabel(gear) && <small>{gearLabel(gear)}</small>}</span>
+                <GearIcon id={gear.id} compact />
+                <span title={def.name}><strong>{def.name}</strong><small><WeaponClass id={def.weapon!} /> · ×{gear.count}{sameGear(selected.weapon, gear) && ' · 已配装'}</small>
+                {gearLabel(gear) && <small>{en ? gearMods(gear).map(label).join(' · ') : gearLabel(gear)}</small>}</span>
               </> };
             })} />
-          <div className="museum-tabs" role="tablist" aria-label="武器展品">
+          <div className="museum-tabs" role="tablist" aria-label={t("武器展品", "Exhibit tabs")}>
             {(['overview', 'tuning'] as const).map((id) => (
               <button key={id} id={'museum-tab-' + id} type="button" className="lobby-button"
                 role="tab" aria-selected={tab === id} aria-controls="museum-tab-panel" tabIndex={tab === id ? 0 : -1}
@@ -81,7 +142,7 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
                   setTab(next);
                   document.getElementById('museum-tab-' + next)?.focus();
                 }}>
-                {id === 'overview' ? '概览' : '改装'}
+                {id === 'overview' ? t('概览', 'Overview') : t('改装', 'Tuning')}
               </button>
             ))}
           </div>
@@ -90,7 +151,7 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
               <section className="museum-exhibit" aria-label="展品预览">
                 <header>
                   <h3>{base.name}</h3>
-                  <p style={{ color: RARITY_COLORS[base.rarity] }}>{RARITY_NAMES[base.rarity]} · {weaponCategory(base.id)}{sameGear(selected.weapon, active) && ' · 已配装'}</p>
+                  <p style={{ color: RARITY_COLORS[base.rarity] }}>{RARITY_NAMES[base.rarity]} · <WeaponClass id={base.id} />{sameGear(selected.weapon, active) && ' · 已配装'}</p>
                 </header>
                 <div className="museum-stage">
                   <GunPreview3D weaponId={base.id} mods={mods} className="museum-gun" wideFraming />
@@ -123,14 +184,14 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
                       <div className="museum-tune-option" key={mod}>
                     <button type="button" className="museum-tune"
                       disabled={!installed && (mods.length >= slots || save.stash < price)}
-                      aria-label={installed ? '卸下' + TUNE_LABELS[mod] : '安装' + TUNE_LABELS[mod]}
+                      aria-label={(installed ? t('卸下', 'Remove ') : t('安装', 'Install ')) + label(mod)}
                       aria-describedby={'museum-mod-' + mod}
                       onClick={() => edit({ type: installed ? 'untune' : 'tune', gear: active, mod })}>
-                      <strong>{TUNE_LABELS[mod]}</strong>
+                      <strong>{label(mod)}</strong>
                       <span className="museum-tune-state">{installed ? '卸下' : mods.length >= slots ? '槽位已满' : save.stash < price ? '余额不足' : '安装'} · ¥{fmtMoney(price)}</span>
                     </button>
                     <p id={'museum-mod-' + mod} className="museum-tune-note">
-                      {TUNE_DESCS[mod]}{GUN_MOD_PARTS[mod] && <span className="museum-part"> · 外观 · {GUN_MOD_PARTS[mod]}</span>}
+                      {en ? EN_TUNES[mod][1] : TUNE_DESCS[mod]}{GUN_MOD_PARTS[mod] && <span className="museum-part"> · {t('外观', 'Appearance')} · {en ? EN_PARTS[mod] : GUN_MOD_PARTS[mod]}</span>}
                     </p>
                   </div>
                     );
@@ -142,8 +203,10 @@ export default function WeaponMuseum({ save, onEdit, onClose, sfx }: {
         </div>
       ) : (
         <div className="museum-empty">
-          <h3>展柜还是空的</h3>
-          <p>从行动中带回一把武器，或在背包的商店购买，武器就会出现在这里。</p>
+          <h3>{t('展柜还是空的','No weapons collected')}</h3>
+          <p>{t('从行动中带回一把武器，或在背包的商店购买，武器就会出现在这里。','Extract with a weapon or buy one in the shop to add it here.')}</p>
+        </div>
+        )}
         </div>
       )}
     </LobbyDialog>

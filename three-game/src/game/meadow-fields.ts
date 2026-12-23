@@ -1,3 +1,4 @@
+import { paintMillFarmland } from './mill-branch';
 import type { GameMap, SceneryProp } from './map';
 
 // The broad delivery road joins both doors. A narrow path circles the stables
@@ -88,30 +89,130 @@ export function edgeMeadow(map: GameMap, onRoad: OnRoad, bounds: (p: SceneryProp
       map.props.push(tuft);
     }
   }
+  // Only visual instances: no solid, nav or interaction entry is added.
+  map.wheatPlants = wheatBanks.flatMap(({x,y,span,rows,spacing,seed}) => {
+    const plants: WheatPlant[] = [];
+    for(let row=0;row<rows;row++) {
+      const length=wheatLength(span,row,rows);
+      for(let i=0;i<=Math.floor(length/11);i++) {
+        const f=seed+row*137+i*13;
+        const dx=-length/2+5+i*11+2.9*Math.sin(f*1.91);
+        if(dx>length/2-4) continue;
+        const px=x+dx, py=y+wheatRow(dx,span,row,rows,spacing)+3.1*Math.sin(f*.47);
+        if(!free(px,py,9,10,9) || map.trees.some(t=>Math.hypot(t.x-px,t.y-py)<t.r+16) ||
+          map.containers.some(c=>Math.hypot(c.x-px,c.y-py)<32)) continue;
+        plants.push({x:px,y:py,h:22+9*(.5+.5*Math.sin(f*2.71)),tone:Math.abs(f)%5,seed:f});
+      }
+    }
+    return plants;
+  });
   return map;
+}
+
+export type WheatPlant = {x:number;y:number;h:number;tone:number;seed:number};
+// Each bank is a single hand-cut blanket; curved rows taper into the ends.
+const wheatBanks=[
+  {x:545,y:969,span:676,rows:5,spacing:28,seed:17},
+  {x:1165,y:130,span:558,rows:5,spacing:31,seed:71},
+] as const;
+const wheatLength=(span:number,row:number,n:number)=>span*(1-.075*Math.abs(row-(n-1)/2));
+const wheatRow=(dx:number,span:number,row:number,n:number,spacing:number)=>
+  (row-(n-1)/2)*spacing + 11*Math.sin(dx/(span*.46)+.4)+4*Math.cos(dx/(span*.24)+row*.21);
+
+const grain=['#f9cc68','#ffe398','#ecaf48','#ffd579','#efbe60'];
+const husk=['#ca8a35','#e1a038','#b9782f','#d39436','#c58b39'];
+export function paintWheatVolume(plants:readonly WheatPlant[],
+  visible:(x:number,y:number,margin:number)=>boolean,t:number,
+  stamp:(shape:'distantRound'|'distantBlock',x:number,y:number,z:number,w:number,h:number,d:number,
+    color:string,angle:number,alpha:number,pitch:number,roll:number)=>void) {
+  for(const {x,y,h,tone,seed} of plants) {
+    if(!visible(x,y,32)) continue;
+    // One travelling gust, with a small local variation, rather than all tufts pivoting in sync.
+    const curl=t===0?0:Math.sin(t*2.25-x*.014-y*.009)*.15+Math.sin(t*3.1+seed)*.025;
+    for(const side of [-1,1]){
+      const z=h*(side===1?1:.77), lean=.22*side+curl, px=x+side*2.5, py=y+side*2.0;
+      stamp('distantBlock',px+lean*z*.43,py,z*.47,2.3,z,2.4,husk[tone],0,1,0,-lean);
+      const head=px+lean*z;
+      stamp('distantRound',head,py,z,7.7,13.6,5.3,grain[tone],0,1,0,-lean);
+      stamp('distantRound',head-2.0,py+1.25,z-2.5,5.1,7.6,3.8,husk[(tone+1)%5],0,1,0,.32-lean);
+    }
+  }
+}
+
+function paintWheatRidges(c:CanvasRenderingContext2D) {
+  for(const {x,y,span,rows,spacing} of wheatBanks) {
+    const half=span/2, hy=rows*spacing/2+10;
+    c.save();c.translate(x,y);
+    // A stitched shadow and a warm backing form one coherent field, not planter boxes.
+    const outline=(pad:number)=>{
+      const w=half-pad,h=hy-pad;
+      c.beginPath();c.moveTo(-w,-5);
+      c.bezierCurveTo(-w,-h*.92,-w*.54,-h*.96,-w*.20,-h*.94);
+      c.bezierCurveTo(w*.28,-h*1.08,w*.94,-h*.91,w,-8);
+      c.bezierCurveTo(w*1.01,h*.75,w*.75,h*.95,w*.29,h*.98);
+      c.bezierCurveTo(-w*.18,h*.99,-w*.94,h*.80,-w,-5);c.closePath();
+    };
+    outline(0);c.fillStyle='#a36b39';c.fill();
+    outline(3);c.fillStyle='#e0af5b';c.fill();
+    outline(7);c.fillStyle='#bd8646';c.fill();c.clip();
+    c.lineCap='round';
+    for(let j=0;j<rows;j++){
+      const len=wheatLength(span,j,rows)/2;
+      const ribbon=(shift:number,shade:string,w:number)=>{
+        c.beginPath();
+        for(let i=0;i<=26;i++){const dx=-len+10+(2*len-20)*i/26,dy=wheatRow(dx,span,j,rows,spacing)+shift;
+          if(i===0)c.moveTo(dx,dy);else c.lineTo(dx,dy);}
+        c.lineWidth=w;c.strokeStyle=shade;c.stroke();
+      };
+      ribbon(2,'#9b6335',22);
+      ribbon(-.5,j%2?'#e8b654':'#eec167',21);
+      ribbon(-4,'#f4cc78',11);
+      for(let dx=-len+13;dx<len-5;dx+=10.4){
+        const yy=wheatRow(dx,span,j,rows,spacing);
+        c.strokeStyle=(Math.floor(dx*.78+j)%3===0?'#fff0a6':'#d69a43');c.lineWidth=1.5;
+        c.beginPath();c.moveTo(dx-2,yy+2);c.quadraticCurveTo(dx-2,yy-2,dx+2,yy-6);c.stroke();
+      }
+    }
+    c.restore();
+  }
 }
 
 // Irregular, overlapping banks. The last three are the low borders of the flower hill.
 const patches = [
-  [531,967,308,73,-.045], [386,1226,137,129,.13], [688,1336,191,61,-.12],
-  [1113,114,259,77,-.02], [1337,495,117,68,.1], [879,718,119,66,-.13],
+  [386,1226,137,129,.13], [688,1336,191,61,-.12],
+  [1337,495,117,68,.1], [879,718,119,66,-.13],
   [608,1730,391,57,.015], [1287,1728,265,55,-.026], [1147,1399,139,62,.03],
   [1590,720,115,63,-.09], [1843,966,292,48,.012], [1943,1132,136,52,.03],
   [1531,975,100,50,-.16], [1740,1390,227,123,-.07], [1860,1729,135,52,.078],
 ] as const;
 
-function meadowCloth(c: CanvasRenderingContext2D) {
+function meadowCloth(c: CanvasRenderingContext2D, width: number) {
   const tau=Math.PI*2;
   const ellipse=(x:number,y:number,a:number,b:number,color:string,rot=0)=>{
     c.fillStyle=color; c.beginPath(); c.ellipse(x,y,a,b,rot,0,tau); c.fill();
   };
   c.save();
-  c.beginPath(); c.rect(0,0,2400,1800); c.clip();
+  c.beginPath(); c.rect(0,0,width,1800); c.clip();
   // Folded hill contours; low contrast by design so the warm trail reads at phone size.
   for(const [x,y,rx,ry,a] of [[410,385,655,485,-.12],[215,1320,809,576,-.1],[2255,389,806,476,.19],[2040,1430,677,590,-.21]]){
     ellipse(x,y,rx,ry,'#75914955',a);
     ellipse(x,y,rx-17,ry-13,x<1400?'#ccbf5e69':'#99cf8766',a);
     ellipse(x+7,y-32,rx-68,ry-65,x<1400?'#edcc6a46':'#79b9986e',a);
+  }
+  if (width > 2400) {
+    // Continue the original cloth contours through the former map rim.
+    // The small oat stitching stays inside the mill court, never on the road.
+    for(const [x,y,turn] of [[2500,680,.32],[2648,698,-.35]]) {
+      c.save(); c.translate(x,y); c.rotate(turn);
+      ellipse(0,5,30,13,'#53683546');
+      for(let j=-1;j<=1;j++){
+        c.strokeStyle='#ae9556';c.lineWidth=1.6;c.beginPath();c.moveTo(j*10,9);
+        c.quadraticCurveTo(j*10-3,1,j*10-2,-10);c.stroke();
+        ellipse(j*10-4,-9,2.8,5.1,'#e7c67d',-.39);
+        ellipse(j*10+2,-3,2.6,4.6,'#cfaa5a',.42);
+      }
+      c.restore();
+    }
   }
   // Moss and gold piping under the existing water surface. Both ponds are
   // allocated by meadowPaths(), not approximated with a second water mask.
@@ -184,6 +285,7 @@ function meadowCloth(c: CanvasRenderingContext2D) {
     }
     c.restore();
   }
+  paintWheatRidges(c);
   // Small cobbles lead from both short trails to their destinations.
   for(const [x,y,n] of [[1200,427,4],[2158,530,3],[375,785,3],[2010,787,3],[1778,1498,4]]){
     for(let j=0;j<n;j++){
@@ -192,18 +294,21 @@ function meadowCloth(c: CanvasRenderingContext2D) {
       ellipse(u,v,15,9,'#ead6a5',.15);
     }
   }
+  if (width > 2400) paintMillFarmland(c);
   c.restore();
 }
 
 // Terrain3D already bakes to a texture; the fallback redraws every frame.
 let cached: HTMLCanvasElement | undefined;
-export function paintMeadow(c: CanvasRenderingContext2D, cache=false) {
-  if(!cache) return meadowCloth(c);
-  if(!cached) {
+let cachedWidth = 0;
+export function paintMeadow(c: CanvasRenderingContext2D, width=2400, cache=false) {
+  if(!cache) return meadowCloth(c,width);
+  if(!cached || cachedWidth!==width) {
     cached=document.createElement('canvas');
     cached.width=1200; cached.height=900;
     const layer=cached.getContext('2d')!;
-    layer.scale(.5,.5); meadowCloth(layer);
+    cachedWidth=width;
+    layer.scale(cached.width/width,.5); meadowCloth(layer,width);
   }
-  c.drawImage(cached,0,0,2400,1800);
+  c.drawImage(cached,0,0,width,1800);
 }

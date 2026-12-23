@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { isToy } from './plush-toys';
 import { toyModel } from './plush-toy-model';
 import { LASER_WEAPONS, WEAPONS } from './data';
-import type { TuneType } from './warehouse';
+import { gearMods, type TuneType } from './warehouse';
 
 export interface GunModel {
   group: THREE.Group;
@@ -17,7 +17,7 @@ export interface GunModel {
 const GUN_COLORS: Record<string, string> = {
   pistol: '#2b2b2e', smg: '#303338', mp9: '#33373d', shotgun: '#5a3d26',
   rifle: '#3a3f36', ak: '#4a3324', sniper: '#4a5a3a', dmr: '#3c4631',
-  lmg: '#2f3230', frostmp9: '#7fd8ef', m4legend: '#8e5bd6',
+  chicago: '#343551', lmg: '#2f3230', frostmp9: '#7fd8ef', m4legend: '#8e5bd6',
   awmlegend: '#c0392b', minigun: '#6b4a1e', ironbreaker: '#8f1d1d',
   rpg: '#4d5238', aa12: '#2d5a52', hk416: '#2f3d4a', barrett: '#5a5f45',
   dusthowl: '#c99a4e', sphinxshot: '#8a6b3a', teddy: '#e8a7b8', carnage: '#7fc4d8',
@@ -596,6 +596,74 @@ BUILDERS.sphinxshot = (w) => {
 };
 
 // 绒云乐园双枪：棉花糖色的「泰迪波波枪」（圆润软胶 SMG）与软胶弹头游乐炮弹。
+/** Shared felt drum, drawn for the actual game rather than a mechanical diagram.
+ *  Paired discs occupy the XY plane so their faces are visible on either side.
+ *  The top cloth tab stays in the receiver; the stitched chevrons point +X.
+ *  A tuned drum keeps this same attachment instead of inheriting a box slot. */
+function thompsonDrum(parent, name, enhanced = false) {
+  const spool=new THREE.Group();
+  spool.name=name;
+  spool.position.set(.13,-.411,0);
+  parent.add(spool);
+  const width=enhanced?.466:.388;
+  const radius=enhanced?.455:.414;
+  const felt={rough:.87,metal:.02};
+  B(spool,.244,.157,.262,'#64536a',.019,radius-.038,0,felt).name='thompson-drum-seat';
+  CY(spool,radius,radius,width,'#24213d',0,0,0,{axis:'z',seg:24,...felt}).name='thompson-drum-body';
+  CY(spool,radius*.87,radius*.87,width+.021,enhanced?'#ffd17f':'#dda85f',0,0,0,{axis:'z',seg:24,...felt});
+  CY(spool,radius*.79,radius*.79,width+.034,'#353650',0,0,0,{axis:'z',seg:24,...felt});
+  for(const side of [-1,1]) {
+    const layer=side*(width/2+.028)-.004;
+    profile(spool,[[-.065,.105],[.023,.105],[.211,0],[.023,-.105],[-.065,-.105],[.095,0]],
+      .008,'#fff0bb',layer,felt).name='thompson-drum-front';
+    B(spool,.085,.151,.022,'#8d6b78',-.221,0,side*(width/2+.024),felt).name='thompson-drum-rear';
+    for(const sign of [-1,1])
+      B(spool,.111,.027,.017,enhanced?'#f0c795':'#a78789',.059,sign*radius*.58,side*(width/2+.023),{rz:sign*.15,...felt});
+  }
+  return spool;
+}
+
+// Midnight-blue toy with caramel felt and a clearly keyed side-drum.
+// Boss, player, and equipment preview all use this very same prop.
+BUILDERS.chicago = (w) => {
+  const g = new THREE.Group();
+  const ink = w.color, plum = '#28233d', honey = '#c5733c', gold = '#f6c064', cream = '#fff0be';
+  const felt = { rough: .91, metal: .02 };
+  profile(g, [[-2.01,.04],[-1.92,.14],[-1.03,.17],[-.70,.09],[-.68,-.13],
+    [-1.24,-.19],[-1.86,-.54],[-2.01,-.48]], .30, honey, undefined, felt);
+  // Contrast the broad felt shoulder pad with the round, dark front opening.
+  B(g,.136,.59,.373,plum,-1.97,-.21,0,{rz:-.045,...felt}).name='chicago-stock-heel';
+  B(g,.057,.54,.359,gold,-1.868,-.198,0,{rz:-.045});
+  for (const side of [-1,1]) {
+    B(g,.275,.094,.033,'#ffe4aa',-1.64,-.31,side*.156,{rz:.25,...felt});
+  }
+  for (const [x,y,a] of [[-.62,-.31,-.24],[.94,-.24,.18]]) {
+    B(g,.235,.59,.245,honey,x,y+.044,0,{rz:a,...felt});
+    B(g,.256,.067,.263,gold,x+.225*Math.sin(a),y-.225*Math.cos(a),0,{rz:a});
+    const socket = new THREE.Object3D();
+    socket.name = x < 0 ? 'boss-palm-rear' : 'boss-palm-front';
+    socket.position.set(x,y,0);
+    g.add(socket);
+  }
+  profile(g,[[-1.04,-.103],[-1.04,.22],[-.95,.324],[.54,.324],[.69,.205],
+    [1.14,.205],[1.14,-.077],[.54,-.077],[.46,-.162],[-.88,-.162]],.35,ink);
+  B(g,1.54,.055,.356,gold,-.21,.326,0);
+  B(g,.147,.073,.236,plum,-.75,.363,0);
+  B(g,.47,.12,.283,honey,.915,-.083,0,felt);
+  CY(g,.103,.103,.85,plum,1.505,.10,0,{seg:12});
+  for (const x of [1.16,1.28,1.4,1.52,1.64,1.83]) CY(g,.133,.133,.061,x===1.16||x===1.83?gold:ink,x,.10,0,{seg:12});
+  CY(g,.161,.161,.10,ink,1.90,.10,0,{seg:16});
+  CY(g,.131,.131,.012,'#171525',1.953,.10,0,{seg:16,...felt});
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.138,.023,8,20),mat('#eeb573',.87,.02));
+  rim.name='chicago-muzzle-rim';
+  rim.position.set(1.958,.10,0);
+  rim.rotation.y=Math.PI/2;
+  g.add(reg(rim,.28,0,0));
+  for (let i=0;i<6;i++) B(g,.105,i%3===1?.087:.145,.378,i%3===1?gold:cream,-.49+.151*i,.135,0,felt);
+  thompsonDrum(g,'factory-drum');
+  return {g,muzzle:muzzleRef(g,1.982,.10)};
+};
+
 BUILDERS.teddy = (w) => {
   const model = buildMP9({ ...w, color: '#e8a7b8' });
   const g = model.g;
@@ -932,12 +1000,11 @@ function addTunings(id: string, gun: GunModel, mods: readonly TuneType[]) {
   const x = muzzle?.position.x ?? 1.5;
   const y = muzzle?.position.y ?? 0.1;
   const magazine = g.getObjectByName('factory-magazine');
-  const extended = mods.includes('mag');
   const anchorX = magazine?.position.x ?? 0.16;
   const anchorY = magazine?.position.y ?? -0.17;
 
   for (const mod of Object.keys(GUN_MOD_PARTS) as TuneType[]) {
-    if (!mods.includes(mod) || (mod === 'mag' && (mods.includes('drum') || mods.includes('belt')))) continue;
+    if (!mods.includes(mod)) continue;
     const part = new THREE.Group();
     part.name = `tuning:${mod}`;
     g.add(part);
@@ -982,8 +1049,12 @@ function addTunings(id: string, gun: GunModel, mods: readonly TuneType[]) {
       }
       case 'drum': {
         removeParts(g, ['factory-magazine', 'factory-tube', 'factory-drum']);
-        const radius = extended ? .51 : .43;
-        const depth = extended ? .56 : .42;
+        if(id==='chicago') {
+          thompsonDrum(part,'thompson-drum-upgrade',true);
+          break;
+        }
+        const radius = .43;
+        const depth = .42;
         const center = anchorY - .29;
         B(part, .27, .29, .27, TUNE_FRAME, anchorX, anchorY - .07, 0, {});
         CY(part, radius, radius, depth, TUNE_FRAME, anchorX, center, 0, { axis: 'z', seg: 16 });
@@ -994,16 +1065,17 @@ function addTunings(id: string, gun: GunModel, mods: readonly TuneType[]) {
         break;
       }
       case 'belt': {
-        removeParts(g, ['factory-magazine']);
-        const width = extended ? .60 : .43;
-        const length = extended ? 10 : 8;
-        B(part, .54, .16, width, TUNE_FRAME, .20, -.28, .48, { ry: -.12 }).name = 'belt-tray';
-        for (let i = 0; i < length; i++) {
-          const f = i / (length - 1);
-          const z = .18 + f * (extended ? .84 : .67);
-          const height = .27 - f * .54 + Math.sin(f * Math.PI) * .06;
-          CY(part, .043, .043, .25, TUNE_BRASS, .22 - f * .18, height, z, { seg: 8 });
-          B(part, .09, .094, .10, TUNE_FRAME, .17 - f * .18, height, z, {});
+        // Swap the old artwork rather than drawing another hanging container beside it.
+        const oldBox = g.getObjectByName('factory-side-feed');
+        const center = oldBox?.position.x ?? .18;
+        const side = oldBox && oldBox.position.z < -.25 ? -1 : 1;
+        removeParts(g, ['factory-magazine','factory-side-feed','factory-drum']);
+        B(part,.57,.41,.37,TUNE_FRAME,center,-.25,.44*side,{}).name='belt-tray';
+        B(part,.59,.09,.39,TUNE_STEEL,center,-.04,.44*side,{});
+        B(part,.30,.16,.42,TUNE_FRAME,center,-.02,.24*side,{});
+        for(let i=0;i<5;i++) {
+          const t=i/4;
+          B(part,.18,.05,.068,i%2 ? TUNE_BRASS : TUNE_STEEL,center,.074-.044*t,(.14+.32*t)*side,{});
         }
         break;
       }
@@ -1014,12 +1086,10 @@ function addTunings(id: string, gun: GunModel, mods: readonly TuneType[]) {
         break;
       case 'stable': {
         const front = x * (id === 'minigun' ? .24 : .52);
-        const height = id === 'minigun' ? -.36 : -.22;
-        B(part, .34, .10, .34, TUNE_STEEL, front, height + .02, 0, {});
-        B(part, .21, .43, .24, TUNE_FRAME, front - .05, height - .22, 0, { rz: -.23 });
-        for (const dy of [-.10, -.20, -.30]) {
-          B(part, .22, .043, .27, TUNE_STEEL, front + dy * .26, height + dy, 0, { rz: -.23 });
-        }
+        // Low cloth grip patch reads as trim, not a second magazine.
+        const height = id === 'minigun' ? -.25 : -.13;
+        B(part,.38,.098,.37,TUNE_FRAME,front,height,0,{});
+        for (const dx of [-.12,0,.12]) B(part,.042,.04,.39,TUNE_STEEL,front+dx,height-.04,0,{});
         break;
       }
       case 'heavy': {
@@ -1043,7 +1113,14 @@ function addTunings(id: string, gun: GunModel, mods: readonly TuneType[]) {
         } else if (sideFeed) {
           sideFeed.scale.set(1.16, id === 'minigun' ? 1.16 : 1.28, 1.18);
         } else if (cylinders.length) {
-          for (const node of cylinders) node.scale.multiplyScalar(1.16);
+          for (const node of cylinders) {
+            // Scaling a packed group around its center used to move the
+            // special drum's top tab into the receiver. Keep the toy mount fixed.
+            if(id==='chicago' && node.name==='factory-drum') {
+              node.scale.set(1.09,1.09,1.07);
+              node.position.y-=.414*.09;
+            } else node.scale.multiplyScalar(1.16);
+          }
         } else if (id === 'shotgun') {
           const tone = partColor(g.getObjectByName('factory-tube'), DARKMETAL);
           CY(part, .056, .056, .49, tone, x - .26, y - .17, 0, { seg: 10 });
@@ -1075,6 +1152,7 @@ function addTunings(id: string, gun: GunModel, mods: readonly TuneType[]) {
 
 /** 统一入口：按武器 id 构建一把可独立放入场景的枪。 */
 export function buildGunModel(id: string, mods: readonly TuneType[] = [], colorOverride?: string): GunModel {
+  if (mods.length) mods = gearMods({id:'w_'+id,tuned:true,mods:[...mods]});
   if (isToy(id)) return toyModel(id, mods);
   const def = { color: colorOverride || GUN_COLORS[id] || WEAPONS[id]?.color || GUN_COLORS.rifle };
   const build = BUILDERS[id] || BUILDERS.rifle;

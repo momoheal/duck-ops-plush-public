@@ -1,3 +1,5 @@
+import { paintSkerriesBeaches } from './skerries-beaches';
+import { isAviationAirstrip, paintAviationRunway } from './aviation-island-layout';
 import type { GameMap, SceneryProp } from './map';
 
 type Point = [number, number];
@@ -13,6 +15,7 @@ const islands: [string, number, number, number, number, number][] = [
   ['空邮岛',1470,1180,528,386,.23], ['北灯岛',2010,404,374,288,-.25],
   ['晚霞灯塔',2700,1100,375,486,-.32], ['归帆湾',2330,1970,515,288,-.16],
   ['南风牧场',783,1970,488,287,.19], ['贝壳礁',1540,2070,198,178,-.42],
+  ['潮钟岛',3550,1100,304,344,0],
 ];
 
 function outline([,x,y,a,b,rot]: typeof islands[number], i:number): Point[] {
@@ -76,6 +79,9 @@ export function makeSeascape(w:number,h:number) {
   join(3,4,-51,true);join(2,4,73);join(4,5,-51);
   join(6,7,12,true);join(7,5,-28);join(2,6,42,true);
   roads.push([...roads[10].slice(-2),1980,2100,2110,2140,2297,2140]);
+  // Keep the existing bridge indices and shoreline seeds stable.
+  join(4,8,0,true);
+  roads.push([3400,1100,3560,1100,3730,1100,3800,1100]);
   const boats:SceneryProp[]=[];
   const boat=(kind:'rowboat'|'fishing_boat'|'speedboat',x:number,y:number,rot:number,scale:number)=>
     boats.push({kind,x,y,rot,scale,solid:false});
@@ -184,6 +190,36 @@ export function paintSeascape(c:CanvasRenderingContext2D,map:GameMap) {
       }
     }
     c.restore();
+  }
+  paintSkerriesBeaches(c,map);
+  paintEastLanding(c,sea);
+  for (const pad of map.pads) if (isAviationAirstrip(pad)) paintAviationRunway(c,pad);
+  c.restore();
+}
+
+// Blend only the receiving bank at the east end of the existing stone bridge.
+// Clip to the authored dry polygon before drawing: even tiny outer strokes must
+// never imply that an existing impassable water strip has become a floor.
+function paintEastLanding(c:CanvasRenderingContext2D,sea:Seascape){
+  const p=sea.bridges[12],isle=sea.banks[8];
+  if (!isle || !p || p.kind!=='stone_bridge' || p.rot!==0 || !p.len || p.y!==1100) return;
+  const x=p.x+p.len/2,y=p.y;
+  c.save();c.beginPath();c.moveTo(isle[0][0],isle[0][1]);
+  for(const [u,v] of isle.slice(1))c.lineTo(u,v);
+  c.closePath();c.clip();
+  c.beginPath();c.rect(x-14,y-35,96,70);c.clip();
+  c.translate(x,y);
+  const dye=c.createLinearGradient(-14,0,85,0);
+  dye.addColorStop(0,'#d9cfaeaa');dye.addColorStop(.35,'#dfcfabb8');
+  dye.addColorStop(.7,'#deb98471');dye.addColorStop(1,'#deb98400');
+  c.fillStyle=dye;c.beginPath();c.moveTo(-15,-32);
+  c.bezierCurveTo(8,-23,40,-26,79,-14);c.bezierCurveTo(96,-6,88,8,70,15);
+  c.bezierCurveTo(36,27,12,24,-15,33);c.closePath();c.fill();
+  for(const [u,dy,w] of [[6,-11,20],[17,12,27],[35,-1,28]]){
+    c.strokeStyle='#b9966998';c.lineWidth=2.2;c.lineCap='round';
+    c.beginPath();c.moveTo(u,dy+3);c.quadraticCurveTo(u+w*.55,dy-1,u+w,dy+3);c.stroke();
+    c.strokeStyle='#f2ddaaa9';c.lineWidth=1.3;
+    c.beginPath();c.moveTo(u,dy+1);c.quadraticCurveTo(u+w*.55,dy-3,u+w,dy+1);c.stroke();
   }
   c.restore();
 }

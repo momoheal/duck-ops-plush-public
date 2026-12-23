@@ -22,18 +22,23 @@ for (const { id } of RAID_MAPS) {
   g.startRaid('knife',false,id);
   const animals=g.enemies.filter(e=>isCritter(e.type));
   report[id]=animals.map(e=>[e.type, Math.round(e.x),Math.round(e.y)]);
-  assert.ok(animals.length<=2);
+  // Authored critters (park, bedroom and coast) are independent of flock substitutions.
+  const placements=g.map.enemySpots.filter(s=>isCritter(s.type));
+  const authored=new Set(placements.map(s=>animals.find(e=>e.type===s.type&&e.x===s.x&&e.y===s.y)));
+  assert.ok(!authored.has(undefined) && authored.size===placements.length, id+' lost or moved a fixed critter');
+  assert.ok(animals.length-authored.size<=2);
+  assert.equal(animals.filter(a=>a.type==='tideCrab').length,id==='skerries'?6:0);
   if (id==='island'||id==='vehicleRange'||g.map.gauntlet) assert.equal(animals.length,0);
   if (!animals.length) continue;
-  const expected=g.map.enemySpots.filter(s=>s.type==='chicken').reduce((sum,s)=>sum+s.n,0)+(id==='spool'?0:2);
+  const expected=g.map.enemySpots.filter(s=>s.type==='chicken').reduce((sum,s)=>sum+s.n,0)+(id==='spool'||id==='bedroom'?0:2)+placements.length;
   assert.equal(g.enemies.filter(e=>e.type==='chicken').length+animals.length,expected);
   for(const a of animals){
     seen.add(a.type);
-    assert.ok(!a.def.boss && a.r<=12 && !a.weapon);
+    assert.ok(!a.def.boss && a.r<=(a.type==='tideCrab'?13:12) && !a.weapon);
     assert.equal(!!g.grid.resolve({x:a.x,y:a.y},28,F_MOVE),false);
     for (const door of g.map.floors.flatMap(f=>f.doors??[])) assert.ok(Math.hypot(a.x-door.x,a.y-door.y)>=96);
     for (const s of g.map.spawns){
-      assert.ok(Math.hypot(a.x-s.x,a.y-s.y)>=510);
+      assert.ok(Math.hypot(a.x-s.x,a.y-s.y)>=(authored.has(a)&&a.type!=='tideCrab'?320:510));
       g.nav.compute(s.x,s.y);
       assert.ok(g.nav.dist[g.nav.idx(a.x,a.y)]<1e8,id+'/'+a.type+' inaccessible from '+JSON.stringify(s));
       checked++;
@@ -41,7 +46,7 @@ for (const { id } of RAID_MAPS) {
   }
 }
 console.log(JSON.stringify({report,checked}));
-assert.equal(seen.size,3);
+assert.equal(seen.size,4);
 const g=game();
 g.startRaid('knife',true,'island');
 assert.ok(!g.enemies.some(e=>isCritter(e.type)));

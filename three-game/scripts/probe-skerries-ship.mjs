@@ -6,6 +6,7 @@ const source = `
 import assert from 'node:assert/strict';
 import { Game } from './src/game/game';
 import { F_MOVE, F_SIGHT } from './src/game/map';
+import { BLACK_SAIL_SINK_SECONDS, blackSailMotion } from './src/game/plush-black-sail-sink';
 const make = (id = 'skerries', training = false) => {
  const g = new Game({play(){},beep(){}},{consume(){return false}});
  g.startRaid('assault', training, id, 'duck');
@@ -41,7 +42,29 @@ assert.ok(s.hp<320,'a player projectile damages the ship');
 g.explode(s.x,s.y,120,400,false,true);
 assert.equal(s.hp,0);assert.equal(s.puff,undefined);
 assert.deepEqual(events,['pirateShip.spotted','pirateShip.destroyed']);
-g.updatePirateShip(2);assert.equal(s.sunk,1);assert.ok(!s.puff);
+g.updatePirateShip(1);
+assert.ok(s.sunk>0 && s.sunk<.5 && !s.puff);
+const parts=(u)=>Object.fromEntries(['stern','bow','rig','wake'].map(k=>[k,blackSailMotion(k,u,0)]));
+const live=parts(0), fracture=parts(.37), listing=parts(.52), last=parts(.87);
+for(const a of Object.values(live))assert.deepEqual(a,{x:0,y:0,z:0,yaw:0,roll:0,alpha:1});
+assert.ok(fracture.bow.x-fracture.stern.x>85,'visible split by the middle of the sequence');
+assert.ok(fracture.bow.alpha===1&&fracture.stern.alpha===1,'the hull breaks before fading');
+assert.ok(fracture.bow.y<0&&fracture.stern.y>0,'opposing drift');
+assert.ok(listing.rig.roll<-1,'fore rig visibly tips as one piece');
+assert.ok(listing.bow.z<listing.stern.z-30,'bow drifts lower before stern');
+assert.ok(last.rig.z<-95&&last.stern.z<-70 && last.bow.alpha<last.stern.alpha);
+for(const a of Object.values(parts(1)))assert.equal(a.alpha,0);
+g.updatePirateShip(BLACK_SAIL_SINK_SECONDS);assert.equal(s.sunk,1);assert.ok(!s.puff);
+for(const hz of [30,45,60,120]){
+ const run=make(); const ship=run.pirateShip; const events=[];
+ run.onPirateShipEvent=x=>events.push(x);
+ run.damagePirateShip(500);run.damagePirateShip(500);
+ const hp=run.player.hp;
+ for(let i=0;i<Math.round(hz*BLACK_SAIL_SINK_SECONDS)+2;i++)run.updatePirateShip(1/hz);
+ assert.equal(ship.sunk,1);
+ assert.equal(run.player.hp,hp);
+ assert.deepEqual(events,['pirateShip.destroyed']);
+}
 assert.ok(g.enemies.some(e=>e.type==='blackSail'&&!e.dead));
 assert.ok(g.rescueBuddy,'rescue stays available');
 assert.equal(make('island').pirateShip,null);

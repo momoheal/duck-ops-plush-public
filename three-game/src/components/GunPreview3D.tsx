@@ -14,6 +14,7 @@ const EYE_HORIZONTAL = Math.hypot(EYE.x, EYE.z);
 const TRIAL_RECOIL_ROOM = .62;
 
 interface FramedGun extends GunModel {
+  weaponId?: string;
   center: THREE.Vector3;
   halfSize: THREE.Vector3;
   preferredDistance: number;
@@ -280,7 +281,10 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       floor.geometry.dispose();
       (floor.material as THREE.Material).dispose();
       renderer.dispose();
-      el.removeChild(renderer.domElement);
+      // This effect constructs its own canvas, so it cannot be reused after cleanup.
+      renderer.domElement.remove();
+      const gl = renderer.getContext();
+      if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (state.current === st) state.current = null;
     };
   }, [trialMotion, wideFraming]);
@@ -307,14 +311,13 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     if (st.model && st.model === st.models.get(key)) {
       st.model.group.visible = true;
     } else {
-      if (st.model) st.model.group.visible = false;
+      const previous = st.model;
+      const sameWeapon = previous?.weaponId === id;
+      if (previous) previous.group.visible = false;
       let model = st.models.get(key);
       if (!model) {
         model = measureGun(buildGunModel(id, mods), len);
-        if (st.model) {
-          model.group.userData = { ...st.model.group.userData };
-          model.group.rotation.copy(st.model.group.rotation);
-        }
+        model.weaponId = id;
         st.models.set(key, model);
         st.scene.add(model.group);
         // 最多缓存 6 把：拖过很多预算档位时不无限占用显存。
@@ -326,6 +329,15 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
             st.models.delete(oldest);
           }
         }
+      }
+      // The old model could hand a 180-degree drag angle to the new one.
+      // Retain the view for tuning the same weapon; new selections face right.
+      if (sameWeapon && previous) {
+        model.group.userData = { ...previous.group.userData };
+        model.group.rotation.copy(previous.group.rotation);
+      } else {
+        Object.assign(model.group.userData,{dragAngle:0,dragTilt:0,autoPhase:0});
+        model.group.rotation.set(0,0,0);
       }
       model.group.visible = true;
       st.model = model;
