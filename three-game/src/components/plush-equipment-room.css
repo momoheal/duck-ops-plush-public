@@ -44,3 +44,33 @@
   }
 }
 
+
+/* Matching stitched labels show what leaves the warehouse, not what is only previewed. */
+.lc-equipped-stamp{position:absolute;z-index:3;top:5px;right:5px;border:1px dashed #b49a64;border-radius:7px;background:#fff0c9;padding:3px 7px;color:#72512b;font-size:clamp(10px,1.6vw,14px);font-weight:850;pointer-events:none}
+.lc-equipped-stamp[data-equipped=true]{background:#28594a;color:#fff3d5;border-color:#d1dd9d}
+.lc-room .lc-strip button[data-equipped=true]{box-shadow:inset 0 0 0 2px #487c65;background:#dbeacb;color:#285347;position:relative}
+.lc-armor-controls{display:flex;gap:4px;min-width:0}
+.lc-armor-tune{color:#2d5646;background:#e1ebd0;border-color:#81ad8f;white-space:normal}
+.lc-armor-workshop{display:grid;gap:8px;color:#4e3523;max-width:660px;margin:0 auto}
+.lc-armor-workshop header{display:flex;align-items:center;gap:12px;background:#f8e0b9;border-radius:10px;padding:6px}
+.lc-armor-workshop header .ready-gear-icon{width:54px;height:54px}
+.lc-armor-workshop header h3{font-size:1.1rem;font-weight:900;margin:0}
+.lc-armor-workshop header p{font-size:.8rem;margin:0}
+.lc-armor-workshop button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;white-space:normal;min-height:43px}
+.lc-armor-workshop button small{display:block;font-size:.72rem;line-height:1.2;font-weight:600}
+.lc-armor-workshop button[aria-pressed=true]{background:#dbeaca;color:#2e5647;opacity:1}
+.plush-ui .lobby .lc-map-footer{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
+.plush-ui .lobby .lc-map-footer .lc-deploy-summary{display:flex;gap:4px;align-items:center;min-height:34px;min-width:0;padding:3px 7px;color:#285347;border-color:#7ca286;background:#e3edcf;white-space:normal;line-height:1.12}
+.lc-deploy-summary span{min-width:0;overflow-wrap:anywhere}.lc-deploy-summary small{display:block;font-size:.7em;line-height:1.12}
+.lc-deploy-summary .ready-gear-icon{width:24px;height:24px;flex:none}
+.plush-ui .lobby .lc-map-footer .lc-deploy-summary[data-empty=true]{color:#854a30;background:#f6d8b6}
+.lc-confirm-deploy{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:8px}
+.lc-confirm-deploy p{flex-basis:100%;line-height:1.5}
+@media (orientation:landscape) and (max-height:600px){
+ .plush-ui .lobby .lc-map-footer{flex-wrap:nowrap;gap:4px}
+ .plush-ui .lobby .lc-map-footer .lc-deploy-summary{font-size:11px}
+ .plush-ui .lobby .lc-map-footer .squad-trigger{font-size:11px;min-width:0;max-width:100px}
+ .lc-armor-workshop{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.lc-armor-workshop header{grid-column:1/-1}
+ .lc-armor-workshop header .ready-gear-icon{width:36px;height:36px}
+ .lc-armor-workshop button{font-size:12px;min-height:40px}
+}

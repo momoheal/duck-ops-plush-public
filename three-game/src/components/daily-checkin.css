@@ -1,0 +1,106 @@
+/* An embroidered travel calendar. All seven rewards and the claim button fit in the sheet. */
+.plush-ui .lobby-home-actions .checkin-entry { gap: .32em; white-space: nowrap; }
+.checkin-entry svg { width: 1.12em; height: 1.12em; flex: none; }
+.checkin-entry small { color: #80562e; font-size: .72em; background:#fff2d5; border-radius: .9em; padding:.2em .4em; box-shadow: inset 0 1px 2px #a9602426; }
+.checkin-entry[data-ready="true"] small { background:#b64c43; color:#fff8df; box-shadow:0 0 0 1px #ffe9b9; }
+.checkin-board { display:grid; gap:14px; padding: 18px; color:#523526; }
+.checkin-intro { display:flex; align-items:center; gap:10px; justify-content:space-between; }
+.checkin-intro b,.checkin-intro small { display:block; }
+.checkin-intro b { font-size:clamp(14px,2vw,21px); font-weight:800; line-height:1.1; }
+.checkin-intro small { font-size:clamp(10px,1.3vw,12px); color:#795945; margin-top:5px; }
+.checkin-progress { flex:0 0 95px; }
+.checkin-progress b { text-align:right; color:#a23c3c; font-size:1.3rem; }
+.checkin-progress b span { color:#8d6d58; font-size:.65em; }
+.checkin-stitches { display:flex; gap:4px; margin-top:3px; }
+.checkin-stitches i { display:block; flex:1; height:8px; border-radius:5px; border:1px dashed #b3916b; background:#e8d8bd; }
+.checkin-stitches i[data-done="true"] { border:1px solid #8a6131; background:#d7a45a; }
+.checkin-gifts { display:grid; grid-template-columns:minmax(0,1fr) minmax(185px,.42fr); gap:12px; }
+.checkin-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; align-self:stretch; }
+.checkin-card,.checkin-grand { min-width:0; border:1px solid #c4a27b; border-radius:14px; background:var(--pl-panel); padding:8px; position:relative; box-shadow:inset 0 2px 1px #fff8, 0 3px 0 #9d76553b; }
+.checkin-card:after,.checkin-grand:after { content:""; position:absolute; inset:3px; border:1px dashed #bfa285; border-radius:10px; pointer-events:none; }
+.checkin-card header,.checkin-grand header { display:flex; justify-content:space-between; align-items:center; gap:5px; min-width:0; line-height:1.15; }
+.checkin-card header b,.checkin-grand header b { font-size:13px; }
+.checkin-card header span,.checkin-grand header span { font-size:10px; color:#765b48; text-align:right; }
+.checkin-card[data-state="received"] { background:linear-gradient(150deg,#edf1d9,#cbd8b5); border-color:#90a67c; }
+.checkin-card[data-state="received"] header span { color:#366544; }
+.checkin-card[data-state="ready"] { outline:2px solid #e1a13c; outline-offset:0; background:linear-gradient(145deg,#fff4d2,#f8dfa6); }
+.checkin-card[data-state="ready"] header span { color:#793916; font-weight:800; }
+.checkin-item { display:flex; align-items:center; justify-content:center; gap:8px; padding:7px 0 2px; }
+.checkin-item>img,.checkin-coin { width:clamp(35px,5vw,52px); height:clamp(35px,5vw,52px); object-fit:contain; flex:none; filter:drop-shadow(0 2px 2px #76583338); }
+.checkin-item div { min-width:0; }
+.checkin-item strong,.checkin-item small { display:block; line-height:1.15; }
+.checkin-item strong { font-size:clamp(15px,2vw,23px); color:#6e4b29; font-variant-numeric:tabular-nums; }
+.checkin-item small { font-size:11px; color:#765d49; }
+.checkin-grand { display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; gap:6px; padding:10px; background:linear-gradient(145deg,#ffebd2,#e8b4a2); border:2px solid #a84d4d; }
+.checkin-grand:after { border-color:#b86d60; }
+.checkin-grand header { align-self:stretch; }
+.checkin-grand header b { color:#803d3d; }
+.checkin-armor-art { width: min(100%, 112px); height: 112px; }
+.checkin-armor-text { display:grid; gap:3px; color:#763438; line-height:1.1; }
+.checkin-rarity { font-weight:800; font-size:11px; background:#a63f42; color:#fff5de; border-radius:20px; padding:4px 9px; justify-self:center; }
+.checkin-armor-text strong { font-size:clamp(14px,2vw,19px); }
+.checkin-armor-text small { font-size:11px; color:#76504a; }
+.checkin-grand[data-state="ready"] { outline:3px solid #d75f48; }
+.checkin-grand[data-state="received"] { outline:2px solid #8ca473; }
+.checkin-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.checkin-footer p { margin:0; font-size:12px; color:#765b48; line-height:1.25; }
+.checkin-claim { flex:none; min-width:146px; }
+.checkin-claim:disabled { opacity:.74; }
+@media (orientation:portrait), (max-width:535px) {
+  .checkin-board { padding:12px; gap:10px; }
+  .checkin-gifts { grid-template-columns:1fr; gap:9px; }
+  .checkin-grid { gap:7px; }
+  .checkin-card { padding:7px 5px; }
+  .checkin-card header { flex-wrap:wrap; gap:2px 4px; }
+  .checkin-card header b { font-size:12px; }
+  .checkin-card header span { font-size:10px; }
+  .checkin-item { gap:3px; padding:5px 0 0; }
+  .checkin-item>img,.checkin-coin { width:32px; height:32px; }
+  .checkin-item strong { font-size:14px; }
+  .checkin-item small { font-size:10px; }
+  .checkin-grand { display:grid; grid-template-columns:80px minmax(0,1fr); gap:4px 8px; text-align:left; justify-content:start; }
+  .checkin-grand header { grid-column:1/-1; }
+  .checkin-armor-art { width:76px; height:76px; }
+  .checkin-armor-text { justify-self:start; }
+  .checkin-rarity { justify-self:start; }
+  .checkin-footer { display:grid; gap:6px; }
+  .plush-ui .checkin-footer button.lobby-button.checkin-claim { width:100%; max-width:none; justify-content:center; }
+  .checkin-progress { flex-basis:72px; }
+}
+@media (max-height:440px) and (orientation:landscape) {
+  .plush-ui .lobby-dialog:has(.checkin-board) .lobby-dialog-header { padding:3px 8px; }
+  .plush-ui .lobby-dialog:has(.checkin-board) .lobby-dialog-heading { min-height:29px; }
+  .plush-ui .lobby-dialog:has(.checkin-board) .lobby-dialog-heading h2 { font-size:19px; }
+  .plush-ui .lobby-dialog:has(.checkin-board) .lobby-dialog-heading button { min-height:30px; padding:2px 9px; }
+  .checkin-board { padding:8px; gap:6px; }
+  .checkin-intro b { font-size:14px; }
+  .checkin-intro small { margin-top:2px; font-size:10px; }
+  .checkin-progress b { font-size:16px; }
+  .checkin-gifts { grid-template-columns:minmax(0,1fr) minmax(137px,.42fr); gap:7px; }
+  .checkin-grid { gap:5px; }
+  .checkin-card,.checkin-grand { padding:5px; border-radius:9px; }
+  .checkin-card header b,.checkin-grand header b { font-size:11px; }
+  .checkin-card header span,.checkin-grand header span { font-size:9px; }
+  .checkin-item { padding:3px 0 0; gap:4px; }
+  .checkin-item>img,.checkin-coin { width:27px; height:27px; }
+  .checkin-item strong { font-size:13px; }
+  .checkin-item small { font-size:9px; }
+  .checkin-grand { gap:1px; }
+  .checkin-armor-art { width:58px; height:58px; }
+  .checkin-armor-text { gap:1px; }
+  .checkin-rarity { font-size:9px; padding:2px 6px; }
+  .checkin-armor-text strong { font-size:12px; }
+  .checkin-armor-text small,.checkin-footer p { font-size:10px; }
+  .checkin-claim { min-height:30px; padding:4px 10px; font-size:13px; min-width:110px; }
+}
+@media (max-width:350px) and (orientation:portrait) {
+  .checkin-card { padding:6px 4px; }
+  .checkin-item>img,.checkin-coin { width:27px; height:27px; }
+  .checkin-item strong { font-size:12px; }
+  .checkin-board { padding:9px; gap:8px; }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  /* With the seventh home button the old one-column tray is tall on phones. */
+  .plush-ui .lobby[data-stage="home"] .lobby-home-actions:has(.checkin-entry) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(49vw,320px); }
+  .plush-ui .lobby[data-stage="home"] .lobby-home-actions:has(.checkin-entry) .lobby-primary { grid-column:1/-1; }
+}

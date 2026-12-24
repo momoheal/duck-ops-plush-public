@@ -3,6 +3,8 @@ import { squadRoster, squadUnlocked } from './game/squad';
 import { extractedRoster } from './game/rescue';
 import { awardExtractionXp, staleDeployment, xpDeployment } from './game/character-xp';
 import { purchaseTalent } from './game/talent-purchases';
+import { claimCheckin } from './game/daily-checkin';
+import { settleRaidEconomy } from './game/raid-economy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LoadingTip from './components/LoadingTip';
 import { CampaignOverlay } from './components/StoryOverlay';
@@ -23,7 +25,7 @@ import type { RaidResult } from './game/game';
 import { getRaidMap, type RaidMapId } from './game/map';
 import { insertScore, loadSave, writeSave, type SaveData, type ScoreEntry } from './game/storage';
 import {
-  ARMOR_TUNE_TYPES, WAREHOUSE_KIT, availableGear, armorModSlots, armorModsOf, changeStock, changeSupply,
+  ARMOR_TUNE_TYPES, CONSUMABLE_LIMITS, WAREHOUSE_KIT, availableGear, armorModSlots, armorModsOf, changeStock, changeSupply,
   clampCarryToStock, emptyConsumables, gearDef, gearMods, gearSellPrice, changeWeaponMods,
   moveSupplies, normalizeConsumables, normalizeSupplies, raidGearItems, sameGear, stockOf, supplyDef,
   supplySellPrice, tuningPrice, warehouseLoadout, type RaidGear, type SupplyKey, type SupplyStock,
@@ -225,7 +227,7 @@ export default function App() {
     const stock = normalizeSupplies(s.warehouse.supplies);
     const isSupplyKey = (id: string): id is SupplyKey => id === 'bandages' || id === 'medkits' || (THROWABLE_IDS as string[]).includes(id);
     const apply = (next: RaidGear, nextItems = items, nextStock: SupplyStock = stock, nextStash = s.stash) => {
-      const editing = action.type === 'select' || action.type === 'consumable' || action.type === 'setConsumables';
+      const editing = action.type === 'select' || action.type === 'consumable' || action.type === 'setConsumables' || action.type === 'buyAndPack' || (action.type==='buy' && action.equip);
       const nextKit = editing || s.kit === WAREHOUSE_KIT ? WAREHOUSE_KIT : affordableLoadout(s.kit, nextStash).id;
       setKit(nextKit);
       commit({ ...s, stash: nextStash, kit: nextKit, warehouse: { items: nextItems, supplies: nextStock, selected: next } });
@@ -262,6 +264,18 @@ export default function App() {
       if (next) commit(next);
       return;
     }
+    if (action.type === 'buyAndPack') {
+      const carry = normalizeConsumables(action.value);
+      let nextStock = stock, cost = 0;
+      for (const key of ['bandages','medkits',...THROWABLE_IDS] as SupplyKey[]) {
+        const missing = Math.max(0, stockOf(carry,key)-stockOf(stock,key));
+        cost += missing * supplyDef(key).value;
+        if(missing) nextStock=changeSupply(nextStock,key,missing);
+      }
+      if (!Number.isFinite(action.maxCost) || cost > action.maxCost || cost > s.stash || stockOf(nextStock,'bandages')>9999 || stockOf(nextStock,'medkits')>9999 || THROWABLE_IDS.reduce((sum,key)=>sum+stockOf(nextStock,key),0)>9999) return;
+      apply({...selected, consumables:carry},items,nextStock,s.stash-cost);
+      return;
+    }
     if (action.type === 'buy') {
       const quantity = action.quantity ?? 1;
       if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) return;
@@ -272,13 +286,23 @@ export default function App() {
         const nextStock = changeSupply(stock, action.id, quantity);
         const totalThrows = THROWABLE_IDS.reduce((sum, id) => sum + stockOf(nextStock,id), 0);
         if (totalThrows > 9999) return;
-        apply(selected, items, nextStock, s.stash - cost);
+        let next = selected;
+        if (action.equip) {
+          const carry = clampCarryToStock(normalizeConsumables(selected.consumables),stock);
+          const current = stockOf(carry,action.id);
+          const room = action.id==='bandages'||action.id==='medkits' ? CONSUMABLE_LIMITS[action.id]-current :
+            Math.min(CONSUMABLE_LIMITS.perThrowable-current,CONSUMABLE_LIMITS.totalThrowables-THROWABLE_IDS.reduce((sum,key)=>sum+stockOf(carry,key),0));
+          next={...selected,consumables:normalizeConsumables(changeSupply(carry,action.id,Math.min(quantity,Math.max(0,room))))};
+        }
+        apply(next, items, nextStock, s.stash - cost);
         return;
       }
       const def = gearDef(action.id);
-      if (!def || s.stash < def.value * quantity) return;
-      apply(selected, changeStock(items, { id: action.id, tuned: false }, quantity), stock, s.stash - def.value * quantity);
-      return;
+      if (!def || action.id === 'armor7' || s.stash < def.value * quantity) return;
+      const purchased = { id: action.id, tuned: false };
+      const next = action.equip ? {...selected,[def.kind==='armor'?'armor':'weapon']:purchased} : selected;
+      apply(next, changeStock(items, purchased, quantity), stock, s.stash - def.value * quantity);
+      return purchased;
     }
     if (action.type === 'sell') {
       if (action.target.kind === 'supply') {
@@ -307,7 +331,7 @@ export default function App() {
       const tuned = { id: source.id, tuned: true, armorMods: [...mods, action.mod] };
       const next = sameGear(selected.armor, source) ? { ...selected, armor: tuned } : selected;
       apply(next, changeStock(changeStock(items, source, -1), tuned, 1), stock, s.stash - cost);
-      return;
+      return tuned;
     }
     const source = items.find((item) => sameGear(action.gear, item));
     if (!source) return;
@@ -447,8 +471,9 @@ export default function App() {
     }
     const unlockedCharacters = extractedRoster(s.unlockedCharacters, r);
     const squadJustUnlocked = !squadUnlocked(s.unlockedCharacters) && squadUnlocked(unlockedCharacters);
-    const stash = s.stash + (ok ? r.cashValue : (r.insuranceValue ?? 0));
-    const items = ok ? r.foundGear.reduce((stock, item) => changeStock(stock, item, 1), s.warehouse.items) : s.warehouse.items;
+    const economy = settleRaidEconomy(s.warehouse,r);
+    const stash = s.stash + economy.cashValue;
+    if (economy.overflowCash) r={...r,cashValue:economy.cashValue};
     let list = s.scores;
     let rank = -1;
     if (r.score > 0) {
@@ -473,8 +498,8 @@ export default function App() {
     for (const id of newAchievements) achievements[id] = earnedAt;
     const extracts = s.extracts + (ok ? 1 : 0);
     if (scenes.length) setMapId(suggestedZone({ ...s, ...progress }));
-    commit({ ...s, ...progress, characterXp, lastXpRaid, stash, scores: list, extracts, bestValue: Math.max(s.bestValue, ok ? r.value : 0), warehouse: { ...s.warehouse, items }, achievements, achievementMaps, defeatedBosses, unlockedCharacters });
-    setOver({ r, storyBeats: scenes, campaignObjectives, nextCampaignMap, squadJustUnlocked, rank, stashBefore: s.stash, stashAfter: stash, newAchievements, xp: receipt, debugMode: s.debugMode || r.deployment?.debugMode });
+    commit({ ...s, ...progress, characterXp, lastXpRaid, stash, scores: list, extracts, bestValue: Math.max(s.bestValue, ok ? r.value : 0), warehouse: economy.warehouse, achievements, achievementMaps, defeatedBosses, unlockedCharacters });
+    setOver({ r, storyBeats: scenes, campaignObjectives, nextCampaignMap, squadJustUnlocked, newCharacters: unlockedCharacters.filter(id => !s.unlockedCharacters.includes(id)), rank, stashBefore: s.stash, stashAfter: stash, newAchievements, xp: receipt, debugMode: s.debugMode || r.deployment?.debugMode });
     overAt.current = performance.now();
   }, [commit, transition]);
 
@@ -620,6 +645,20 @@ export default function App() {
           onMap={setMapId}
           difficulty={difficulty} onDifficulty={setDifficulty}
           onWarehouse={changeWarehouse}
+          onCheckin={() => {
+            const current = saveRef.current;
+            // Reopening the game or another stale tab must not claim the same day twice.
+            const stored = loadSave();
+            if (stored.checkin.dates.length > current.checkin.dates.length) {
+              commit(stored);
+              return false;
+            }
+            const next = claimCheckin(current);
+            if (!next) return false;
+            sfx.unlock(); sfx.play('ui');
+            commit(next);
+            return true;
+          }}
           onEpilogue={onEpilogue}
           onUseWarehouse={() => {
             if (saveRef.current.kit === WAREHOUSE_KIT && kit === WAREHOUSE_KIT) return;

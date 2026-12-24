@@ -24,3 +24,26 @@
   .lc-supply .lc-supply-name b{font-size:11px}
 }
 
+
+.lc-missing{color:#8a4d2d;font-weight:850}.lc-pack-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px;min-width:0}
+.lc-pack-actions button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.lc-pack-actions .lc-pack-cta{background:#f9ce76;color:#513819;font-weight:900}
+.lc-pack-actions[data-confirm=true] .lc-pack-cta{background:#c96f46;color:#fff4d4}
+.lc-pack-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lc-room[data-deck] .lc-supply-summary .lc-pack-actions{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.lc-room[data-deck] .lc-supply-summary .lc-pack-actions button{min-width:0;max-width:none}
+.lc-room[data-deck] .lc-supply-summary .lc-pack-actions button:only-child{grid-column:1/-1}
+
+/* Keep confirmed purchases legible in the smallest horizontal tray. */
+.plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply-summary .lc-pack-actions {
+  min-width:0;flex:1 1 0;display:flex;gap:3px;
+}
+.plush-ui .lobby[data-stage=equipment] .lc-room[data-deck] .lc-supply-summary .lc-pack-actions .lobby-button {
+  flex:1 1 0;max-width:none;min-width:0;padding-inline:4px;white-space:normal;
+}
+.plush-ui .lobby[data-stage=equipment] .lc-room .lc-pack-actions[data-confirm=true] .lc-pack-cta {
+  color:#fff4df;background:#954b32;border-color:#89432e;text-shadow:none;
+}
+.plush-ui .lobby[data-stage=equipment] .lc-room .lc-pack-actions .lc-pack-cta[data-packed-plan=true]:disabled {
+  opacity:1;background:#dceaca;color:#285044;border:1px solid #88a48b;text-shadow:none;box-shadow:none;
+}

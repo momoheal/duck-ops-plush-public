@@ -20,7 +20,7 @@ export function bagUi(W: number, H: number, u: number, safe: SafeArea = zeroInse
   const actions = Math.max(44, 36 * u);
   const pageRow = pageCount > 1 ? Math.max(44, 34 * u) : 0;
   const extra = pageRow ? pageRow + 5*u : 0;
-  const chrome = 77 * u + actions + extra;
+  const chrome = 93 * u + actions + extra;
   const cols = width >= 530 && height <= 430 && width / height > 1.5 ? 10 : 5;
   const rows = BAG_PAGE_SIZE / cols, gap = 6 * u;
   const cell = Math.max(1, Math.min(58 * u, (width - 16 - 28*u - (cols-1)*gap) / cols,
@@ -29,7 +29,7 @@ export function bagUi(W: number, H: number, u: number, safe: SafeArea = zeroInse
   const gridH = rows * cell + (rows - 1) * gap;
   const w = gridW + 28 * u, h = gridH + chrome;
   const x = safe.left + (width - w) / 2, y = safe.top + (height - h) / 2;
-  const gx = x + (w - gridW) / 2, gy = y + 49 * u;
+  const gx = x + (w - gridW) / 2, gy = y + 65 * u;
   const slots: BagSlot[] = [];
   const displayedSlots = Math.min(BAG_PAGE_SIZE, Math.max(0, capacity - page * BAG_PAGE_SIZE));
   for (let i = 0; i < displayedSlots; i++) {

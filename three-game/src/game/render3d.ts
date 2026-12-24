@@ -1,6 +1,9 @@
+import { DirtyRangePlanner } from './dirty-upload-ranges';
+import { captureStaticRanges, replayStaticRanges, type StaticRanges } from './static-render-ranges';
 import { drawSkerriesBeachProp, skerriesBeachBounds } from './skerries-beaches';
 import { drawAviationIslandProp, aviationPropFootprint } from './aviation-island-art';
 import { paintWheatVolume } from './meadow-fields';
+import { WheatInstanceWriter } from './wheat-instance-writer';
 import { stampMillFlow, stampMillBranch, stampLegacyWheatProp, millPhase, MILL_GATE_KIND } from './mill-branch';
 import { drawReefProp, REEF_BEACON } from './reef-branch';
 import { makeChristmasTrouserShell } from './bedroom-trousers-model';
@@ -31,7 +34,7 @@ import { townFountain } from './art-r4-town';
 import { drawPlaylandRideArt } from './art-r4-playland';
 import { carouselCanCoverX } from './playland-carousel';
 import { drawSkerriesProp } from './art-r4-skerries';
-import { stampOutpostFir, stampOutpostRoof, stampOutpostProp } from './art-r4-outpost';
+import { stampOutpostRoof, stampOutpostProp } from './art-r4-outpost';
 import { bossKeepsake } from './boss-keepsakes';
 import { RoomLighting } from './room-lighting';
 import { drawBedroom } from './bedroom-art';
@@ -83,9 +86,8 @@ import { RESCUE_KITS } from './rescue';
 import { EXTRACT_TIME, getCharacter } from './data';
 import * as THREE from 'three';
 import { stitchLoot } from './stitched-loot';
-import { snowFir, winterLivery, winterRoof } from './winter-assets';
-import { stampCoconut } from './seascape-palms';
-import { stampLayeredTree } from './tree-layer-art';
+import { winterLivery, winterRoof } from './winter-assets';
+import { StaticTreeRangeCache } from './static-tree-ranges';
 import { stampTrialRoof, stampTrialWay } from './palace-trail';
 import { stampCastThreads, stampHitThreads, stampReleaseFiber, stampSkillStitch, stampWarningSeam } from './boss-primary-fx';
 import type { BossBurst, FireZone, Game } from './game';
@@ -527,6 +529,11 @@ interface BirdMotion {
 type DeathGhost = { e: Enemy; x: number; y: number; dx: number; dy: number; t: number; walk: number };
 const HIT_STOP_MS = 40;
 type Batch = { mesh: THREE.InstancedMesh; outline?: THREE.InstancedMesh; used: number };
+const BEDROOM_STATIC_PROP_KINDS = new Set<string>([
+  'bedroom_window','bedroom_nightlight','bedroom_bed','bedroom_chair','bedroom_castle',
+  'bedroom_cup','bedroom_snacks','bedroom_crumbs','bedroom_stocking','bedroom_christmas_pants',
+  'bedroom_santa_hat','bedroom_candy_cane','bedroom_sweater','bedroom_gift','bedroom_open_gift',
+]);
 
 /** 串联两个 onBeforeCompile：毛毡着色器先跑，货架标记后跑。 */
 function chainShaders(
@@ -538,13 +545,6 @@ function chainShaders(
     second?.call(this, shader, renderer);
   };
 }
-
-const MUSHROOM_VARIANTS = [
-  ['mushroomDome', '#ce6249', '#e5b594', .63],
-  ['mushroomBell', '#bf8946', '#edcb86', .86],
-  ['mushroomShelf', '#9370a6', '#cea5ca', .43],
-] as const;
-const CEDAR_COLORS = ['#31554f', '#3d655d', '#527b71', '#689083'] as const;
 
 const SCENE_BG: Record<string,string> = {
   skerries:'#347786', spool:'#406b67', island: '#435d3e', harbor: '#294f57', foundry: '#5c352f',
@@ -789,6 +789,19 @@ export class WorldRenderer3D {
   private celGradient = createCelGradient();
   private material = new THREE.MeshToonMaterial({gradientMap:this.celGradient});
   private batches = new Map<string,Batch>();
+  private readonly staticTrees = new StaticTreeRangeCache();
+  readonly treeCacheMetrics = this.staticTrees.metrics;
+  private readonly wheatWriter=new WheatInstanceWriter();
+  readonly wheatMetrics=this.wheatWriter.metrics;
+  // Immutable per-prop instance ranges, not a second render path. Keeping the
+  // original batch and insertion order also keeps transparency and depth ties.
+  private bedroomStatic = new WeakMap<SceneryProp, Map<string, StaticRanges>>();
+  private bedroomStageStatic?: { width: number; height: number; alpha: number; lodZoom: number;
+    queries: readonly [number, number, number, boolean][]; ranges: StaticRanges };
+  private previousStaticZoom = NaN;
+  private staticZoomStable = false;
+  readonly staticCacheMetrics = { enabled: true, hits: 0, misses: 0, fallback: 0, compiledInstances: 0, replayedInstances: 0 };
+
   private translucent = new Map<number,THREE.MeshToonMaterial>();
   private blockMaterials = new Map<number, THREE.MeshToonMaterial>();
   /** 毛绒风格：毛毡材质（按缝线类型分三桶）+ 绒毛卡片材质。 */
@@ -960,6 +973,63 @@ export class WorldRenderer3D {
     this.scene.remove(this.terrain);
     disposeTerrain(this.terrain);
     this.terrain=undefined;
+  }
+
+  private compileBedroomRanges(draw: () => void) {
+    const snapshot = new Map<string, number>();
+    for (const [key, batch] of this.batches) snapshot.set(key, batch.used);
+    draw();
+    const ranges = captureStaticRanges(this.batches, snapshot);
+    this.staticCacheMetrics.misses++;
+    if (ranges) this.staticCacheMetrics.compiledInstances += ranges.instances;
+    return ranges;
+  }
+
+  private replayBedroomRanges(ranges: StaticRanges) {
+    if (!replayStaticRanges(this.batches, ranges)) {
+      this.staticCacheMetrics.fallback++;
+      return false;
+    }
+    this.staticCacheMetrics.hits++;
+    this.staticCacheMetrics.replayedInstances += ranges.instances;
+    return true;
+  }
+
+  private bedroomStage(g: Game, visible: (x:number,y:number,margin?:number)=>boolean) {
+    // Mobile has zoom-dependent mesh and fur choices. Cache only a stable
+    // exact zoom; every changing zoom takes the original path, without churn.
+    const draw = (test: typeof visible) => showBedroomStage((...args)=>this.stamp(...args), test,
+      g.player.x, g.player.y, g.map.w, g.map.h);
+    if (!this.staticCacheMetrics.enabled || (handheld && !this.staticZoomStable)) { draw(visible); return; }
+    const lodZoom=handheld?this.viewZoom:0;
+    const last = this.bedroomStageStatic;
+    if (last && last.width===g.map.w && last.height===g.map.h && last.alpha===this.actorAlpha && last.lodZoom===lodZoom &&
+        last.queries.every(([x,y,r,seen])=>visible(x,y,r)===seen)) {
+      if (this.replayBedroomRanges(last.ranges)) return;
+      draw(visible); return;
+    }
+    const queries: [number,number,number,boolean][] = [];
+    const ranges = this.compileBedroomRanges(() => draw((x,y,r=100)=>{
+      const seen=visible(x,y,r); queries.push([x,y,r,seen]); return seen;
+    }));
+    this.bedroomStageStatic = ranges ? {width:g.map.w,height:g.map.h,alpha:this.actorAlpha,lodZoom,queries,ranges} : undefined;
+  }
+
+  private bedroomProp(prop: SceneryProp, under: boolean) {
+    // Only the reviewed deterministic drawBedroom cases. Animated companion
+    // anchor props, shadow emitters and changing mobile LOD stay original.
+    const draw = () => this.lowPolyProp(prop,undefined,false,undefined,under);
+    if (!this.staticCacheMetrics.enabled || (handheld && !this.staticZoomStable) || !BEDROOM_STATIC_PROP_KINDS.has(prop.kind) ||
+        (prop.kind==='bedroom_gift' && prop.x===649 && prop.y===545)) { draw(); return; }
+    let variants=this.bedroomStatic.get(prop);
+    if(!variants) { variants=new Map(); this.bedroomStatic.set(prop, variants); }
+    const key=`${prop.kind}|${prop.x}|${prop.y}|${prop.scale}|${prop.rot}|${this.actorAlpha}|${under}|${handheld?this.viewZoom:0}`;
+    const cached=variants.get(key);
+    if(cached){ if(!this.replayBedroomRanges(cached)) draw(); return; }
+    const ranges=this.compileBedroomRanges(draw);
+    // Two visibility modes plus one cutaway; bounded even if an authored prop
+    // is repositioned. Map replacement also clears all ownership.
+    if(ranges) { if(variants.size>=4) variants.clear(); variants.set(key,ranges); }
   }
 
   /** Acquire (or grow) an instanced batch for shape+opacity in the given bucket. */
@@ -5163,10 +5233,14 @@ export class WorldRenderer3D {
 
   // Compare the active prefix with the last actual WebGL upload. A skipped
   // draw must not advance the mirror. Uint32 keeps -0 and NaN payloads intact.
+  private readonly uploadPlanner = new DirtyRangePlanner();
+  readonly uploadMetrics = { enabled: true, originalWords: 0, plannedWords: 0,
+    plannedRanges: 0, splitAttributes: 0, mainMatrixWords: 0, mainColorWords: 0,
+    otherWords: 0 };
   private readonly uploads = new WeakMap<THREE.BufferAttribute, {
     live: Uint32Array; sent: Uint32Array; valid: number; pending: number;
   }>();
-  private uploadUsedInstances(attribute: THREE.BufferAttribute, used: number) {
+  private uploadUsedInstances(attribute: THREE.BufferAttribute, used: number, kind: 'matrix'|'color'|'other' = 'other') {
     if (!used) {
       // A previously culled draw can still flush when the count reaches
       // zero. Its old range cannot certify any of the current CPU data.
@@ -5176,6 +5250,7 @@ export class WorldRenderer3D {
     }
     const size=used*attribute.itemSize;
     let start=0,end=size;
+    let mirror: {live:Uint32Array;sent:Uint32Array;valid:number}|undefined;
     const data=attribute.array;
     if(data instanceof Float32Array){
       let record=this.uploads.get(attribute);
@@ -5190,6 +5265,7 @@ export class WorldRenderer3D {
         record=snapshot;
       }
       const {live,sent,valid}=record;
+      mirror=record;
       record.pending=size;
       const limit=Math.min(size,valid);
       while(start<limit && live[start]===sent[start])start++;
@@ -5197,7 +5273,16 @@ export class WorldRenderer3D {
       if(size<=valid)while(end>start && live[end-1]===sent[end-1])end--;
     }
     attribute.clearUpdateRanges();
-    attribute.addUpdateRange(start,end-start);
+    const metrics=this.uploadMetrics;
+    const span=end-start;
+    const plan=mirror && kind!=='other'
+      ? this.uploadPlanner.plan(attribute,mirror.live,mirror.sent,start,end,mirror.valid,metrics.enabled && this.mapId==='bedroom')
+      : (attribute.addUpdateRange(start,span), {words:span,ranges:1});
+    metrics.originalWords+=span; metrics.plannedWords+=plan.words; metrics.plannedRanges+=plan.ranges;
+    if(plan.ranges>1)metrics.splitAttributes++;
+    if(kind==='matrix')metrics.mainMatrixWords+=plan.words;
+    else if(kind==='color')metrics.mainColorWords+=plan.words;
+    else metrics.otherWords+=plan.words;
     attribute.needsUpdate=true;
   }
 
@@ -6719,6 +6804,8 @@ export class WorldRenderer3D {
 
   render(g: Game) {
     this.viewZoom=g.cam.zoom;
+    this.staticZoomStable=this.previousStaticZoom===this.viewZoom;
+    this.previousStaticZoom=this.viewZoom;
     // A new raid can reuse the terrain. Never carry the previous fight's FX
     // (or its final frozen frame) into the new player's first frame.
     if (this.feedbackPlayer !== g.player || this.map !== g.map) {
@@ -6730,6 +6817,8 @@ export class WorldRenderer3D {
     }
     if(g.map!==this.map) {
       this.removeTerrain(); this.map=g.map; this.terrain=createTerrain(g); this.scene.add(this.terrain);
+      this.bedroomStatic=new WeakMap(); this.bedroomStageStatic=undefined;
+      this.wheatWriter.clear();
       const ground = this.terrain.getObjectByName('terrain-ground');
       if (ground instanceof THREE.Mesh) this.roomLighting.bind(ground.material, true);
       this.scene.background = new THREE.Color(SCENE_BG[g.mapId] ?? SCENE_BG.island);
@@ -6770,9 +6859,14 @@ export class WorldRenderer3D {
     this.mapId = g.mapId;
     this.beginDecals();
     const visible=(x:number,y:number,margin=100)=>Math.abs(x-center.x)<hw+margin && Math.abs(y-center.y)<hh/tilt+margin;
-    if (g.mapId==='spool' && !g.training && g.map.wheatPlants)
-      paintWheatVolume(g.map.wheatPlants,visible,this.bedroomReducedMotion?.matches ? 0 : this.animT,
-        (...args)=>this.stamp(...args));
+    if (g.mapId==='spool' && !g.training && g.map.wheatPlants) {
+      const t=this.bedroomReducedMotion?.matches ? 0 : this.animT;
+      // Preserve existing batches, colors and animation formula; only skip
+      // repeated generic stamp setup once both actual buffers have room.
+      if(!this.wheatWriter.metrics.enabled || !this.wheatWriter.append(g.map.wheatPlants,visible,t,
+        this.batches.get('distantBlock|1|0'), this.batches.get('distantRound|1|0')))
+        paintWheatVolume(g.map.wheatPlants,visible,t,(...args)=>this.stamp(...args));
+    }
     if (g.mapId==='spool' && !g.training && g.map.w===2848)
       stampMillFlow(visible,this.bedroomReducedMotion?.matches ? 0 : this.animT,(...args)=>this.stamp(...args));
     const district = g.training ? undefined : getRaidDistrict(g.mapId);
@@ -6794,7 +6888,7 @@ export class WorldRenderer3D {
     if (!g.training) drawLandmark(g.mapId,g.player.x,g.player.y,visible,(...args)=>this.stamp(...args),
       g.mapId==='airbase' && !this.bedroomReducedMotion?.matches ? this.animT : undefined,
       landmarkCue?.point.id===FOUNDRY_HALLMARK_CUE && !this.bedroomReducedMotion?.matches ? this.animT-landmarkCue.at : undefined,bobbinElapsed);
-    if (g.mapId==='bedroom') showBedroomStage((...args)=>this.stamp(...args),visible,g.player.x,g.player.y,g.map.w,g.map.h);
+    if (g.mapId==='bedroom') this.bedroomStage(g,visible);
     for(const s of g.map.solids)if(s.kind!==DISTRICT_FIXTURE && s.kind!=='water' && visible(s.x,s.y,Math.max(s.w,s.h)+100))this.cover(s,g);
     for(const floor of g.map.floors)if(visible(floor.x+floor.w/2,floor.y+floor.h/2,Math.max(floor.w,floor.h))){
       this.house(floor,g);
@@ -6877,7 +6971,7 @@ export class WorldRenderer3D {
         this.actorAlpha=!under && this.behindPlayer(g,prop.x,prop.y,
           (bed?310:desk?240:train?230:fir?172:160)*prop.scale,(bed?208:desk||fir?160:train?62:126)*prop.scale,
           (bed?110:fir?220:prop.kind==='bedroom_bunny'?146:train?74:94)*prop.scale)?.30:1;
-        this.lowPolyProp(prop,undefined,false,undefined,under);
+        this.bedroomProp(prop,under);
         this.actorAlpha=1;
         continue;
       }
@@ -7018,75 +7112,14 @@ export class WorldRenderer3D {
       this.stamp('crown', x, y, s * 1.1 + 3, s * 1.8, s * 2.25, s * 1.45, c % 2 ? '#75974c' : '#9ba751', rot);
       this.stamp('crown', x, y, s * 1.85 + 3, s * .9, s * 1.5, s * .85, c === 3 ? '#d1af59' : '#aab563', rot + .7);
     }
+    this.staticTrees.beginFrame(g.map);
+    const treeDraw=(...args:Parameters<typeof this.stamp>)=>this.stamp(...args);
     for(const t of g.map.trees) {
       if(!visible(t.x,t.y,t.r*4))continue;
       this.softShadow(t.x, t.y, t.r * 2.6, t.r * 2.3, .34);
       const clear=g.mode!=='demo' && Math.abs(t.x-g.player.x)<t.r+12 && t.y>=g.player.y-t.r && t.y-g.player.y<3*t.r;
-      if(t.kind==='palm' && g.map.seascape){
-        const hidden = this.behindPlayer(g,t.x,t.y,4.1*t.r,1.85*t.r,3.1*t.r);
-        stampCoconut((...args)=>this.stamp(...args),t,hidden,this.viewZoom);
-        continue;
-      }
-      if (t.kind === 'mushroom') {
-        const { x, y, r, v } = t;
-        const angle = v * 1.7 + x * .01;
-        const [shape, color, rim, height] = MUSHROOM_VARIANTS[v];
-        this.stamp('round', x, y, .35, r * 1.58, .45, r * 1.1, '#40382e', angle, .27);
-        this.stamp('drum', x, y, r * .44, r * .35, r * .88, r * .35, '#d5bb92', angle, clear ? .18 : 1);
-        if (clear) continue;
-        this.stamp('drum', x, y, r * .88, r * 1.47, r * .1, r * 1.39, rim, angle);
-        this.stamp(shape, x, y, r * (.88 + height * .45), r * 1.62, r * height, r * (v === 2 ? 1.31 : 1.54), color, angle);
-        if (v === 0) for (let i = 0; i < 4; i++) {
-          const dotAngle = angle + i * 2.4;
-          const offset = r * (.18 + (i % 2) * .24);
-          this.stamp('round', x + Math.cos(dotAngle) * offset, y + Math.sin(dotAngle) * offset,
-            r * (i % 2 ? 1.35 : 1.47), r * .21, r * .075, r * .17, '#f5e0b3', angle);
-        }
-        continue;
-      }
-      if (g.mapId==='outpost' || (g.mapId==='airbase' && t.kind==='cedar' && t.x>g.map.w/2)) {
-        (g.mapId==='outpost' ? stampOutpostFir : snowFir)((...args)=>this.stamp(...args),t.x,t.y,t.r,t.v,clear,t.kind==='cedar');
-        continue;
-      }
-      this.stamp('round',t.x+t.r*.15,t.y-t.r*.18,.4,t.r*1.85,.5,t.r*1.65,'#3c513a',0,.25);
-      if (t.kind === 'cedar') {
-        const { x, y, r, v } = t;
-        this.stamp('drum', x, y, r * .43, r * .33, r * .86, r * .33, '#68564d', 0, clear ? .18 : 1);
-        if (clear) continue;
-        const height = 1 + v * .08;
-        for (let tier = 0; tier < 4; tier++) {
-          const z = r * (.91 + tier * .51) * height;
-          const width = r * (1.60 - tier * .26);
-          const coneHeight = r * (1.21 - tier * .09) * height;
-          this.stamp('pine', x, y, z, width, coneHeight, width, CEDAR_COLORS[tier], v * .9 + tier * .2);
-          if ((tier + v) % 3 !== 0) this.stamp('pine', x, y, z + coneHeight * .19, width * .68, coneHeight * .71, width * .68,
-            tier === 3 ? '#d9e9e3' : '#bdd2cb', v * .9 + tier * .2);
-        }
-        continue;
-      }
-      if (g.mapId === 'hatchery') {
-        const { x, y, r, v } = t;
-        this.stamp('drum', x, y, r*.66, r*.48, r*1.32, r*.48, '#5d4634', 0, clear ? .18 : 1);
-        if (clear) continue;
-        const angle = v * 2.1 + x * .03;
-        for (const [offset, height, width, color] of [[0,1.74,1.7,'#536d40'],
-          [-.51,1.4,1.29,'#48603b'], [.53,1.64,1.35,'#64804a']] as const) {
-          this.stamp('crown', x + Math.cos(angle)*r*offset, y + Math.sin(angle)*r*offset,
-            r*height, r*width, r*1.3, r*width*.85, color, angle);
-        }
-        this.stamp('crown', x-r*.12, y-r*.14, r*2.07, r*1.08, r*.74, r*.98, '#829359', angle);
-        continue;
-      }
-      if (g.mapId === 'mausoleum' && !t.kind) {
-        const { x, y, r, v } = t;
-        this.stamp('drum', x, y, r*.42, r*.46, r*.84, r*.46, '#53463a', 0, clear ? .18 : 1);
-        if (clear) continue;
-        this.stamp('pine', x, y, r*1.22, r*1.54, r*1.6, r*1.54, '#314d42', v);
-        this.stamp('pine', x, y, r*1.88, r*1.23, r*1.55, r*1.23, '#446755', v+.2);
-        this.stamp('pine', x, y, r*2.48, r*.89, r*1.5, r*.89, '#5f7c64', v+.4);
-        continue;
-      }
-      stampLayeredTree((...args)=>this.stamp(...args),t,g.mapId,clear,this.viewZoom);
+      const hidden=t.kind==='palm' && !!g.map.seascape && this.behindPlayer(g,t.x,t.y,4.1*t.r,1.85*t.r,3.1*t.r);
+      this.staticTrees.draw(this.batches,treeDraw,t,g.mapId,g.map.w,!!g.map.seascape,clear,hidden,this.actorAlpha,handheld,this.viewZoom,this.staticCacheMetrics.enabled);
     }
     for(const e of g.extracts) {
       if (ART_PASS >= 12 && !g.training && g.mode !== 'demo' && visible(e.x,e.y,Math.max(100,e.r+16)))
@@ -7571,8 +7604,8 @@ export class WorldRenderer3D {
       b.outline.count=b.used; this.uploadUsedInstances(b.outline.instanceMatrix,b.used);
     }
     for(const b of this.batches.values()){
-      b.mesh.count=b.used; this.uploadUsedInstances(b.mesh.instanceMatrix,b.used);
-      if(b.mesh.instanceColor)this.uploadUsedInstances(b.mesh.instanceColor,b.used);
+      b.mesh.count=b.used; this.uploadUsedInstances(b.mesh.instanceMatrix,b.used,'matrix');
+      if(b.mesh.instanceColor)this.uploadUsedInstances(b.mesh.instanceColor,b.used,'color');
       if(b.outline){b.outline.count=b.used; this.uploadUsedInstances(b.outline.instanceMatrix,b.used);}
     }
     for(const b of this.glowBatches.values()){

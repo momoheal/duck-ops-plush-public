@@ -12,7 +12,8 @@ import { ARMORS, CHARACTERS, ENEMIES, ITEM_BANDAGE, ITEM_GRENADE, LOOT, NO_UPGRA
 import { defaultSave, loadSave } from './src/game/storage';
 import { purchaseTalent } from './src/game/talent-purchases';
 import { bossLootPlan, raidStage } from './src/game/raid-loot';
-import { RAID_MAPS, F_SIGHT } from './src/game/map';
+import { getRaidMap, F_SIGHT } from './src/game/map';
+import { CAMPAIGN_MAPS } from './src/game/origin-progress';
 import { armorModsOf, changeStock, gearMods, gearDef, modSlots, modWeapon, tunesForWeapon, tuningPrice, WAREHOUSE_KIT } from './src/game/warehouse';
 import { weaponIconDataUrl } from './src/game/gear-icons';
 import { traceSightShadows } from './src/game/fog3d';
@@ -153,8 +154,12 @@ check('duckPerks',()=>{
   assert.equal(g.smokes.length,1);
   assert.equal(g.smokes[0].dur,2);
   const w=ready(g,'smg'); w.ammo=1;
+  // Full-health attempts never consume medicine or activate the healing perk.
+  g.player.bandages=1;g.player.hp=g.player.maxHp;
   g.player.healType='bandage';g.finishHeal();
-  assert.equal(w.ammo,w.def.mag);
+  assert.equal(w.ammo,1);assert.equal(g.player.bandages,1);
+  g.player.hp-=20;g.player.healType='bandage';g.finishHeal();
+  assert.equal(w.ammo,w.def.mag);assert.equal(g.player.bandages,0);assert.equal(g.player.hp,g.player.maxHp);
   return ['duck_decoy','duck_field_reload'];
 });
 check('tankPerks',()=>{
@@ -230,13 +235,13 @@ check('sharedEffects',()=>{
 });
 check('pricing',()=>{
   const mods=['match','damage','mag','belt','drum','rapid','trigger','bolt','overload'];
-  const old=[28,36,18,27,37,22,30,40,46];
+  // Existing accepted tuning price table and 10k floor, as independent anchors.
+  const expected=[4200,5400,3600,5400,7500,3300,4500,6000,6900];
   const prices=Object.fromEntries(mods.map((mod,index)=>{
     const item=weaponItem('pistol');
-    const before=Math.ceil(10000*old[index]/10000)*100;
-    const after=tuningPrice(item,mod);
-    assert.ok(after/before>=1.4&&after/before<=1.6);
-    return [mod,[before,after]];
+    const actual=tuningPrice(item,mod);
+    assert.equal(actual,expected[index]);
+    return [mod,[expected[index],actual]];
   }));
   for (const descending of [mods.slice(0,2),mods.slice(2,5),mods.slice(5)])
     assert.ok(descending.every((mod,i)=>!i||prices[mod][1]>prices[descending[i-1]][1]));
@@ -244,34 +249,35 @@ check('pricing',()=>{
 });
 check('lootCurve',()=>{
   const g=raid();
-  const rows=RAID_MAPS.filter(map=>map.id!=='vehicleRange').map(map=>{
-    const boss=ENEMIES[map.boss];
-    const stage=raidStage(map.id);
-    const plan=bossLootPlan(boss,stage);
-    assert.equal(plan.count,6);
-    g.mapId=map.id;
-    const samples=1800;
-    let value=0, count=0, rare=0;
-    for (let i=0;i<samples;i++) {
-      const drops=g.rollBody({type:boss.id,def:boss});
-      value+=drops.reduce((total,item)=>total+item.def.value,0);
-      count+=drops.length;
-      rare+=drops.filter(item=>item.def.rarity>=4).length;
-    }
-    // The captain's chart and rescue key count toward the same six-item cap.
-    assert.equal(count/samples,plan.count);
-    const variants=(map.bosses??[map.boss]).map(id=>bossLootPlan(ENEMIES[id],stage).expectedValue);
-    return {stage,map:map.id,count:plan.count,expectedValue:Math.round(plan.expectedValue),sampleValue:Math.round(value/samples),
-      highRarityMean:+(rare/samples).toFixed(2),min:Math.min(...variants),max:Math.max(...variants)};
+  // Independent exact chapter total anchors, not a duplicate call to the curve under test.
+  const expected=[180000,226500,290000,370500,468000,582500,714000,862500,1028000,1210500,1410000,1876500];
+  const order=['bedroom','spool','island','skerries','harbor','foundry','playland','hatchery','desert','outpost','airbase','mausoleum'];
+  assert.deepEqual(CAMPAIGN_MAPS,order);
+  const rows=CAMPAIGN_MAPS.map((id,index)=>{
+    const map=getRaidMap(id),stage=raidStage(id), bosses=map.bosses??[map.boss];
+    assert.equal(stage,index+1,id);
+    g.mapId=id;g.difficulty='normal';
+    const entries=bosses.map(type=>{
+      const boss=ENEMIES[type],plan=bossLootPlan(boss,stage);
+      assert.equal(plan.count,6);assert.ok(plan.trophy.value>=35000);
+      const samples=1200;let value=0,rare=0;
+      for(let i=0;i<samples;i++){
+        const drops=g.rollBody({type,def:boss});
+        assert.equal(drops.length,6,id+'/'+type);
+        assert.equal(drops.filter(item=>item.def.id===plan.trophy.id).length,1);
+        assert.ok(drops.every(item=>Number.isFinite(item.def.value)&&item.def.value>=0));
+        value+=drops.reduce((total,item)=>total+item.def.value,0);
+        rare+=drops.filter(item=>item.def.rarity>=4).length;
+      }
+      return {type,count:6,expectedValue:plan.expectedValue,sampleValue:value/samples,highRarityMean:+(rare/samples).toFixed(2)};
+    });
+    const actual=entries.reduce((total,row)=>total+row.expectedValue,0), sampled=entries.reduce((total,row)=>total+row.sampleValue,0);
+    // Each rounded crest permits <= half coin rounding error; check complete chapter totals.
+    assert.ok(Math.abs(actual-expected[index])<=bosses.length*.5+1,id+' expected reward');
+    assert.ok(Math.abs(sampled-actual)/actual<=.12,id+' sampled reward');
+    return {stage,map:id,count:6*bosses.length,expectedValue:Math.round(actual),sampleValue:Math.round(sampled),bosses:entries};
   });
-  // Side missions share the reward curve of their assigned stage.
-  for (const row of rows) assert.ok(Math.abs(row.expectedValue-(325000+(row.stage-1)*300000))<2);
-  const campaign=rows.filter(row=>!['skerries','spool'].includes(row.map));
-  for (let i=1;i<campaign.length;i++) {
-    assert.ok(campaign[i].min>campaign[i-1].max);
-    assert.ok(Math.abs(campaign[i].expectedValue-campaign[i-1].expectedValue-300000)<2);
-    assert.ok(campaign[i].count===6 && campaign[i-1].count===6 && campaign[i].sampleValue>campaign[i-1].sampleValue);
-  }
+  for(let i=1;i<rows.length;i++)assert.ok(rows[i].expectedValue>rows[i-1].expectedValue&&rows[i].sampleValue>rows[i-1].sampleValue,rows[i].map+' chapter reward monotonicity');
   return rows;
 });
 check('equipmentAndArmor',()=>{
@@ -301,9 +307,15 @@ check('equipmentAndArmor',()=>{
   assert.deepEqual(gearMods(stock.find(gear=>gear.id==='w_smg')),['mag']);
   assert.deepEqual(gearMods(stock.find(gear=>gear.id==='w_rifle')),['damage']);
   assert.ok(!stock.some(gear=>gear.id==='armor2'));
-  assert.equal(r.cashValue,7000);
+  // Found and surviving paid supplies return as real stock, never as duplicate cash.
+  assert.equal(r.cashValue,0);
+  assert.equal(r.foundSupplies.bandages,2);
+  assert.equal(r.foundSupplies.medkits,0);
+  assert.equal(r.foundSupplies.throwables.grenade,1);
   g.outcome='dead';
-  assert.equal(g.buildResult().foundGear.length,0);
+  const failed=g.buildResult();
+  assert.equal(failed.foundGear.length,0);
+  assert.deepEqual(failed.foundSupplies,{bandages:0,medkits:0,throwables:{}});
   const lastArmor=raid();
   lastArmor.player.armor=1;
   lastArmor.damagePlayer(10,lastArmor.player.x+45,lastArmor.player.y);

@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import { translate, useLocale } from '../i18n';
 import ZoneReel, { recommendedBudget } from './ZoneReel';
-import { ENEMIES, fmtMoney } from '../game/data';
+import { ENEMIES, RAID_TIME, fmtMoney, fmtTime } from '../game/data';
+import { difficultyEnemy, type RaidDifficulty } from '../game/raid-difficulty';
+import { raidTimeLimit } from '../game/raid-balance';
 import type { RaidMapDef, RaidMapId } from '../game/map';
 import type { SaveData } from '../game/storage';
 import { onBedroomPath } from '../game/bedroom-route';
@@ -24,11 +26,11 @@ function driveableVehicles(map: ReturnType<RaidMapDef['build']>) {
   return kinds;
 }
 
-function BossBriefing({ bosses, zoneName, defeatedBosses }: { bosses: readonly (keyof typeof ENEMIES)[]; zoneName: string; defeatedBosses: readonly string[] }) {
+function BossBriefing({ bosses, zoneName, defeatedBosses, difficulty }: { bosses: readonly (keyof typeof ENEMIES)[]; zoneName: string; defeatedBosses: readonly string[]; difficulty: RaidDifficulty }) {
   const en = useLocale() === 'en';
   const [page, setPage] = useState(0);
   if(!bosses.length)return <p>{en ? 'Free exploration · No bosses' : '轻松探索 · 无首领巡逻'}</p>;
-  const boss = ENEMIES[bosses[page]];
+  const boss = difficultyEnemy(ENEMIES[bosses[page]], difficulty);
   const revealed = defeatedBosses.includes(boss.id);
   return (
     <section className="zone-boss-section" aria-label="战区首领">
@@ -37,7 +39,7 @@ function BossBriefing({ bosses, zoneName, defeatedBosses }: { bosses: readonly (
         <Portrait id={boss.id} className="zone-briefing-portrait" />
         <div>
           <h5>{revealed ? boss.name : '???'}</h5>
-          <p>{'生命值 ' + (revealed ? boss.hp : '?') + ' · 护甲 ' + (revealed ? boss.armor : '?')}</p>
+          <p>{(en ? 'HP ' : '生命值 ') + (revealed ? boss.hp : '?') + (en ? ' · Armor ' : ' · 护甲 ') + (revealed ? boss.armor : '?')}</p>
           <p>{revealed ? translate(boss.encounter?.warning ?? '') : en ? 'Defeat the boss to unlock intel.' : '击败首领后解锁情报'}</p>
         </div>
       </article>
@@ -47,18 +49,20 @@ function BossBriefing({ bosses, zoneName, defeatedBosses }: { bosses: readonly (
 }
 
 /** 翻转卡背面：把推荐预算/战利品/载具型号等情报从地图卡正面挪进来，给地图腾出空间。 */
-function ZoneIntel({ zone, vehicles, bosses, defeatedBosses }: {
+function ZoneIntel({ zone, vehicles, bosses, defeatedBosses, difficulty, duration }: {
   zone: RaidMapDef;
   vehicles: readonly VehicleKind[];
   bosses: readonly (keyof typeof ENEMIES)[];
   defeatedBosses: readonly string[];
+  difficulty: RaidDifficulty;
+  duration: number;
 }) {
   const english = useLocale() === 'en';
   return (
     <>
       <header className="pl-flip-heading zone-intel-heading"><h3>{zone.name}</h3><p>{zone.theme}</p></header>
       <dl className="zone-intel-list">
-        <div data-field="difficulty"><dt>{english ? 'Map threat' : '地图威胁'}</dt><dd>{zone.difficulty}</dd></div>
+        <div data-field="difficulty"><dt>{english ? 'Map threat' : '地图威胁'}</dt><dd>{zone.difficulty} · {fmtTime(duration)}</dd></div>
         <div data-field="budget"><dt>推荐预算</dt><dd>¥{fmtMoney(recommendedBudget(zone))}</dd></div>
         <div data-field="loot"><dt>战利品</dt><dd>{zone.loot}</dd></div>
         <div data-field="vehicle">
@@ -66,12 +70,12 @@ function ZoneIntel({ zone, vehicles, bosses, defeatedBosses }: {
           <dd>{vehicles.length ? vehicles.map((kind) => VEHICLES[kind].name).join(' · ') : '无载具站'}</dd>
         </div>
       </dl>
-      <BossBriefing key={zone.id} zoneName={zone.name} bosses={bosses} defeatedBosses={defeatedBosses} />
+      <BossBriefing key={zone.id} zoneName={zone.name} bosses={bosses} defeatedBosses={defeatedBosses} difficulty={difficulty} />
     </>
   );
 }
 
-export default function LevelPicker({ selected, save, gentle, onPick }: { selected: RaidMapId; save: SaveData; gentle: boolean; onPick: (id: RaidMapId) => void }) {
+export default function LevelPicker({ selected, save, gentle, difficulty, onPick }: { selected: RaidMapId; save: SaveData; gentle: boolean; difficulty: RaidDifficulty; onPick: (id: RaidMapId) => void }) {
   const { defeatedBosses, linearClears } = save;
   const english = useLocale() === 'en';
   const isLocked = useCallback((level: RaidMapDef) => zoneLocked(level, save), [save]);
@@ -96,7 +100,7 @@ export default function LevelPicker({ selected, save, gentle, onPick }: { select
   return (
     <div className="war-table">
       <FlipCard mode="fade" className="war-table-chart" frontLabel="翻回战区地图" backLabel="查看战区情报"
-        back={<ZoneIntel key={active.id} zone={active} vehicles={vehicles} bosses={bosses} defeatedBosses={defeatedBosses} />}
+        back={<ZoneIntel key={active.id} zone={active} vehicles={vehicles} bosses={bosses} defeatedBosses={defeatedBosses} difficulty={difficulty} duration={raidTimeLimit(active.id,difficulty,map.raidTime??RAID_TIME)} />}
         front={(visible) => <>
         <header className="pl-flip-heading"><h3>{active.name} · {linearClears.length}/{zones.length}</h3><p>{hint}</p></header>
         <div className="radar-screen">

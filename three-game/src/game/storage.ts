@@ -6,6 +6,7 @@ import { normalizeAchievements, readAchievementMaps, recognizeVerifiedAchievemen
 import { readWarehouse, starterSupplies, type Warehouse } from './warehouse';
 import { squadRoster } from './squad';
 import { readCharacterXp, type CharacterXp } from './character-xp';
+import { readCheckin, type CheckinProgress } from './daily-checkin';
 
 export interface ScoreEntry {
   score: number;
@@ -63,6 +64,7 @@ export interface SaveData extends OriginProgress {
   lastXpRaid: number;
   achievements: AchievementUnlocks;
   achievementMaps?: readonly RaidMapId[];
+  checkin: CheckinProgress;
 }
 
 const KEY = 'duckops3d.save.v1';
@@ -104,7 +106,7 @@ function readWeaponMasteries(value: unknown): WeaponMasteries {
 }
 
 export function defaultSave(): SaveData {
-  return { ...newOrigin(), stash: STARTING_STASH, scores: [], kit: 'assault', characterId: 'duck', unlockedCharacters: ['duck'], squadIds: [], muted: false, volume: 100, showFps: false, raids: 0, extracts: 0, bestValue: 0, firstRun: true, trainingCompleted: false, defeatedBosses: [], debugMode: false, talents: {}, weaponMasteries: {}, characterXp: {}, lastXpRaid: 0, warehouse: { items: [], supplies: starterSupplies(), selected: {} }, upgrades: { ...NO_UPGRADES }, achievements: {} };
+  return { ...newOrigin(), stash: STARTING_STASH, scores: [], kit: 'assault', characterId: 'duck', unlockedCharacters: ['duck'], squadIds: [], muted: false, volume: 100, showFps: false, raids: 0, extracts: 0, bestValue: 0, firstRun: true, trainingCompleted: false, defeatedBosses: [], debugMode: false, talents: {}, weaponMasteries: {}, characterXp: {}, lastXpRaid: 0, warehouse: { items: [], supplies: starterSupplies(), selected: {} }, upgrades: { ...NO_UPGRADES }, achievements: {}, checkin: { dates: [] } };
 }
 
 export function loadSave(): SaveData {
@@ -135,6 +137,7 @@ export function loadSave(): SaveData {
         defeatedBosses: Array.isArray(d.defeatedBosses) ? [...new Set(d.defeatedBosses.filter((id) => typeof id === 'string'))] : [],
         showFps: d.showFps === true,
         warehouse: readWarehouse(d.warehouse),
+        checkin: readCheckin(d.checkin),
         talents: readTalents(d.talents),
         weaponMasteries: readWeaponMasteries(d.weaponMasteries),
         raids,

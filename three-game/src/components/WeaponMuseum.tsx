@@ -204,7 +204,7 @@ export default function WeaponMuseum({ visit, save, onEdit, onClose, sfx }: {
       ) : (
         <div className="museum-empty">
           <h3>{t('展柜还是空的','No weapons collected')}</h3>
-          <p>{t('从行动中带回一把武器，或在背包的商店购买，武器就会出现在这里。','Extract with a weapon or buy one in the shop to add it here.')}</p>
+          <p>{t('从行动中带回一把武器，或在仓库的商店购买，武器就会出现在这里。','Extract with a weapon or buy one in the shop to add it here.')}</p>
         </div>
         )}
         </div>

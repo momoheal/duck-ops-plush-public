@@ -15,6 +15,7 @@ import LobbyDialog from './LobbyDialog';
 import { operatorArt } from './operator-art';
 import TalentPatch, { talentPatch } from './TalentPatch';
 import './talent-loom.css';
+import GrowthProgress from './GrowthProgress';
 
 // A signature may share tier 2 with its prerequisite. Derive the actual edges
 // from the same data as talentUnlocked rather than drawing a decorative grid.
@@ -221,15 +222,8 @@ export default function Talents({ save, initialCharacter, onAction, onClose }: {
               value={character} onChange={next=>{setCharacter(next);setFocusId('');}}
               choices={CHARACTERS.map(c=>({value:c.id,label:(english?operatorEN(c).name:c.name)+
                 (save.unlockedCharacters.includes(c.id)?'':l(' · 未营救',' · Locked'))}))}/>
-            <strong>Lv.{xp.level}</strong>
           </div>
-          <div className="loom-xp-line">
-            <b>XP</b>
-            <span>{xp.nextXp ? fmtMoney(xp.currentXp)+' / '+fmtMoney(xp.nextXp) : l('已满级','Max level')}</span>
-          </div>
-          <progress max={xp.nextXp||1} value={xp.nextXp ? xp.currentXp : 1} aria-label={l('当前等级经验','Level progress')}/>
-          <p>{l('正式撤离积分 1:1 转为该角色经验','Extract score = XP (1:1)')}</p>
-          <p>{l('每升 2 级生命上限 +1','+1 HP every 2 levels')} · <strong>HP +{xp.bonusHp}</strong></p>
+          <GrowthProgress id={character} values={save.characterXp} owned={owned} balance={save.stash} locked={!rescued} />
         </section> : <section className="loom-profile loom-global">
           <h3>{l('全员训练','Team training')}</h3>
           <p>{l('升级一次，所有角色永久受益。','A permanent upgrade for every operator.')}</p>

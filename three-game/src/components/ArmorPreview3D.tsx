@@ -7,9 +7,10 @@ const PLATE = ['#677271', '#567657', '#52768e', '#685782', '#816594', '#94773e']
 
 function buildArmor(index: number) {
   const vest = new THREE.Group();
-  const level = index + 1;
-  const fabric = new THREE.MeshStandardMaterial({ color: FABRIC[index], roughness: .87, flatShading: true });
-  const plate = new THREE.MeshStandardMaterial({ color: PLATE[index], roughness: .57, metalness: .28, flatShading: true });
+  const level = Math.min(6, index + 1);
+  const crimson = ARMORS[index].id === 'armor7';
+  const fabric = new THREE.MeshStandardMaterial({ color: crimson ? '#7a303c' : FABRIC[index], roughness: .87, flatShading: true });
+  const plate = new THREE.MeshStandardMaterial({ color: crimson ? '#b64a56' : PLATE[index], roughness: .57, metalness: .28, flatShading: true });
   const edge = new THREE.MeshStandardMaterial({ color: RARITY_COLORS[ARMORS[index].rarity], roughness: .55, metalness: .36 });
   const clasp = new THREE.MeshStandardMaterial({ color: '#222a26', roughness: .65, metalness: .28 });
   const unit = new THREE.BoxGeometry();
@@ -59,7 +60,7 @@ function buildArmor(index: number) {
     block(level >= 2 ? plate : fabric, 0, y, .30 + thick / 2, .82 - row * .062, .089, thick * .8);
     block(clasp, 0, y + .041, .319 + thick, .59 - row * .048, .019, .017);
   }
-  for (let i = 0; i < level; i++) block(edge, (i - index / 2) * .069, .184, .264 + thick, .037, .032, .022);
+  for (let i = 0; i < level; i++) block(edge, (i - (level - 1) / 2) * .069, .184, .264 + thick, .037, .032, .022);
   return vest;
 }
 

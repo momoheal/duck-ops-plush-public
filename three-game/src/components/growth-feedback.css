@@ -1,0 +1,49 @@
+/* Same warm felt ink and quiet stitched detail as the character dossier. */
+.plush-ui .growth-progress{display:grid;gap:4px;min-width:0;color:#28594b;padding:.4em .55em;background:#f5e3bb;border:1px dashed #b59460;border-radius:9px;font:700 clamp(11px,1.1vw,14px)/1.2 system-ui,sans-serif}
+.plush-ui .growth-progress header,.plush-ui .growth-progress p{display:flex;align-items:center;justify-content:space-between;gap:3px 7px;flex-wrap:wrap;margin:0}
+.plush-ui .growth-progress header strong{font-size:1.13em;color:#1c6354}
+.plush-ui .growth-progress header span,.plush-ui .growth-progress b{font:inherit;color:#28594b;font-variant-numeric:tabular-nums}
+.plush-ui .growth-progress b{font-weight:850}
+.plush-ui .growth-progress header span{font-size:.94em}
+.plush-ui .growth-progress progress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#dfc69b;accent-color:#4c8a73}
+.plush-ui .growth-progress progress::-webkit-progress-bar{background:#dfc69b}
+.plush-ui .growth-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#477d66,#78aa6d)}
+.plush-ui .growth-progress .growth-talents{border-top:1px dashed #d1b181;padding-top:3px;color:#85512e}
+.plush-ui .growth-progress .growth-explainer{display:block;font-size:.93em;font-weight:600;color:#765a3a}
+.plush-ui .growth-progress .growth-locked{color:#805631}
+.plush-ui .loom-profile .growth-progress{padding:.25em .4em;background:transparent;border:0;gap:3px;font-size:inherit}
+.plush-ui .growth-receipt{display:flex;align-items:center;justify-content:center;gap:.35em .75em;min-width:0;max-width:min(92cqw,170cqh);padding:.36em .65em;border:1px solid #e1bc74;border-radius:9px;color:#ffe5a6;background:#164f42;box-shadow:0 2px 0 #112d28,inset 0 0 0 2px #347464;font:700 clamp(10px,min(2.6cqh,1.65cqw),16px)/1.14 system-ui,sans-serif;overflow:hidden}
+.growth-receipt-title{flex:none;color:#ffe18a;white-space:nowrap;font-size:.9em;letter-spacing:.03em}
+.growth-receipt-title span{color:#ffcf59}
+.plush-ui .growth-receipt-items{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.25em .48em;min-width:0}
+.plush-ui .growth-token{display:inline-flex;align-items:center;gap:.36em;padding:.14em .42em;border-radius:.45em;background:#0c3b34;color:#ffefcb;white-space:nowrap;font-size:inherit;min-width:0}
+.plush-ui .growth-token b{font:850 1em/1.14 system-ui,sans-serif;color:inherit}
+.plush-ui .growth-token.growth-unlock{background:#ffd98a;color:#563418}
+.growth-token img{width:1.7em;height:1.7em;object-fit:contain;flex:none;border-radius:50%;background:#fff0c1}
+.plush-ui .raid-opening-ticket .growth-receipt{width:100%;max-width:100%;flex-wrap:wrap}
+.plush-ui .raid-opening-ticket .growth-receipt-items{gap:.25em}
+.plush-ui .h-stage[data-growth=true]{grid-template-rows:19% 13% 27% 7% 11% 13%;row-gap:.8%}
+.plush-ui .h-stage[data-campaign=true][data-growth=true]{grid-template-rows:18% 12% 24% 7% 10% 8% 13%}
+.plush-ui .h-stage .growth-receipt{align-self:center}
+@media (orientation:portrait){
+  .plush-ui .growth-receipt{width:92cqw;max-width:92cqw;flex-wrap:wrap;font-size:clamp(10px,3.1cqw,14px)}
+  .plush-ui .raid-opening-ticket:has(.growth-receipt){top:auto;bottom:max(3cqh,env(safe-area-inset-bottom));padding-top:3.8cqh;row-gap:.8cqh;padding-bottom:2.7cqh}
+  .plush-ui .h-stage[data-growth=true]{grid-template-rows:14% 10% 35% 7% 11% 15%}
+  .plush-ui .h-stage[data-campaign=true][data-growth=true]{grid-template-rows:13% 9% 30% 7% 11% 8% 15%}
+}
+@media (orientation:landscape) and (max-height:420px){
+  .plush-ui .growth-progress{gap:2px;padding:3px 5px;font-size:11px}
+  .plush-ui .growth-progress progress{height:5px}
+  .plush-ui .growth-progress .growth-talents{padding-top:2px}
+  .plush-ui .growth-receipt{gap:.2em .5em;font-size:10px;padding:.25em .45em}
+  .plush-ui .growth-token img{width:1.4em;height:1.4em}
+}
+
+.plush-ui .growth-progress .growth-edit{border:1px solid #ba9858;border-radius:5px;background:#ffedba;color:#674322;padding:2px 5px;font:800 1em/1.2 system-ui,sans-serif;cursor:pointer;white-space:nowrap;min-height:25px}
+@media (orientation:landscape) and (max-height:420px){
+  .plush-ui .loom-profile .growth-progress{font-size:11px;gap:2px;padding:2px}
+  .plush-ui .loom-profile .growth-progress header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px;align-items:center}
+  .plush-ui .loom-profile .growth-progress header span{text-align:center;font-size:10px;white-space:nowrap}
+  .plush-ui .loom-profile .growth-progress header strong{font-size:11px}
+  .plush-ui .loom-profile .growth-progress .growth-explainer{font-size:10px;line-height:1.18}
+}

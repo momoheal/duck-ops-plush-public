@@ -40,7 +40,7 @@ export const TOYS = {
     trait: '长程窄月光，能穿过一个目标；出手慢、每轮五发',
     enTrait: 'Focused moonlight passes through one foe. Slow; five shots.',
     shape: 'spindle', color: '#a7cafa', tier: 3, rarity: 3, value: 76000,
-    dmg: 72, rate: 1.65, mag: 5, reload: 1.9, spread: .012, pellets: 1,
+    dmg: 80, rate: 1.65, mag: 5, reload: 1.9, spread: .012, pellets: 1,
     speed: 1410, range: 1130, shake: .095, kick: 3.7, noise: 475, sound: 'tick', len: 20, pierce: 1,
   },
   honeyHummer: {
@@ -57,7 +57,7 @@ export const TOYS = {
     trait:'每拍送出三颗薄荷星，中距离散射，十二拍换弹',
     enTrait:'Three mint stars per beat. Mid-range spread, twelve shots.',
     shape:'star', color:'#74efd3', tier:2, rarity:2, value:42000,
-    dmg:15, rate:4, mag:12, reload:1.65, spread:.124, pellets:3,
+    dmg:17, rate:4, mag:12, reload:1.65, spread:.124, pellets:3,
     speed:850, range:555, shake:.055, kick:2.25, noise:430, sound:'rayFire', len:18, pierce:0,
   },
   ribbonKoi: {
@@ -65,7 +65,7 @@ export const TOYS = {
     trait:'细针快射，后坐轻，弹匣很快打空',
     enTrait:'Rapid needles with a light kick. The magazine runs dry quickly.',
     shape:'needle', color:'#ff816c', tier:2, rarity:2, value:44500,
-    dmg:14, rate:13, mag:20, reload:1.12, spread:.054, pellets:1,
+    dmg:15, rate:13, mag:20, reload:1.12, spread:.054, pellets:1,
     speed:1240, range:715, shake:.024, kick:.82, noise:395, sound:'koiFire', len:19, pierce:0,
   },
 } as const satisfies Record<string, WeaponDef & {

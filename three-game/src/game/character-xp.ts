@@ -6,6 +6,18 @@ export type CharacterXp = Partial<Record<CharacterId, number>>;
 const MAX_LEVEL = 20;
 const STEP = 40_000;
 
+// Extraction score is still the source of operator XP. Preserve earned XP and
+// level thresholds for existing saves, but bound future high-value raids so
+// loot-price inflation cannot compress a whole career into a few extracts.
+export const EXTRACTION_XP_BALANCE = Object.freeze({ fullRateUntil: 40_000, extraCeiling: 180_000, halfSaturation: 360_000 });
+export function extractionScoreXp(score: number): number {
+  if (!Number.isSafeInteger(score) || score <= 0) return 0;
+  const { fullRateUntil, extraCeiling, halfSaturation } = EXTRACTION_XP_BALANCE;
+  if (score <= fullRateUntil) return score;
+  const excess = score - fullRateUntil;
+  return fullRateUntil + Math.floor(extraCeiling * (excess / (excess + halfSaturation)));
+}
+
 function points(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0;
@@ -86,7 +98,7 @@ export function awardExtractionXp(save: SaveData, result: RaidResult): {
     return { characterXp, lastXpRaid };
 
   const before = characterProgress(save, id);
-  const progress = progressFromXp(before.totalXp + result.score);
+  const progress = progressFromXp(before.totalXp + extractionScoreXp(result.score));
   return {
     characterXp: { ...characterXp, [id]: progress.totalXp },
     lastXpRaid: raids,

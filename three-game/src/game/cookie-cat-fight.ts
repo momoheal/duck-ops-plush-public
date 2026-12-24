@@ -1,6 +1,7 @@
 import { F_MOVE, F_SIGHT } from './map';
 import type { Enemy, Game } from './game';
 import { VEHICLES } from './vehicles';
+import { catFollowupWait, catImpact, catSwipeWindup, type RaidDifficulty } from './raid-difficulty';
 
 type XY={x:number;y:number};
 type Move='box'|'toy'|'treat'|'pounce'|'swipe'|'volley';
@@ -86,7 +87,7 @@ export function startCookieCat(g:Game,e:Enemy,dt:number,dist:number,ang:number) 
     g.sfx.play('catVolley',s.x,s.y,.89);
   } else if(move==='swipe'){
     s.range=rank?105:96; s.wide=rank?1.20:1.07;
-    s.duration=rank?.24:.30;
+    s.duration=catSwipeWindup(rank,g.difficulty);
     g.sfx.play('catSpring',s.x,s.y,.57);
   } else if(move==='treat'){
     // Nose-first walk has a swept-body corridor; keep lure clear of doors and exits.
@@ -122,8 +123,9 @@ export function startCookieCat(g:Game,e:Enemy,dt:number,dist:number,ang:number) 
 function advance(s:CatFight,step:Stage,duration:number) {
   s.step=step; s.elapsed=0; s.duration=duration;
 }
-function done(e:Enemy,wait?:number) {
-  e.catFight=undefined; e.castCount++; e.honkCd=wait??e.def.encounter!.phases[e.phase].cooldown;
+function done(e:Enemy,wait?:number,difficulty:RaidDifficulty='hero') {
+  e.catFight=undefined; e.castCount++;
+  e.honkCd=wait===undefined ? e.def.encounter!.phases[e.phase].cooldown : catFollowupWait(wait,e.phase,difficulty);
 }
 export function cancelCookieCat(e:Enemy) {
   if(e.catFight) done(e,1.25);
@@ -132,7 +134,9 @@ function hit(g:Game,s:CatFight,damage:number,x:number,y:number){
   const p=g.player;
   if(s.hit||p.dead||p.rollT>0) return;
   s.hit=true;
-  g.damageCookieCatTarget(damage,x,y);
+  // Pounce already uses the difficulty-adjusted encounter phase. Other
+  // signatures share the same Normal impact scale without double-counting.
+  g.damageCookieCatTarget(s.move==='pounce' ? damage : catImpact(damage,g.difficulty),x,y);
 }
 export function tickCookieCat(g:Game,e:Enemy,dt:number,dv:XY):number|null {
   const s=e.catFight!;
@@ -163,7 +167,7 @@ export function tickCookieCat(g:Game,e:Enemy,dt:number,dv:XY):number|null {
       const dx=(p.x-e.x)/dist,dy=(p.y-e.y)/dist;
       if(g.squadSpace(e.x+dx*12,e.y+dy*12,e.r)) { dv.x=dx*speed;dv.y=dy*speed; }
     }
-    if(!cookies.length||s.elapsed>=s.duration) done(e,.26);
+    if(!cookies.length||s.elapsed>=s.duration) done(e,.26,g.difficulty);
     return s.elapsed>.24?Math.atan2(p.y-e.y,p.x-e.x):s.angle;
   }
   if(s.move==='pounce'){
@@ -188,7 +192,7 @@ export function tickCookieCat(g:Game,e:Enemy,dt:number,dv:XY):number|null {
         advance(s,'recover',rank?.29:.36);
         g.sfx.play('catLand',e.x,e.y,.92);
       }
-    } else if(s.step==='recover'&&s.elapsed>=s.duration) done(e,rank?.39:.54);
+    } else if(s.step==='recover'&&s.elapsed>=s.duration) done(e,rank?.39:.54,g.difficulty);
     return s.angle;
   }
   if(s.move==='box'||s.move==='swipe') {
@@ -233,7 +237,7 @@ export function tickCookieCat(g:Game,e:Enemy,dt:number,dv:XY):number|null {
   if(s.step==='lure'){
     if(!g.activeVehicle&&size(s,p)<=CAT_BAIT_R&&g.grid.los(s.x,s.y,p.x,p.y,F_MOVE)){
       advance(s,'approach',1.75); s.angle=face; g.sfx.play('catTreatBell',s.x,s.y,.88);
-    } else if(s.elapsed>=s.duration) done(e,.28);
+    } else if(s.elapsed>=s.duration) done(e,.28,g.difficulty);
   } else if(s.step==='approach'){
     // Stop at head reach rather than moving the entire collision body over the plate.
     const dist=size(e,s);
@@ -241,9 +245,9 @@ export function tickCookieCat(g:Game,e:Enemy,dt:number,dv:XY):number|null {
       e.vx=e.vy=0;
       advance(s,'counter',rank?1.75:2.15);
       g.sfx.play('catNibble',s.x,s.y,.94);
-    } else if(s.elapsed>=s.duration || !g.squadSpace(e.x+Math.cos(face)*11,e.y+Math.sin(face)*11,e.r)) done(e,.55);
+    } else if(s.elapsed>=s.duration || !g.squadSpace(e.x+Math.cos(face)*11,e.y+Math.sin(face)*11,e.r)) done(e,.55,g.difficulty);
     else { const v=Math.min(118,dist*1.95); dv.x=Math.cos(face)*v; dv.y=Math.sin(face)*v; }
-  } else if(s.step==='counter'&&s.elapsed>=s.duration) done(e,.55);
+  } else if(s.step==='counter'&&s.elapsed>=s.duration) done(e,.55,g.difficulty);
   return s.step==='lure'?Math.atan2(p.y-e.y,p.x-e.x):face;
 }
 

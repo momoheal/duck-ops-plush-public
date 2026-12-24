@@ -9,12 +9,12 @@ const { outputFiles } = await build({
     export { Game } from './src/game/game';
     export { CHARACTERS, EXTRACT_TIME, LOOT } from './src/game/data';
     export { loadSave, writeSave } from './src/game/storage';
-    export { awardExtractionXp, characterProgress, progressFromXp, readCharacterXp, staleDeployment, xpDeployment } from './src/game/character-xp';
+    export { awardExtractionXp, characterProgress, progressFromXp, readCharacterXp, staleDeployment, xpDeployment, extractionScoreXp } from './src/game/character-xp';
   ` },
   bundle: true, platform: 'node', format: 'esm', write: false,
 });
 const { Game, CHARACTERS, EXTRACT_TIME, LOOT, loadSave, writeSave,
-  awardExtractionXp, characterProgress, progressFromXp, readCharacterXp, staleDeployment, xpDeployment }
+  awardExtractionXp, characterProgress, progressFromXp, readCharacterXp, staleDeployment, xpDeployment, extractionScoreXp }
   = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 let raw = JSON.stringify({
@@ -44,6 +44,24 @@ assert.deepEqual(progressFromXp(7600100), {
   totalXp: 7600100, level: 20, maxLevel: 20, currentXp: 0, nextXp: 0, bonusHp: 10,
 });
 
+// Independent anchors plus monotonicity across the full practical range.
+for (const [score, gain] of [[0,0],[1,1],[39999,39999],[40000,40000],[40001,40000],[100000,65714],[400000,130000],[1000000,170909]]) assert.equal(extractionScoreXp(score),gain);
+for (const score of [-1, NaN, Infinity, 1.1, Number.MAX_SAFE_INTEGER+1]) assert.equal(extractionScoreXp(score),0);
+let prev = 0;
+for (let s=0;s<=10000000;s+=997) {
+  const gain=extractionScoreXp(s);
+  assert.ok(gain>=prev&&gain<=s&&gain<=220000);
+  prev=gain;
+}
+assert.ok(extractionScoreXp(Number.MAX_SAFE_INTEGER)>=prev&&extractionScoreXp(Number.MAX_SAFE_INTEGER)<=220000);
+// Old earned XP is not retroactively reinterpreted as a score.
+const retained=loadSave();
+writeSave({...retained,characterXp:{duck:119999,pilot:7600000}});
+const migrated=loadSave();
+assert.equal(characterProgress(migrated,'duck').level,2);
+assert.equal(characterProgress(migrated,'duck').totalXp,119999);
+assert.equal(characterProgress(migrated,'pilot').level,20);
+writeSave(retained);
 const input = { touchMode: false, held: new Set(), consume: () => false };
 const start = (id, training = false, xp = save.characterXp[id]) => {
   const game = new Game({ play() {}, beep() {} }, input);
@@ -85,8 +103,9 @@ for (const [zone, id, lootId] of [['A', 'duck', 'chip'], ['B', 'pilot', 'gold'],
   }
   const priorXp = save.characterXp[id] ?? 0;
   const { characterXp, lastXpRaid, receipt } = awardExtractionXp(save, { ...result, rescuedCharacter: 'chick' });
-  assert.deepEqual(characterXp, { ...save.characterXp, [id]: priorXp + result.score });
-  assert.equal(receipt.gained, result.score);
+  const expectedGain=extractionScoreXp(result.score);
+  assert.deepEqual(characterXp, { ...save.characterXp, [id]: priorXp + expectedGain });
+  assert.equal(receipt.gained, expectedGain);
   assert.equal(lastXpRaid, save.raids);
   assert.equal(save.stash, 87654);
   writeSave({ ...save, characterXp, lastXpRaid });
@@ -94,11 +113,11 @@ for (const [zone, id, lootId] of [['A', 'duck', 'chip'], ['B', 'pilot', 'gold'],
   assert.equal(save.stash, 87654);
   assert.equal(staleDeployment(save, result), true);
   assert.equal(awardExtractionXp(save, { ...result }).receipt, undefined);
-  assert.equal(characterProgress(save, id).totalXp, priorXp + result.score);
+  assert.equal(characterProgress(save, id).totalXp, priorXp + expectedGain);
   assert.equal(characterProgress(save, 'chick').totalXp, 0);
   extracts.push({ id, zone: exit.id, gained: receipt.gained, after: characterProgress(save, id) });
 }
-assert.deepEqual(save.characterXp, { duck: 86600, pilot: 136300 });
+assert.deepEqual(save.characterXp, { duck: extracts.filter(r=>r.id==='duck').reduce((sum,r)=>sum+r.gained,0), pilot: extracts.filter(r=>r.id==='pilot').reduce((sum,r)=>sum+r.gained,0) });
 for (const { id } of CHARACTERS) {
   const base = start(id, false, 0).player;
   const max = start(id, false, 7600000).player;

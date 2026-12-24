@@ -25,8 +25,8 @@ import { getWorldInteractionPoints } from './world-interaction-points';
 import { campaignRescue } from './campaign-rescue';
 import { STARTER_POCKET_RADIUS, starterBoxPoint, starterPracticePoints, type RaidStarter } from './raid-starter';
 import { BLACK_SAIL_SINK_SECONDS } from './plush-black-sail-sink';
-import { bossLootPlan, raidStage, stageLootCount, stageLootWeights } from './raid-loot';
-import { bossTrophyValue, firstRaidWave, nextRaidWave } from './raid-balance';
+import { bossLootPlan, raidStage, stageLootCount, stageLootWeights, stageWeaponWeight } from './raid-loot';
+import { bossTrophyValue, firstRaidWave, nextRaidWave, raidTimeLimit } from './raid-balance';
 import { FieldSquad, squadEligible, squadRoster, squadUnlocked, type SquadReceipt } from './squad';
 import { RESCUE_HP, RESCUE_KITS, RESCUE_RANGE, RESCUE_SECONDS, type RescueBuddy, type RescueId, type RescueSpot } from './rescue';
 import { WEAPON_CACHE_LOOT } from './warehouse';
@@ -50,7 +50,7 @@ import { campaignGroundCue, playerGroundCue, useTactileCombat } from './tactile-
 import type { Input } from './input';
 import { PROJECTILE_CORE, PROJECTILE_EDGE, type ProjectileVisual } from './projectiles';
 import {
-  WAREHOUSE_KIT, armorCombatStats, armorModsOf, armorValue, gearDef, gearMods, modWeapon, normalizeConsumables,
+  WAREHOUSE_KIT, armorCombatStats, armorModsOf, armorValue, gearDef, gearMods, modWeapon, normalizeConsumables, normalizeSupplies,
   raidGearItems, warehouseLoadout, type ConsumableLoadout, type GearItem, type RaidGear, type TuneType,
 } from './warehouse';
 
@@ -333,7 +333,7 @@ export class Game {
   difficulty: RaidDifficulty = 'normal';
   bagOpen = false;
   mapId: RaidMapId = 'island';
-  get timeLimit() { return this.training ? 300 : this.map.raidTime ?? RAID_TIME; }
+  get timeLimit() { return this.training ? 300 : raidTimeLimit(this.mapId, this.difficulty, this.map.raidTime ?? RAID_TIME); }
   booms: { x: number; y: number; t: number; r: number; dmg: number; hostile?: boolean; playerCredit?: boolean; bullet?: Bullet; origin?: RangeOrigin }[] = [];
   mines: BossMine[] = [];
   icewalls: Icewall[] = [];
@@ -772,6 +772,9 @@ export class Game {
     p.wornArmor = tunedArmor ?? (issuedArmor ? {id:issuedArmor.id,tuned:false} : undefined);
     this.issuedArmor = p.wornArmor;
     for (const weapon of p.weapons) if (weapon) this.issuedWeapons.add(weapon);
+    // The always-issued sidearm is a raid loan unless a paid warehouse sidearm is actually reserved.
+    // It can be used/swapped normally but must not mint a newly sellable stock item per extraction.
+    if (p.weapons[1] && customGear?.weapon?.id !== 'w_pistol') this.starterLoan = p.weapons[1];
     p.aim = Math.atan2(this.map.h / 2 - sp.y, this.map.w / 2 - sp.x);
     const startingVehicle = this.vehicles.find(v => v.startsOccupied);
     if (startingVehicle) this.enterVehicle(startingVehicle);
@@ -878,7 +881,7 @@ export class Game {
     // inside the raid, but does not enter the warehouse or add extraction value.
     const unarmed=!p.weapons.some(Boolean);
     const items:LootItem[] = [unarmed?weaponItem('pistol'):ITEM_SMOKE,ITEM_BANDAGE]
-      .map(def=>({def,revealed:false,taken:false,at:0}));
+      .map(def=>({def:{...def,value:0},revealed:false,taken:false,at:0}));
     if (unarmed) {
       this.starterLoan=this.makeWeapon('pistol');
       this.issuedWeapons.add(this.starterLoan);
@@ -988,7 +991,7 @@ export class Game {
       const bonus = getRaidMap(this.mapId).weaponCacheBonus ?? [];
       const opts = WEAPON_CACHE_LOOT.filter(([id]) => WEAPONS[id]?.rarity !== 5)
         .map(([id, weight]) => [id, bonus.includes(id) ? weight * 2 : weight] as const);
-      out.push(weaponItem(opts[pickIndex(opts.map(([id,weight]) => weight*Math.exp(.09*(stage-1)*WEAPONS[id].rarity)))][0]));
+      out.push(weaponItem(opts[pickIndex(opts.map(([id,weight]) => stageWeaponWeight(weight,WEAPONS[id].rarity,stage)))][0]));
       const r = Math.random();
       if (r < 0.4) out.push(armorById(Math.random() < 0.65 ? 'armor1' : 'armor2')!);
       else if (r < 0.7) out.push(this.rollThrowable());
@@ -2149,9 +2152,21 @@ export class Game {
     const p = this.player;
     const item = p.backpack[index];
     if (!item) return;
-    // Tapping gear equips it; tapping anything else drops it.
+    // The bag is an active inventory; a tap on a supply must not discard it.
     if (item.def.kind === 'weapon' || item.def.kind === 'armor') {
       this.equipFromBag(index);
+      return;
+    }
+    if (item.def.kind === 'bandage' || item.def.kind === 'medkit') {
+      this.startHeal(item.def.kind);
+      if (p.healT > 0) this.bagOpen = this.input.bagOpen = false;
+      return;
+    }
+    if (item.def.kind === 'grenade') {
+      p.selectedThrowable = item.def.throwable ?? 'grenade';
+      this.msg(`切换至 ${THROWABLES[p.selectedThrowable].name} ×${this.supplyCount(p.selectedThrowable)}`, THROWABLES[p.selectedThrowable].color);
+      this.sfx.play('ui');
+      this.bagOpen = this.input.bagOpen = false;
       return;
     }
     this.discardBackpackItem(index);
@@ -2160,6 +2175,7 @@ export class Game {
   private discardBackpackItem(index: number) {
     const [item] = this.player.backpack.splice(index, 1);
     if (!item) return;
+    if (item.def.kind === 'grenade' && this.supplyCount(this.player.selectedThrowable) === 0) this.selectedThrowableFallback();
     this.sfx.play('ui');
     this.msg(`已丢弃 ${item.def.name}（¥${fmtMoney(item.def.value)}）`, '#ffb37a');
   }
@@ -2189,7 +2205,7 @@ export class Game {
       p.weapons[slot] = it.storedWeapon ?? this.makeWeapon(d.weapon);
       p.cur = slot;
       p.backpack.splice(index, 1);
-      if (old) p.backpack.push({ ...asLoot(weaponItem(old.def.id)), storedWeapon: old });
+      if (old) p.backpack.push({ ...asLoot(this.weaponLootValue(old)), storedWeapon: old });
       this.sfx.play('swap');
       this.msg(`已装备 ${WEAPONS[d.weapon].name}`, '#ffd98a');
       return;
@@ -2284,21 +2300,48 @@ export class Game {
       !this.icewalls.some(w => !w.dead && segCircle(this.player.x, this.player.y, m.x-this.player.x, m.y-this.player.y, w.x, w.y, w.r) >= 0));
   }
 
+  /** Issued pocket stock + looted backpack stock. Each item lives in one place. */
+  supplyCount(id: 'bandage' | 'medkit' | ThrowableId): number {
+    const p = this.player;
+    let count = id === 'bandage' ? p.bandages : id === 'medkit' ? p.medkits : p.throwables[id];
+    for (const it of p.backpack) if (it.def.id === id) count++;
+    return count;
+  }
+
+  private consumeSupply(id: 'bandage' | 'medkit' | ThrowableId): boolean {
+    const p = this.player;
+    // Free a looted slot first, without duplicating an item into pocket stock.
+    const index = p.backpack.findIndex(it => it.def.id === id);
+    if (index >= 0) { p.backpack.splice(index, 1); return true; }
+    if (id === 'bandage') {
+      if (p.bandages <= 0) return false;
+      p.bandages--;
+    } else if (id === 'medkit') {
+      if (p.medkits <= 0) return false;
+      p.medkits--;
+    } else {
+      if (p.throwables[id] <= 0) return false;
+      p.throwables[id]--;
+    }
+    return true;
+  }
+
   private chooseHealSupply(): Player['healType'] {
     const p = this.player;
-    if (p.medkits > 0 && (p.hp < 55 || p.bandages === 0)) return 'medkit';
-    return p.bandages > 0 ? 'bandage' : null;
+    const bandages = this.supplyCount('bandage'), medkits = this.supplyCount('medkit');
+    if (medkits > 0 && (p.hp < 55 || bandages === 0)) return 'medkit';
+    return bandages > 0 ? 'bandage' : null;
   }
 
   get healSupplyPreview() {
     return this.player.healType ?? this.chooseHealSupply();
   }
 
-  private startHeal() {
+  private startHeal(preferred?: 'bandage' | 'medkit') {
     const p = this.player;
     if (p.healT > 0 || p.rollT > 0) return;
     if (p.hp >= p.maxHp && !this.nearbyWoundedCompanions().length) { this.msg('生命值已满', '#aaa'); return; }
-    const supply = this.chooseHealSupply();
+    const supply = preferred && this.supplyCount(preferred) > 0 ? preferred : this.chooseHealSupply();
     if (supply === 'medkit') { p.healType = supply; p.healDur = 2.2; }
     else if (supply === 'bandage') { p.healType = supply; p.healDur = 1.4; }
     else { this.msg('没有医疗物资', '#aaa'); return; }
@@ -2313,7 +2356,7 @@ export class Game {
     const nearby = this.nearbyWoundedCompanions();
     // If everyone is now full or the intended recipient moved away, keep the item.
     if (p.hp >= p.maxHp && !nearby.length) { p.healType = null; return; }
-    if (p.healType === 'medkit') p.medkits--; else p.bandages--;
+    if (!this.consumeSupply(p.healType)) { p.healType = null; return; }
     const restored = Math.min(amt, p.maxHp - p.hp);
     p.hp += restored;
     for (const m of nearby) {
@@ -2339,14 +2382,14 @@ export class Game {
   /** Cycle to the next throwable that is actually in the bag. */
   cycleThrowable() {
     const p = this.player;
-    if (!p.throwables[p.selectedThrowable]) this.selectedThrowableFallback();
+    if (!this.supplyCount(p.selectedThrowable)) this.selectedThrowableFallback();
     const start = THROWABLE_IDS.indexOf(p.selectedThrowable);
     for (let i = 1; i <= THROWABLE_IDS.length; i++) {
       const id = THROWABLE_IDS[(start + i) % THROWABLE_IDS.length];
-      if (p.throwables[id] > 0) {
+      if (this.supplyCount(id) > 0) {
         p.selectedThrowable = id;
         if (this.training) this.tutorialMoves.add('throwableNext');
-        this.msg(`切换至 ${THROWABLES[id].name} ×${p.throwables[id]}`, THROWABLES[id].color);
+        this.msg(`切换至 ${THROWABLES[id].name} ×${this.supplyCount(id)}`, THROWABLES[id].color);
         this.sfx.play('ui');
         return;
       }
@@ -2356,16 +2399,15 @@ export class Game {
 
   private selectedThrowableFallback() {
     const p = this.player;
-    p.selectedThrowable = THROWABLE_IDS.find((id) => p.throwables[id] > 0) ?? 'grenade';
+    p.selectedThrowable = THROWABLE_IDS.find((id) => this.supplyCount(id) > 0) ?? 'grenade';
   }
 
   private throwGrenade() {
     const p = this.player;
     if (p.rollT > 0) return;
-    if (!p.throwables[p.selectedThrowable]) this.selectedThrowableFallback();
+    if (!this.supplyCount(p.selectedThrowable)) this.selectedThrowableFallback();
     const kind = p.selectedThrowable;
-    if (p.throwables[kind] <= 0) { this.msg('没有投掷物', '#aaa'); return; }
-    p.throwables[kind]--;
+    if (!this.consumeSupply(kind)) { this.msg('没有投掷物', '#aaa'); return; }
     const def = THROWABLES[kind];
     let tx: number, ty: number;
     if (!this.input.touchMode) {
@@ -2386,6 +2428,7 @@ export class Game {
     });
     this.msg(`投出 ${def.name}`, def.color);
     this.sfx.play('throw');
+    if (this.supplyCount(kind) === 0) this.selectedThrowableFallback();
   }
 
   private enemyThrowEgg(e: Enemy, tx: number, ty: number) {
@@ -2999,6 +3042,11 @@ export class Game {
     }
   }
 
+  private weaponLootValue(weapon: WeaponInst): ItemDef {
+    const def=weaponItem(weapon.def.id);
+    return weapon===this.starterLoan ? {...def,value:0} : def;
+  }
+
   private weaponStock(weapon: WeaponInst | undefined, id: string): GearItem {
     const mods=weapon?.mods?.slice() ?? [];
     return mods.length ? {id,tuned:true,mods} : {id,tuned:false};
@@ -3010,6 +3058,13 @@ export class Game {
     const backpackGear: GearItem[]=[];
     const loot: ItemDef[]=[];
     let cashValue=0;
+    const recoveredSupplies: ConsumableLoadout={bandages:0,medkits:0,throwables:{}};
+    const packSupply=(def:ItemDef,count=1) => {
+      if (def.value===0) return; // Starting-crate emergency loan is raid-only.
+      if (def.kind==='bandage') recoveredSupplies.bandages+=count;
+      else if (def.kind==='medkit') recoveredSupplies.medkits+=count;
+      else if (def.kind==='grenade' && def.throwable) recoveredSupplies.throwables[def.throwable]=(recoveredSupplies.throwables[def.throwable]??0)+count;
+    };
     for (const item of p.backpack) {
       const def=item.def;
       if (def.kind==='weapon' && def.weapon) {
@@ -3019,6 +3074,10 @@ export class Game {
       } else if (def.kind==='armor') {
         backpackGear.push(item.storedArmor?.gear ?? {id:def.id,tuned:false});
         if (!item.storedArmor || item.storedArmor.gear!==this.issuedArmor) loot.push(def);
+      } else if (def.kind==='bandage' || def.kind==='medkit' || def.kind==='grenade') {
+        if (def.value===0) continue;
+        loot.push(def);
+        packSupply(def);
       } else {
         loot.push(def);
         // Heroic premium applies to withdrawal cash only, not score, XP or defeat insurance.
@@ -3045,7 +3104,11 @@ export class Game {
       }),
     ];
     for (const [def,remaining,issued] of quickSupplies) {
-      cashValue+=def.value*remaining;
+      // Owned or paid kit supplies are recovered as stock; free issue is for this raid only.
+      // Only surplus supplies count as newly found loot/score.
+      const paid = this.kit.id===WAREHOUSE_KIT || this.kit.cost>0;
+      const recovered = paid ? remaining : Math.max(0,remaining-issued);
+      packSupply(def,recovered);
       for (let i=issued;i<remaining;i++) loot.push(def);
     }
     const items: ResultItem[]=loot.map(({name,icon,rarity,value})=>({name,icon,rarity,value}))
@@ -3066,10 +3129,10 @@ export class Game {
       mode: this.mode === 'range' ? 'range' : 'raid', training: this.training, mapId: this.mapId, characterId: p.character.id, outcome: this.outcome ?? 'dead', items, value, killScore: this.stats.killScore, kills: this.stats.kills,
       killsBy: { ...this.stats.killsBy }, time: this.t, score, kit: this.kit.id, kitCost: this.kit.cost, best: items[0] ?? null,
       cashValue:extracted ? cashValue : 0,
-      insuranceValue:extracted ? 0 : Math.floor(p.backpack.reduce((sum,item)=>sum+item.def.value,0)*insuranceRate(this.upgrades.insurance)),
+      insuranceValue:extracted ? 0 : Math.floor(p.backpack.reduce((sum,item)=>sum+(item.storedWeapon && item.storedWeapon===this.starterLoan ? 0 : item.def.value),0)*insuranceRate(this.upgrades.insurance)),
       foundGear:extracted ? carried : [],
       usedGear:!extracted && this.warehouseGear ? raidGearItems(this.warehouseGear) : [],
-      foundSupplies:normalizeConsumables({}), usedSupplies:normalizeConsumables({}),
+      foundSupplies:extracted && !this.training ? normalizeSupplies(recoveredSupplies) : normalizeConsumables({}), usedSupplies:normalizeConsumables({}),
       extraction: this.extractionResult, startedWithoutGear: this.kit.id === EMPTY_LOADOUT.id,
     };
   }
@@ -3390,6 +3453,7 @@ export class Game {
       const old = p.backpack[mi];
       p.backpack[mi] = it;
       old.taken = false;
+      if (old.def.kind === 'grenade' && this.supplyCount(p.selectedThrowable) === 0) this.selectedThrowableFallback();
       this.msg(`背包已满，丢弃 ${old.def.name}`, '#aab');
       return true;
     }
@@ -3424,21 +3488,12 @@ export class Game {
     let note = '';
     switch (d.kind) {
       case 'bandage':
-        if (p.bandages < 5) { p.bandages++; note = '绷带 +1'; } else taken = this.toBackpack(it);
-        break;
       case 'medkit':
-        if (p.medkits < 3) { p.medkits++; note = '急救针 +1'; } else taken = this.toBackpack(it);
+      case 'grenade':
+        taken = this.toBackpack(it);
+        if (taken && d.kind === 'grenade' && this.supplyCount(p.selectedThrowable) === 0)
+          p.selectedThrowable = d.throwable ?? 'grenade';
         break;
-      case 'grenade': {
-        const kind = d.throwable ?? 'grenade';
-        const cap = kind === 'grenade' ? 4 : 3;
-        if (p.throwables[kind] < cap) {
-          p.throwables[kind]++;
-          p.selectedThrowable = kind;
-          note = `${THROWABLES[kind].name} +1`;
-        } else taken = this.toBackpack(it);
-        break;
-      }
       case 'armor': {
         const capacity=this.armorCapacity(it);
         const durability=it.storedArmor?.durability ?? capacity;
@@ -3460,7 +3515,7 @@ export class Game {
         if (!cur || wd.tier > cur.def.tier) {
           p.weapons[slot] = it.storedWeapon ?? this.makeWeapon(wd.id);
           p.cur = slot;
-          if (cur) this.toBackpack({ ...asLoot(weaponItem(cur.def.id)), storedWeapon: cur });
+          if (cur) this.toBackpack({ ...asLoot(this.weaponLootValue(cur)), storedWeapon: cur });
           note = `装备 ${wd.name}`;
           this.sfx.play('swap');
           this.msg(`获得新武器：${wd.name}`, RARITY_COLORS[wd.rarity]);
@@ -3520,6 +3575,14 @@ export class Game {
       c.revealed--;
       this.search = null;
       this.msg('腾出背包空间，再回来取雾针岛护甲', '#ffd584');
+      return;
+    }
+    if (!taken && (d.kind === 'bandage' || d.kind === 'medkit' || d.kind === 'grenade')) {
+      // A full pack must not silently consume a supply found in a crate.
+      it.revealed = false;
+      c.revealed--;
+      this.search = null;
+      this.msg('背包已满，腾出空间后再来取补给', '#ffd584');
       return;
     }
     if (!taken && this.training && !c.body) {

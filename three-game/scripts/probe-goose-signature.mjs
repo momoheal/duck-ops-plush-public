@@ -45,6 +45,7 @@ let rolls=0;
 for (const difficulty of ['normal','hero']) {
   const game=new Game({play(){},beep(){}},{touchMode:false,held:new Set(),consume:()=>false});
   game.startRaid('assault',false,'island','duck',undefined,undefined,[],[],undefined,{difficulty});
+  if(game.raidStarter)game.releaseRaidStarter(game.raidStarter);
   const goose=game.enemies.find(e=>e.type==='goose');
   assert.ok(goose);
   assert.equal(goose.weapon,NPC_LOADOUTS.chicago);
@@ -52,7 +53,9 @@ for (const difficulty of ['normal','hero']) {
   assert.deepEqual(goose.def.encounter.skillCycle,['quake']);
   const stage=raidStage(game.mapId), plan=bossLootPlan(goose.def,stage);
   assert.equal(plan.weaponChance,1);
-  assert.ok(Math.abs(plan.expectedValue-(325000+300000*(stage-1)))<=.5);
+  // The third authored chapter has its own independently fixed reward anchor.
+  assert.equal(stage,3);
+  assert.ok(Math.abs(plan.expectedValue-290000)<=.5);
   assert.ok(plan.trophy.value>0);
   assert.equal(plan.trophy.id,'goose_crest');
   for(let i=0;i<500;i++){

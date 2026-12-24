@@ -11,6 +11,7 @@ import { tacticalClick } from './TacticalLobby';
 import victory from '../assets/h-victory.webp';
 import defeat from '../assets/h-defeat.webp';
 import './raid-result-opening.css';
+import GrowthReceipt from './GrowthReceipt';
 
 interface Props extends CampaignResultProps {
   data: GameOverData;
@@ -52,9 +53,7 @@ export default function RaidResultFlow(props: Props) {
       <span className="raid-opening-seal" aria-hidden="true">{won ? '★' : '✦'}</span>
       <h1 id="raid-opening-title">{won ? 'VICTORY' : 'DEFEAT'}</h1>
       <p id="raid-opening-note">{note}</p>
-      {won && data.squadJustUnlocked && <strong className="raid-squad-unlock" role="status" data-squad-unlock="opening">
-        <span aria-hidden="true">★ </span>{en ? 'Squad mode unlocked' : '小队模式已解锁'}
-      </strong>}
+      {won && <GrowthReceipt data={data} opening />}
       <button data-show-report type="button" onClick={() => setRevealed(true)}>
         {data.storyBeats?.length ? (en ? 'Continue' : '继续故事') : (en ? 'View report' : '查看战报')} <span aria-hidden="true">›</span>
       </button>

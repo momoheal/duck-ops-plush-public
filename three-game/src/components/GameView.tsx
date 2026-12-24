@@ -126,7 +126,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     let firstFrame = true;
     // Music stays in combat mode briefly after the last threat, so it doesn't flip-flop.
 
-    const perf = { update: 0, render: 0, q: 2 };
+    const perf = { update: 0, render: 0, q: 2, staticCache: world.staticCacheMetrics, wheat: world.wheatMetrics, dirtyUpload: world.uploadMetrics, treeCache: world.treeCacheMetrics };
     (window as unknown as { __duckPerf?: typeof perf }).__duckPerf = perf;
     let previous:Screen|undefined, due=0;
     const loop = (now: number) => {
@@ -204,10 +204,10 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       const player = game.player;
       input.vehicleControls = game.activeVehicle
         ? (game.isPostPlane(game.activeVehicle) ? 'postal' : game.drivingSidearm ? 'sidearm' : VEHICLES[game.activeVehicle.kind].movement === 'air' ? 'air' : 'ground') : null;
-      input.hasHealing = player.bandages + player.medkits > 0;
+      input.hasHealing = game.supplyCount('bandage') + game.supplyCount('medkit') > 0;
       let throwableKinds = 0;
       for (const id of THROWABLE_IDS) {
-        if (player.throwables[id] > 0 && ++throwableKinds === 2) break;
+        if (game.supplyCount(id) > 0 && ++throwableKinds === 2) break;
       }
       input.hasGrenade = throwableKinds > 0;
       input.hasThrowableNext = throwableKinds > 1;

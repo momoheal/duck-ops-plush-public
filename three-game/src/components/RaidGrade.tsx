@@ -18,7 +18,7 @@ export function RaidGrade({ value, onChange, english }: Props) {
     {(['normal', 'hero'] as const).map(mode => {
       const hero = mode === 'hero';
       const label = english ? (hero ? 'Heroic' : 'Normal') : (hero ? '英雄' : '普通');
-      const note = english ? (hero ? 'Faster foes · Rarer loot' : 'Standard loot') : (hero ? '敌人更快 · 稀有掉落↑' : '常规敌人 · 标准掉落');
+      const note = english ? (hero ? 'Tougher foes · Rarer loot' : 'Standard loot') : (hero ? '敌人更强 · 稀有掉落↑' : '常规敌人 · 标准掉落');
       const detail = hero ? (english ? 'Boss trophy cash +12% on extraction' : '成功撤离时首领奖杯现金加成 12%') : '';
       const description = [label, note, detail].filter(Boolean).join(' · ');
       return <button key={mode} type="button" aria-pressed={mode === value} data-grade={mode}

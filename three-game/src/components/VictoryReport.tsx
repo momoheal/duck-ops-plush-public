@@ -4,7 +4,7 @@ import { ENEMIES, RARITY_COLORS, RARITY_NAMES, findLoadout, fmtMoney, fmtTime, g
 import { getRaidMap } from '../game/map';
 import { rescuedIds } from '../game/rescue';
 import type { ScoreEntry } from '../game/storage';
-import { WAREHOUSE_KIT } from '../game/warehouse';
+import { WAREHOUSE_KIT, consumableCount } from '../game/warehouse';
 import { translate, useLocale } from '../i18n';
 import type { GameOverData } from './Menus';
 import CampaignResult, { type CampaignResultProps } from './CampaignResult';
@@ -12,6 +12,7 @@ import Portrait from './Portrait';
 import { operatorArt } from './operator-art';
 import { tacticalClick } from './TacticalLobby';
 import './victory-h.css';
+import GrowthReceipt, { hasGrowthReceipt } from './GrowthReceipt';
 
 interface Props extends CampaignResultProps {
   data: GameOverData;
@@ -58,6 +59,7 @@ function pageRows({ data, scores }: Props, en: boolean): Line[][] {
     { title: t('物资折现','Cash earned'), value: cash(r.cashValue) },
     { title: t('仓库余额','Balance'), note: t('结算后','After raid'), value: cash(data.stashAfter) },
   ];
+  if (consumableCount(r.foundSupplies)) records.push({ title: t('补给入库','Supplies stored'), value: '× ' + consumableCount(r.foundSupplies) });
   if (xp) {
     const p = xp.progress;
     records.push({ title: getCharacter(r.characterId).name, note: 'Lv.' + xp.previousLevel + ' → ' + p.level, value: '+' + fmtMoney(xp.gained) + ' XP' });
@@ -134,7 +136,7 @@ function Book({ onClose, start, ...props }: Props & { onClose: () => void; start
 
 export default function VictoryReport(props: Props) {
   const {
-    data: { r, xp, newAchievements, debugMode, squadJustUnlocked }, onRetry, onMenu, campaignObjectives, nextCampaignMap, onNextCampaign, initiallyReady,
+    data: { r, xp, newAchievements, debugMode }, onRetry, onMenu, campaignObjectives, nextCampaignMap, onNextCampaign, initiallyReady,
   } = props;
   const en = useLocale() === 'en';
   const [tab, setTab] = useState<Tab | null>(null);
@@ -159,6 +161,7 @@ export default function VictoryReport(props: Props) {
   const again = campaignObjectives && !campaignObjectives.cleared;
   const home = campaignObjectives?.cleared && !nextCampaignMap;
   const missionAction = Boolean(next || again || home);
+  const growth = hasGrowthReceipt(props.data);
   const primary = <button type="button" className="h-again" data-raid-primary
     data-raid-next={next ? nextCampaignMap : undefined}
     title={next && nextCampaignMap ? translate(getRaidMap(nextCampaignMap).name) : undefined}
@@ -167,7 +170,7 @@ export default function VictoryReport(props: Props) {
   </button>;
   return <div className="h-victory" data-book={tab !== null} onClickCapture={tacticalClick}>
     {tab !== null ? <Book {...props} start={tab} onClose={back} /> :
-    <section className="h-stage" key={run} data-ready={ready} data-campaign={!!campaignObjectives || !!squadJustUnlocked} aria-label={en ? 'Victory' : '撤离成功'}>
+    <section className="h-stage" key={run} data-ready={ready} data-campaign={!!campaignObjectives} data-growth={growth} aria-label={en ? 'Victory' : '撤离成功'}>
       <div className="h-badge h-arrive"><VictoryBadge label={en ? 'EXTRACTED' : '撤离成功'} /></div>
       <div className="h-scores">
         {stats.map(([label, value], i) => <div key={i} className="h-arrive" style={delay(890 + 800 * i)}>
@@ -193,7 +196,8 @@ export default function VictoryReport(props: Props) {
         {!!newCount && <span>{en ? 'Achievements' : '新成就'} ×{newCount}</span>}
         <span aria-hidden="true">›</span>
       </button>
-      {(campaignObjectives || squadJustUnlocked) && <CampaignResult state={campaignObjectives} extracted squadJustUnlocked={squadJustUnlocked} />}
+      <GrowthReceipt data={props.data} />
+      {campaignObjectives && <CampaignResult state={campaignObjectives} extracted />}
       {ready ? <footer className="h-end" data-mission-action={missionAction} data-campaign-final={!!home}>
         {missionAction && primary}
         {!home && <button onClick={onMenu}>{en ? 'Lobby' : '返回大厅'}</button>}

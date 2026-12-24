@@ -35,7 +35,8 @@ export type WarehouseAction =
   | { type: 'select'; slot: 'weapon' | 'armor'; gear?: GearItem }
   | { type: 'setConsumables'; value: ConsumableLoadout }
   | { type: 'consumable'; key: SupplyKey; delta: number }
-  | { type: 'buy'; id: string; quantity?: number }
+  | { type: 'buy'; id: string; quantity?: number; equip?: boolean }
+  | { type: 'buyAndPack'; value: ConsumableLoadout; maxCost: number }
   | { type: 'sell'; target: { kind: 'gear'; gear: GearItem } | { kind: 'supply'; key: SupplyKey } }
   | WeaponTuneAction
   | { type: 'tuneArmor'; gear: GearItem; mod: ArmorTuneType };
@@ -45,7 +46,7 @@ const NEW_GUN_IDS = new Set(['w_petalFan', 'w_moonBeacon', 'w_mintRay', 'w_ribbo
 // Red-tier guns are boss trophies and never appear in the shop.
 const shopCatalog: ItemDef[] = [
   ...Object.keys(WEAPONS).filter((id) => WEAPONS[id].rarity < 5 && id !== 'chicago').map(weaponItem),
-  ...ARMORS,
+  ...ARMORS.filter(item=>item.rarity<5),
 ].sort((a, b) => {
   const an = NEW_GUN_IDS.has(a.id) ? 0 : 1;
   const bn = NEW_GUN_IDS.has(b.id) ? 0 : 1;
@@ -64,16 +65,20 @@ function counterLayout() {
   return matchMedia('(max-height: 650px), (max-width: 800px)').matches ? 'compact' : 'wide';
 }
 
-function PurchaseLine({id, name, price, stock, stash, onBuy, english}: {
+function PurchaseLine({id, name, price, stock, stash, onBuy, english, equip, equipped, onEquipExisting, supplyPack}: {
   id: string; name: string; price: number; stock: number; stash: number;
-  english: boolean; onBuy: (action: WarehouseAction) => void;
+  english: boolean; onBuy: (action: WarehouseAction) => GearItem | undefined;
+  equip?: boolean; equipped?: boolean; onEquipExisting?: () => void;
+  supplyPack?: {carried:number; room:number};
 }) {
   const [quantity, setQuantity] = useState(1);
-  const [receipt, setReceipt] = useState<{quantity:number; total:number}>();
-  const pending = useRef<{stock:number;stash:number;quantity:number}|undefined>(undefined);
+  const [receipt, setReceipt] = useState<{quantity:number; total:number; equipped:boolean}>();
+  const pending = useRef<{stock:number;stash:number;quantity:number; equipped:boolean}|undefined>(undefined);
   const max = Math.min(99,Math.floor(stash/Math.max(1,price)));
   const count = Math.min(quantity,Math.max(1,max));
   const total = price*count;
+  const packCount=supplyPack?Math.min(count,supplyPack.room):0;
+  const attach=!!equip || packCount>0;
   const canBuy = max >= count;
   const l = (zh:string,en:string) => english ? en : zh;
   const money = (value:number) => english ? value.toLocaleString('en-US')+' coins' : '¥'+value.toLocaleString('zh-CN');
@@ -81,9 +86,9 @@ function PurchaseLine({id, name, price, stock, stash, onBuy, english}: {
     const previous=pending.current;
     if (!previous || stock <= previous.stock || stash >= previous.stash) return;
     pending.current=undefined;
-    setReceipt({quantity:Math.min(previous.quantity,stock-previous.stock),total:previous.stash-stash});
+    setReceipt({quantity:Math.min(previous.quantity,stock-previous.stock),total:previous.stash-stash,equipped:previous.equipped});
   },[stock,stash]);
-  return <div className="armory-purchase-v2" data-purchase-id={id}>
+  return <div className="armory-purchase-v2" data-purchase-id={id} data-buy-equip={!!equip} data-equipped={!!equipped}>
     <dl className="armory-purchase-metrics">
       <div><dt>{l('当前在库','In stock')}</dt><dd data-stock={stock}>{stock}</dd></div>
       <div><dt>{l('本次购买','Buying')}</dt><dd data-quantity={count}>{canBuy ? count : 0}</dd></div>
@@ -96,12 +101,14 @@ function PurchaseLine({id, name, price, stock, stash, onBuy, english}: {
       </div>
       <button type="button" className="armory-primary" disabled={!canBuy}
         aria-label={l('购买 '+name,'Buy '+name)+' ×'+count}
-        onClick={()=>{pending.current={stock,stash,quantity:count};onBuy({type:'buy',id,quantity:count});}}>
-        {canBuy ? l('买入 ×','Buy ×')+count+' · '+money(total) : l('余额不足','Not enough coins')}
+        onClick={()=>{pending.current={stock,stash,quantity:count,equipped:attach};onBuy({type:'buy',id,quantity:count,equip:attach});}}>
+        {canBuy ? (equip?l('买入并装备 ×','Buy & equip ×'):packCount?l('买入并携带 ×','Buy & pack ×'):l('买入 ×','Buy ×'))+count+' · '+money(total) : l('余额不足','Not enough coins')}
       </button>
     </div>
-    <p className="armory-purchase-receipt" role="status">
-      {receipt ? l('刚买入 ×','Just bought ×')+receipt.quantity+' · '+l('已付 ','Paid ')+money(receipt.total)+' · '+l('单价 ','Each ')+money(price) : l('单价 ','Each ')+money(price)}
+    {supplyPack&&<small className="armory-supply-pack-note">{l('购买后携带','Packed after purchase')} {supplyPack.carried+(canBuy?packCount:0)} · {l('多余存仓库','Extra goes to warehouse')}</small>}
+    {equip && onEquipExisting && <button type="button" className="armory-quiet armory-equip-stock" disabled={equipped} onClick={onEquipExisting}>{equipped?l('✓ 已装备本次出击','✓ Equipped for raid'):l('装备已有库存 · 免费','Equip owned · Free')}</button>}
+    <p className="armory-purchase-receipt" data-purchase-receipt={!!receipt} role="status">
+      {receipt ? l('刚买入 ×','Just bought ×')+receipt.quantity+' · '+(receipt.equipped?(supplyPack?l('✓ 已携带 · ','✓ Packed · '):l('✓ 已装备 · ','✓ Equipped · ')):'')+l('已付 ','Paid ')+money(receipt.total) : l('单价 ','Each ')+money(price)}
     </p>
   </div>;
 }
@@ -186,6 +193,9 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
   const shopPage = Math.floor(shopIndex / shopPageSize);
   const shopItem = shopRows[shopIndex];
   const shopWeapon = shopItem?.weapon ? WEAPONS[shopItem.weapon] : undefined;
+  const shopSlot = shopItem?.kind==='armor'?'armor':'weapon';
+  const shopOwned = items.find(item=>item.id===shopItem?.id);
+  const shopEquipped = selected[shopSlot]?.id===shopItem?.id;
   const ownedCount = (id: string) => items.reduce((count, item) => count + (item.id === id ? item.count : 0), 0);
 
 
@@ -235,11 +245,11 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
   );
 
   return (
-    <LobbyDialog variant="armory" title={editing ? '自定义配装' : '背包'} onClose={onClose}
+    <LobbyDialog variant="armory" title={editing ? (english?'Loadout shop':'配装商店') : (english?'Warehouse':'仓库')} onClose={onClose}
       accessory={<span className="armory-balance" aria-live="polite"><span>可用余额</span><strong className="font-num">¥{fmtMoney(save.stash)}</strong></span>}
       toolbar={
         <div className="armory-toolbar" data-counter={layout}>
-          <nav className="armory-tabs" aria-label={editing ? '配装分区' : '背包分区'}>
+          <nav className="armory-tabs" aria-label={editing ? (english?'Loadout sections':'配装分区') : (english?'Warehouse sections':'仓库分区')}>
             {tabs.map((t) => (
               <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}
                 aria-label={compact && t.id === 'supplies' ? translate(t.label) : undefined}>
@@ -327,7 +337,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                           : `撤离后补给折现。投掷物最多 ${CONSUMABLE_LIMITS.totalThrowables} 个。`}</span>}
                       </span>
                     </div>
-                    <PurchaseLine id={row.key} name={row.name} price={row.price} stock={row.count} stash={save.stash} onBuy={onAction} english={english} />
+                    <PurchaseLine id={row.key} name={row.name} price={row.price} stock={row.count} stash={save.stash} onBuy={onAction} english={english} supplyPack={editing?{carried:row.carried,room:Math.max(0,Math.min(row.max-row.carried,row.key==='bandages'||row.key==='medkits'?Infinity:CONSUMABLE_LIMITS.totalThrowables-throwableTotal))}:undefined} />
                     <div className="supply-actions flex flex-wrap items-center gap-1.5">
                       <button type="button" className="armory-quiet armory-sell" disabled={row.count <= 0} onClick={() => onAction({ type: 'sell', target: { kind: 'supply', key: row.key } })}>卖出 ¥{fmtMoney(supplySellPrice(row.key))}</button>
                       {editing && <span className="ml-auto flex items-center gap-1">
@@ -361,7 +371,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                 </p>
                 {shopWeapon ? <WeaponStats base={shopWeapon} tuned={shopWeapon} /> : <p>护甲 {shopItem.armor}</p>}
               </div>
-              <PurchaseLine key={shopItem.id} id={shopItem.id} name={shopItem.name} price={shopItem.value} stock={ownedCount(shopItem.id)} stash={save.stash} onBuy={onAction} english={english} />
+              <PurchaseLine key={shopItem.id} id={shopItem.id} name={shopItem.name} price={shopItem.value} stock={ownedCount(shopItem.id)} stash={save.stash} onBuy={onAction} english={english} equip={editing} equipped={shopEquipped} onEquipExisting={shopOwned?()=>onAction({type:'select',slot:shopSlot,gear:shopOwned}):undefined} />
             </section>}
             <section className="shop-list-panel" aria-label={english ? 'Shop items' : '商店商品'}>
               <h3 className="shop-list-heading">{english ? 'Choose an item' : '选择商品'}</h3>
@@ -512,7 +522,7 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
           </div>
         ) : (
           <div className="armory-empty">
-            <p>背包没有装备。</p>
+            <p>{english?'No gear in the warehouse.':'仓库没有装备。'}</p>
             <button type="button" className="armory-primary" onClick={openWeaponShop}>去商店买一把武器</button>
           </div>
         )}

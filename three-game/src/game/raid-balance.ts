@@ -3,6 +3,15 @@ import type { RaidMapId } from './map';
 
 /** Only the first town chapter with roaming reinforcements gets extra scouting time.
  * Bedroom and farm never spawn roaming waves. Hero and late chapters retain pressure. */
+/** Normal multi-boss missions have a travel/loot buffer; the Heroic
+ * challenge keeps the original raid timer. Training uses its own timer. */
+export const NORMAL_MULTI_BOSS_TIME: Partial<Record<RaidMapId,number>> = {
+  outpost: 420, airbase: 390, mausoleum: 900,
+};
+export function raidTimeLimit(map: RaidMapId, difficulty: RaidDifficulty, authored: number): number {
+  return difficulty === 'normal' ? Math.max(authored, NORMAL_MULTI_BOSS_TIME[map] ?? 0) : authored;
+}
+
 export function firstRaidWave(map: RaidMapId, difficulty: RaidDifficulty): number {
   if (map === 'bedroom' || map === 'spool') return Infinity;
   if (difficulty === 'hero') return 42;

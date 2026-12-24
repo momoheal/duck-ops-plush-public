@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../utils/cn';
 import { findLoadout, RARITY_COLORS, RARITY_NAMES, fmtMoney, fmtTime, getCharacter, type CharacterId, type Loadout } from '../game/data';
 import { getRaidMap, type RaidMapId } from '../game/map';
-import { availableGear, gearDef, WAREHOUSE_KIT, type GearItem } from '../game/warehouse';
+import { availableGear, consumableCount, gearDef, WAREHOUSE_KIT, type GearItem } from '../game/warehouse';
 import type { XpReceipt } from '../game/character-xp';
 import type { ScoreEntry, SaveData } from '../game/storage';
 import type { RaidResult } from '../game/game';
@@ -32,6 +32,7 @@ import PlushEquipmentRoom from './PlushEquipmentRoom';
 import LoadoutSupplyCard, { freshSupplyDraft } from './LoadoutSupplyCard';
 import settingsGear from '../assets/settings-gear-plush.webp';
 import LobbyDialog from './LobbyDialog';
+import DailyCheckin, { DailyCheckinEntry } from './DailyCheckin';
 import PageControls from './PageControls';
 import { AchievementPanel, NewAchievements } from './Achievements';
 import GearIcon from './GearIcon';
@@ -160,6 +161,7 @@ function RarityChips() {
 }
 
 function Help() {
+  const en = useLocale() === 'en';
   const rows: [React.ReactNode, string][] = [
     [<><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key></>, '移动'],
     [<Key>鼠标</Key>, '瞄准 · 左键射击'],
@@ -187,9 +189,9 @@ function Help() {
       <section>
         <h3>规则</h3>
         <ul>
-          <li>搜刮物资放入背包（默认 20 格，可在仓库强化扩容）。捡到更好的枪械/护甲会立即自动装备；点「背包」可查看物资，点带绿点的枪/甲可直接换装，点其他物品则丢弃，也能一键丢弃最低价值物品。</li>
+          <li>搜刮物资放入背包（默认 20 格，可在仓库强化扩容）。更好的枪械/护甲可自动装备；点背包中的装备即可换装，点药品治疗、点投掷物选择，其他物品可丢弃。快捷补给和背包补给均可直接使用。</li>
           <li>进入<b>绿色撤离点</b>停留 6 秒即可撤离。带出的枪械、护甲入库，其余物资折现。</li>
-          <li>阵亡或 6 分钟超时：背包物资与出击装备<b>全部丢失</b>。</li>
+          <li>{en ? 'On death or when the raid timer expires: backpack loot and raid gear are ' : '阵亡或行动时限用尽：背包物资与出击装备'}<b>{en ? 'lost' : '全部丢失'}</b>{en ? '.' : '。'}</li>
           <li>鹅老大镇守军事基地，击败它可获得顶级物资。</li>
           <li>驾驶民用车、装甲车或坦克撞击敌人分别造成 20、30、40 点生命伤害，同一目标有短暂冷却。</li>
           <li>民用车可用随身手枪射击。鼠标左键或右摇杆开火，按 R 或点「换弹」装填。其他载具仅使用自身武器。</li>
@@ -200,7 +202,7 @@ function Help() {
   );
 }
 
-export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, difficulty, onDifficulty, onWarehouse, onUseWarehouse, onCharacter, onSquad, onDeploy, onTraining, onRange, onDebugMode, onAddStash, muted, onMute, onVolume, onShowFps, onEpilogue, sfx }: {
+export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, difficulty, onDifficulty, onWarehouse, onUseWarehouse, onCharacter, onSquad, onDeploy, onTraining, onRange, onDebugMode, onAddStash, muted, onMute, onVolume, onShowFps, onEpilogue, onCheckin, sfx }: {
   save: SaveData; kit: Loadout; mapId: RaidMapId; onMap: (id: RaidMapId) => void;
   difficulty: RaidDifficulty; onDifficulty: (mode: RaidDifficulty) => void;
   account?: ReactNode;
@@ -210,6 +212,7 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
   onDeploy: (withoutGear: boolean) => void; onTraining: () => void; onRange: () => void; onDebugMode: (enabled: boolean) => void; onAddStash: (amount: number) => void; muted: boolean; onMute: () => void;
   onVolume: (volume: number) => void; onShowFps: (showFps: boolean) => void;
   onEpilogue?: (chapter: RaidMapId) => void;
+  onCheckin: () => boolean;
   redeploy?: { withoutGear: boolean; campaignNext?: RaidMapId; prepareKit?: boolean } | null;
   sfx: Sfx;
 }) {
@@ -225,12 +228,18 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
     setDirection(steps.indexOf(next) < steps.indexOf(step) ? 'back' : 'forward');
     setStep(next);
   };
-  const [panel, setPanel] = useState<'warehouse' | 'loadout' | 'museum' | 'talents' | 'settings' | 'rank' | 'achievements' | 'help' | 'debug' | 'privacy' | null>(null);
+  const [panel, setPanel] = useState<'warehouse' | 'loadout' | 'museum' | 'talents' | 'settings' | 'rank' | 'achievements' | 'help' | 'debug' | 'privacy' | 'checkin' | null>(null);
   const [tuning, setTuning] = useState<GearItem>();
   const [debugError, setDebugError] = useState(false);
   const [stashInput, setStashInput] = useState('');
   const [training, setTraining] = useState(false);
   const [withoutGear, setWithoutGear] = useState(redeploy?.withoutGear ?? false);
+  const [confirmDeploy, setConfirmDeploy] = useState(false);
+  const prepAction = (action: WarehouseAction) => {
+    const result=onWarehouse(action);
+    if((action.type==='buy'&&action.equip)||(action.type==='select'&&action.gear)||action.type==='setConsumables'||action.type==='buyAndPack')setWithoutGear(false);
+    return result;
+  };
   // A supply draft follows this preparation, not the currently mounted substep.
   const [supplyDraft, setSupplyDraft] = useState(freshSupplyDraft);
   const english = useLocale() === 'en';
@@ -289,7 +298,7 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
   const firstChapter = save.originPending && !save.debugMode;
   const character = getCharacter(save.unlockedCharacters.includes(save.characterId) ? save.characterId : 'duck');
   const equippedWeapon = sel.id === WAREHOUSE_KIT ? availableGear(save.warehouse).weapon : undefined;
-  const weaponId = (equippedWeapon && gearDef(equippedWeapon.id)?.weapon) || 'pistol';
+  const weaponId = (equippedWeapon && gearDef(equippedWeapon.id)?.weapon) || sel.primary || 'pistol';
   const startPreparation = (isTraining: boolean) => {
     setTraining(isTraining);
     setWithoutGear(false);
@@ -315,7 +324,7 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
                 ))}
               </ol>
             )}
-            <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('warehouse')}><LobbyGlyph kind="bag" />背包</button>
+            <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('warehouse')}><LobbyGlyph kind="bag" />{english?'Warehouse':'仓库'}</button>
             <button type="button" className="lobby-button lobby-settings-trigger" aria-label={english ? 'Settings' : '设置'} title={english ? 'Settings' : '设置'}
               aria-haspopup="dialog" onClick={() => setPanel('settings')}>
               {step === 'home' ? (
@@ -343,31 +352,32 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
               <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('achievements')}>{english ? 'Achievements' : '成就'}</button>
               <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => setPanel('museum')}>{english ? 'Museum' : '武器博物馆'}</button>
               <button type="button" className="lobby-button" aria-haspopup="dialog" onClick={() => openTalents()}>{english ? 'Talents' : '天赋改造'}</button>
+              <DailyCheckinEntry save={save} onOpen={() => setPanel('checkin')} />
             </div>
           </div>
         ) : (
           <section className="lobby-preparation" aria-label={stepTitle[step]}>
             <div key={step} ref={stepBody} tabIndex={-1} className="lobby-step-body step-view scroll-y" data-direction={direction}>
               {step === 'character' && <OperatorCarousel character={character} unlocked={save.unlockedCharacters} talents={save.talents}
-                upgrades={save.upgrades} onSelect={onCharacter} onTalents={openTalents} />}
+                upgrades={save.upgrades} xpValues={save.characterXp} balance={save.stash} onSelect={onCharacter} onTalents={openTalents} />}
 
               {step === 'equipment' && (
                 <PlushEquipmentRoom save={save} kit={sel} character={character} weaponId={weaponId}
-                  equipped={equippedWeapon} onWarehouse={onWarehouse} onTune={setTuning}
+                  equipped={equippedWeapon} onWarehouse={prepAction} onTune={setTuning}
                   onShop={(kind)=>openLoadoutShop(kind==='weapon'?'武器':'护甲')}
                   supplyCard={<LoadoutSupplyCard save={save} draft={supplyDraft} onDraft={setSupplyDraft}
-                    onChange={(value)=>onWarehouse({type:'setConsumables',value})}
+                    onChange={(value)=>prepAction({type:'setConsumables',value})}
+                    onBuyAndPack={(value,maxCost)=>prepAction({type:'buyAndPack',value,maxCost})}
                     onShop={()=>openLoadoutShop('补给')} />} />
               )}
 
               {step === 'map' && (
-                <LevelPicker selected={mapId} gentle={firstChapter && difficulty === 'normal'} save={save} onPick={onMap} />
+                <LevelPicker selected={mapId} gentle={firstChapter && difficulty === 'normal'} difficulty={difficulty} save={save} onPick={onMap} />
               )}
             </div>
             <footer className="lobby-step-actions">
               <button type="button" className="lobby-button" onClick={() => goToStep(step === 'map' ? 'equipment' : step === 'equipment' ? 'character' : 'home')}>返回</button>
-              {!training && (step === 'character' || step === 'map') &&
-                <SquadPicker save={save} mapId={step === 'map' ? mapId : undefined} onConfirm={onSquad} />}
+              {!training && step === 'character' && <SquadPicker save={save} onConfirm={onSquad} />}
               {step === 'equipment' && (
                 <div className="kit-custom glass-panel">
                   <div className="kit-price-row">
@@ -379,8 +389,9 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
                   </div>
                 </div>
               )}
+              {step==='map'&&<div className="lc-map-footer"><button type="button" className="lobby-button lc-deploy-summary" data-loadout-summary data-empty={withoutGear} onClick={()=>goToStep('equipment')} title={english?'Review loadout':'检查配装'}>{!withoutGear&&<GearIcon id={weaponId} compact/>}<span>{withoutGear?(english?'No gear':'零装备'):<>{equippedWeapon?translate(gearDef(equippedWeapon.id)?.name??weaponId):sel.primary?translate(gearDef('w_'+sel.primary)?.name??sel.primary):english?'Issued sidearm':'配发手枪'}<small>{english?'Armor':'护甲'} {(sel.id===WAREHOUSE_KIT?!!availableGear(save.warehouse).armor:sel.armor>0)?'✓':'—'} · {english?'Supplies':'补给'} {consumableCount(sel.id===WAREHOUSE_KIT?availableGear(save.warehouse).consumables:sel)}</small></>}</span></button>{!training&&<SquadPicker save={save} mapId={mapId} onConfirm={onSquad}/>}</div>}
               <button type="button" className="lobby-button lobby-primary" data-deploy={step === 'map' || (step === 'character' && training) || undefined} onClick={
-                step === 'map' ? () => onDeploy(withoutGear)
+                step === 'map' ? () => {if(withoutGear||(!equippedWeapon&&sel.id===WAREHOUSE_KIT))setConfirmDeploy(true);else onDeploy(false);}
                   : step === 'equipment' ? () => goToStep('map')
                     : training ? onTraining : () => goToStep('equipment')
               }>
@@ -393,12 +404,16 @@ export function StartScreen({ redeploy, save, account, kit: sel, mapId, onMap, d
       {(panel === 'warehouse' || panel === 'loadout') && (
         <Armory key={panel === 'loadout' ? shopCategory : panel} initialTab={panel === 'loadout' ? 'shop' : 'owned'}
           initialCategory={panel === 'loadout' ? shopCategory : undefined}
-          mode={panel === 'loadout' ? 'loadout' : 'inventory'} save={save} onAction={onWarehouse} onClose={closePanel} />
+          mode={panel === 'loadout' ? 'loadout' : 'inventory'} save={save} onAction={prepAction} onClose={closePanel} />
       )}
+      {confirmDeploy&&<LobbyDialog title={withoutGear?(english?'No gear challenge?':'确认零装备挑战？'):(english?'Deploy with issued sidearm?':'仅携带配发手枪出发？')} onClose={()=>setConfirmDeploy(false)}>
+        <div className="lc-confirm-deploy" data-deploy-confirm><p>{withoutGear?(english?'You will have no weapons, armor or supplies. This is an intentional challenge.':'本次不会携带武器、护甲或补给。只有主动挑战才建议这样做。'):(english?'No owned weapon is equipped. You can use the free issued sidearm or return to pick a weapon.':'未装备仓库武器。你仍可使用免费的配发手枪，或返回选枪。')}</p><button type="button" className="lobby-button" onClick={()=>{setConfirmDeploy(false);setWithoutGear(false);goToStep('equipment');}}>{english?'Review equipment':'返回配装'}</button><button type="button" className="lobby-button lobby-primary" data-deploy-confirm-accept onClick={()=>{setConfirmDeploy(false);onDeploy(withoutGear);}}>{withoutGear?(english?'Confirm no gear':'确认零装备挑战'):(english?'Use issued sidearm':'使用配发手枪出发')}</button></div>
+      </LobbyDialog>}
       {tuning && <WeaponTuning gear={tuning} save={save} onEdit={onWarehouse} onClose={() => setTuning(undefined)} />}
       {panel === 'talents' && <Talents save={save} initialCharacter={talentCharacter} onAction={onWarehouse} onClose={closePanel} />}
       {panel === 'museum' && <WeaponMuseum visit={museumVisit.current} save={save} onClose={closePanel} onEdit={onWarehouse} sfx={sfx} />}
       {panel === 'achievements' && <AchievementPanel unlocks={save.achievements} onClose={closePanel} />}
+      {panel === 'checkin' && <DailyCheckin save={save} onClaim={onCheckin} onClose={closePanel} />}
       {album.length > 0 && <CampaignOverlay beats={album} completed={CAMPAIGN_MAPS.filter(id => save.originClears.includes(id))} rescued={save.storyRescues} onEpilogue={onEpilogue} replay
         onFinish={() => { setAlbum([]); setPanel('settings'); }} />}
       {panel === 'settings' && (
@@ -633,7 +648,7 @@ export function PauseMenu({ training, range, stats, onResume, onRestart, onQuit,
   );
 }
 
-export interface GameOverData { storyBeats?: StoryBeat[]; squadJustUnlocked?: boolean; r: RaidResult; rank: number; stashBefore: number; stashAfter: number; newAchievements?: AchievementId[]; xp?: XpReceipt; debugMode?: boolean; }
+export interface GameOverData { storyBeats?: StoryBeat[]; squadJustUnlocked?: boolean; newCharacters?: CharacterId[]; r: RaidResult; rank: number; stashBefore: number; stashAfter: number; newAchievements?: AchievementId[]; xp?: XpReceipt; debugMode?: boolean; }
 
 function ResultXp({ receipt, id, english }: { receipt: XpReceipt; id: CharacterId; english: boolean }) {
   const { progress: p, previousLevel, previousBonusHp, gained } = receipt;

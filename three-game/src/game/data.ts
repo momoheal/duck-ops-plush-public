@@ -117,7 +117,7 @@ export const THROWABLES: Record<ThrowableId, ThrowableDef> = {
   flash: { id: 'flash', name: '闪光弹', icon: '✨', color: '#fff3b0', radius: 260, fuse: 1.0, value: 7500, damage: 0, desc: '范围内敌人目眩 2.6 秒，停止射击' },
   fire: { id: 'fire', name: '燃烧瓶', icon: '🔥', color: '#ff5a2a', radius: 135, fuse: 1.2, value: 8500, damage: 18, desc: '地面燃烧 6 秒，持续灼烧范围内目标' },
 };
-/** Six armour tiers. Values are the raw rating before character scaling and mods. */
+/** Six regular armour tiers plus the seven-day Mythic reward. */
 export const ARMORS: ItemDef[] = [
   { id: 'armor1', name: '一级护甲', icon: 'gear:armor1', rarity: 0, value: 4000, kind: 'armor', armor: 25 },
   { id: 'armor2', name: '二级护甲', icon: 'gear:armor2', rarity: 1, value: 12000, kind: 'armor', armor: 60 },
@@ -125,15 +125,17 @@ export const ARMORS: ItemDef[] = [
   { id: 'armor4', name: '四级护甲', icon: 'gear:armor4', rarity: 3, value: 45000, kind: 'armor', armor: 120 },
   { id: 'armor5', name: '五级护甲', icon: 'gear:armor5', rarity: 3, value: 78000, kind: 'armor', armor: 150 },
   { id: 'armor6', name: '六级护甲', icon: 'gear:armor6', rarity: 4, value: 120000, kind: 'armor', armor: 180 },
+  // Unique seven-day reward: same protection as armor6, distinct red/Mythic rarity.
+  { id: 'armor7', name: '赤绒至臻护甲', icon: 'gear:armor7', rarity: 5, value: 120000, kind: 'armor', armor: 180 },
 ];
 
 export function armorById(id: string): ItemDef | undefined {
   return ARMORS.find((armor) => armor.id === id);
 }
 
-/** The three-cell armour atlas is reused across six tiers (light / medium / heavy art). */
+/** The three-cell armour atlas is reused across regular tiers and the check-in reward. */
 export const ARMOR_ART_CELL: Record<string, number> = {
-  armor1: 0, armor2: 0, armor3: 1, armor4: 1, armor5: 2, armor6: 2,
+  armor1: 0, armor2: 0, armor3: 1, armor4: 1, armor5: 2, armor6: 2, armor7: 2,
 };
 
 export interface WeaponDef {

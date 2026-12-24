@@ -1,0 +1,11 @@
+# Numeric regression suite (offline)
+
+Run from `three-game` with the existing project dependencies. No third-party skill installation, network, or renderer required.
+
+- `node scripts/balance/run-native.mjs ../docs/balance-pass-01/harness/current.json`: runs the actual game loot methods on controlled fixtures. Four fixed seeds per scenario are run twice to require deterministic equivalence. Pure runtime functions also verify growth, purchase, check-in, supply conservation and resale constraints. The JSON records the config and bundle fingerprints.
+- `node scripts/balance/invariants.mjs`: checks legacy save and duplicate receipt boundaries, all 12 campaign map IDs, actual startup rules (Heroic and training), and seven-day red armor claim. The starter encounter gate is released by the production method, not by creating a fake boss.
+- `node scripts/balance/run-all.mjs`: compares native output with the archived pre-balance `docs/balance-pass-01/harness/baseline.json` and sequentially runs the seven production-source probes, captures logs and returns a nonzero exit if a probe fails. If a clone lacks the archived baseline JSON, restore that file from the audited deliverable, or run the single native runner and invariant suite. Do not overwrite baseline when tuning a new version; create a new timestamped checkpoint with the native runner first.
+
+The native runner's controlled prototype calls use the true loot-generation rules but do not execute combat, AI, movement, actual complete raid, or natural player strategies. Specialist scripts under `docs/balance-pass-01` add controlled policy simulations and clearly label their assumptions. These outputs are **not** real player win-rate, retention, time-to-kill or hardware performance telemetry. Expected chapter anchors are independent constants intentionally updated only when a reviewed balance change modifies the design target. The pre-existing stale test failures are documented separately in the evidence folder; they were not counted as passes.
+
+Seed policy: each map × difficulty × container/boss gets an independent deterministic seed derived from the same four base seeds; changes to one loot table cannot disturb all other scenarios. The aggregate stores exact evidence file hashes rather than conflating specialist results with the final compiled HTML build.

@@ -2,10 +2,11 @@ import FeltSelect from './FeltSelect';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WEAPONS, characterArmor, fmtMoney, type CharacterDef, type Loadout } from '../game/data';
 import type { SaveData } from '../game/storage';
-import { consumableCount, armorModsOf, armorValue, availableGear, gearDef, gearLabel, gearMods, gunWithMods, modsKey, sameGear, WAREHOUSE_KIT, type GearItem } from '../game/warehouse';
+import { consumableCount, ARMOR_TUNE_DESCS, ARMOR_TUNE_LABELS, ARMOR_TUNE_TYPES, armorModSlots, armorModsOf, armorValue, availableGear, gearDef, gearLabel, gearMods, gunWithMods, modsKey, sameGear, tuningPrice, WAREHOUSE_KIT, type GearItem } from '../game/warehouse';
 import { weaponIdentity } from '../game/weapon-identity';
 import type { WarehouseAction } from './Armory';
 import GearIcon from './GearIcon';
+import LobbyDialog from './LobbyDialog';
 import GunPreview3D from './GunPreview3D';
 import WeaponClass from './WeaponClass';
 import { translate, useLocale } from '../i18n';
@@ -51,6 +52,8 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
   }
   const activeKey=options.find(o=>o.active)?.key;
   const [key,setKey]=useState<string|undefined>(activeKey);
+  useEffect(()=>{setKey(activeKey);},[activeKey]);
+  const [armorTune,setArmorTune]=useState(false);
   const priorId=key?.split('/')[0];
   const opt=options.find(o=>o.key===key)
     ?? options.find(o=>o.active && o.row?.id===priorId)
@@ -107,6 +110,9 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
   const start=deck?Math.floor(index/perPage)*perPage:0;
   const shown=deck?options.slice(start,start+perPage):options;
   const packed=consumableCount(actual.consumables);
+  const armorParts=armorModsOf(actual.armor);
+  useEffect(()=>{if(actual.armor)setArmorPage(Math.floor((armors.findIndex(row=>armorKey(row)===activeArmor)+1)/4));},[activeArmor]);
+  const armorTuneButton=actual.armor&&<button type="button" className="lc-quiet lc-armor-tune" data-armor-tune onClick={()=>setArmorTune(true)}>{l('改装护甲','Tune armor')} · {armorParts.length}/{armorModSlots(actual.armor.id)}</button>;
   const shop=(kind:'weapon'|'armor')=>onShop(kind);
   const price=(amount:number)=>(en?'':'¥')+fmtMoney(amount);
   return <div className="lc-room" data-deck={deck?slot:undefined} aria-label={l('枪、甲、补给','Weapons, armor and supplies')}>
@@ -127,6 +133,7 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
         <GearIcon id={displayId} className="lc-fallback"/>
         <GunPreview3D weaponId={displayId} mods={mods} className="lc-preview" visible={!deck||slot==='weapon'} wideFraming/>
         {deck&&<span className="lc-position">{index+1} / {options.length}</span>}
+        <span className="lc-equipped-stamp" data-equipped={!!opt?.active}>{opt?.active?l('✓ 已装备','✓ Equipped'):l('预览 · 未装备','Preview · Not equipped')}</span>
         <span className="lc-rotate">{l('拖动旋转模型','Drag to rotate')}</span>
       </div>
       <div className="lc-description" aria-live="polite">
@@ -144,7 +151,7 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
             swipe.current=null;
             if(Math.abs(dx)>34)show(dx<0?Math.min(options.length-1,start+perPage):Math.max(0,start-perPage));
           }} aria-label={l('左右滑动浏览武器','Swipe sideways to browse weapons')}>
-          {shown.map((o,i)=><button key={o.key} data-card-key={o.key} type="button" ref={el=>{if(el)items.current[i]=el;}} aria-pressed={o.key===opt?.key} onClick={()=>show(i+start)} title={translate(WEAPONS[o.id].name)}>
+          {shown.map((o,i)=><button key={o.key} data-card-key={o.key} type="button" ref={el=>{if(el)items.current[i]=el;}} aria-pressed={o.key===opt?.key} data-equipped={o.active} onClick={()=>show(i+start)} title={translate(WEAPONS[o.id].name)}>
             <GearIcon id={o.id} compact/><span>{translate(WEAPONS[o.id].short)}</span><small>{o.row?(deck?'×':l('在库 ','Owned '))+o.row.count:l('免费配发','Issued')}</small>
           </button>)}
         </div>
@@ -166,7 +173,7 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
             <span>{armorIndex+1} / {armorPageCount}</span>
             <button type="button" className="lc-arrow" disabled={armorIndex===armorPageCount-1} aria-label={l('下一页护甲','Next armor page')} onClick={()=>setArmorPage(armorIndex+1)}>›</button>
           </div>}
-          <button type="button" className="lc-quiet" data-shop="armor" onClick={()=>shop('armor')}>{l('买甲','Shop armor')}</button>
+          <div className="lc-armor-controls">{armorTuneButton}<button type="button" className="lc-quiet" data-shop="armor" onClick={()=>shop('armor')}>{l('买甲','Shop armor')}</button></div>
         </header>
         <div className="lc-armor-grid">
           {gearChoices.slice(armorIndex*4,armorIndex*4+4).map(row=>{
@@ -182,7 +189,7 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
           {armors.length===0&&<p>{l('仓库里还没有护甲。可在护甲商店购买，或不穿护甲出发。','No armor in storage. Visit the armor shop or leave without it.')}</p>}
         </div>
       </>:<>
-      <header className="lc-heading"><h3>{l('02 · 甲','02 · Armor')}</h3><button className="lc-quiet" type="button" data-shop="armor" onClick={()=>shop('armor')}>{l('买甲','Shop armor')}</button></header>
+      <header className="lc-heading"><h3>{l('02 · 甲','02 · Armor')}</h3><div className="lc-armor-controls">{armorTuneButton}<button className="lc-quiet" type="button" data-shop="armor" onClick={()=>shop('armor')}>{l('买甲','Shop armor')}</button></div></header>
       <div className="lc-armor-status">{currentArmor&&<GearIcon id={currentArmor.id} />}<div><b>{currentArmor?translate(currentArmor.name):l('未装备护甲','No armor equipped')}</b><small title={l('包含角色自带护甲','Includes inherent operator armor')}>{l('有效护甲','Effective armor')} · {effectiveArmor}</small></div></div>
       <label><span>{l('从仓库选甲','Choose owned armor')}</span>
         <FeltSelect field="armor" label={l('选择护甲','Choose armor')} value={activeArmor}
@@ -194,5 +201,11 @@ export default function PlushEquipmentRoom({save,kit,character,weaponId,equipped
       </>}
     </section>
     {supplyCard}
+    {armorTune&&actual.armor&&currentArmor&&<LobbyDialog variant="tuning" title={l('护甲改装台','Armor workshop')} onClose={()=>setArmorTune(false)}>
+      <div className="lc-armor-workshop">
+        <header><GearIcon id={actual.armor.id}/><div><h3>{translate(currentArmor.name)}</h3><p>{l('已装备 · 有效护甲','Equipped · Effective armor')} {effectiveArmor}</p><p>{l('改装槽','Slots')} {armorParts.length}/{armorModSlots(actual.armor.id)} · {l('余额','Balance')} {price(save.stash)}</p></div></header>
+        {ARMOR_TUNE_TYPES.map(mod=>{const enabled=armorParts.includes(mod),cost=tuningPrice(currentArmor,mod);return <button key={mod} type="button" data-armor-mod={mod} aria-pressed={enabled} disabled={enabled||armorParts.length>=armorModSlots(actual.armor!.id)||save.stash<cost} className="lobby-button" onClick={()=>onWarehouse({type:'tuneArmor',gear:actual.armor!,mod})}><span><b>{translate(ARMOR_TUNE_LABELS[mod])}</b><small>{translate(ARMOR_TUNE_DESCS[mod])}</small></span><strong>{enabled?l('✓ 已安装','✓ Installed'):price(cost)}</strong></button>;})}
+      </div>
+    </LobbyDialog>}
   </div>;
 }

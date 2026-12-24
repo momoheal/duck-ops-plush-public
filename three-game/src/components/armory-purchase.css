@@ -597,3 +597,12 @@
   }
 }
 
+
+.armory-purchase-v2[data-buy-equip=true] .armory-purchase-controls>.armory-primary{font-weight:900}
+.armory-purchase-v2[data-equipped=true] .armory-purchase-metrics>div:last-child{background:#deebcd;border-color:#71957f}
+.plush-ui .lobby-dialog .armory-purchase-receipt[data-purchase-receipt=true]{color:#285044;background:#e0edcf;border:1px dashed #709783;border-radius:6px;padding:2px 4px;font-weight:850;line-height:1.12;text-align:center;min-width:0;overflow-wrap:anywhere}
+.armory-equip-stock{display:block;margin-top:4px;width:100%;line-height:1.15}
+.plush-ui .lobby-dialog .armory-equip-stock:disabled{opacity:1;color:#285044;background:#e0edcf;border:1px solid #8ba88b;text-shadow:none;box-shadow:none}
+@media(max-height:420px) and (orientation:landscape){.armory-equip-stock{min-height:27px;line-height:1.1;font-size:11px;padding-block:2px}}
+
+.armory-supply-pack-note{display:block;font-size:11px;line-height:1.2;margin-top:3px;color:#785337}

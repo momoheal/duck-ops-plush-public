@@ -11,9 +11,10 @@ export default function GearIcon({ id, className, label, compact }: { id: string
   const armor = armorById(id);
   if (compact && weapon) return <img className="gear-list-patch" width="26" height="26"
     src={weaponListIcon(weaponId)} alt={label ?? ''} draggable={false} />;
-  const image = armor ? armorImages[`../assets/ready-room/${id}.webp`] : weapon && weaponIconDataUrl(weaponId);
+  const crimson = id === 'armor7';
+  const image = armor ? armorImages[`../assets/ready-room/${crimson ? 'armor6' : id}.webp`] : weapon && weaponIconDataUrl(weaponId);
   return <span className={cn('ready-gear-icon relative block shrink-0', className)}
     style={{ '--gear-color': RARITY_COLORS[armor?.rarity ?? weapon?.rarity ?? 0] } as React.CSSProperties}>
-    {image && <img className="absolute inset-0 h-full w-full object-contain" src={image} alt={label ?? ''} draggable={false} />}
+    {image && <img className="absolute inset-0 h-full w-full object-contain" src={image} alt={label ?? ''} style={crimson ? { filter: 'sepia(.65) saturate(2.8) hue-rotate(315deg)' } : undefined} draggable={false} />}
   </span>;
 }

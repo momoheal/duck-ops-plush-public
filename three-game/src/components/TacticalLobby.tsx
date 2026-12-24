@@ -6,6 +6,8 @@ import { motionReduced } from '../utils/motion';
 import ThermalKnob from './ThermalKnob';
 import FlipCard from './FlipCard';
 import OperatorTalentDossier from './OperatorTalentDossier';
+import GrowthProgress from './GrowthProgress';
+import type { CharacterXp } from '../game/character-xp';
 
 import { operatorArt } from './operator-art';
 
@@ -42,9 +44,9 @@ export function tacticalClick(event: MouseEvent<HTMLElement>) {
   }
 }
 
-export function OperatorCarousel({ character, unlocked, talents, upgrades, onSelect, onTalents }: {
+export function OperatorCarousel({ character, unlocked, talents, upgrades, xpValues, balance, onSelect, onTalents }: {
   character: CharacterDef; unlocked: readonly CharacterId[];
-  talents: TalentMap; upgrades: CharacterUpgrades;
+  talents: TalentMap; upgrades: CharacterUpgrades; xpValues: CharacterXp; balance: number;
   onSelect: (id: CharacterId) => void; onTalents: (id: CharacterId) => void;
 }) {
   const en = useLocale() === 'en';
@@ -157,6 +159,7 @@ export function OperatorCarousel({ character, unlocked, talents, upgrades, onSel
       <FlipCard key={viewed.id} className="operator-dossier stagger-in" mode="fade" frontLabel={en ? 'Overview' : '返回概览'} backLabel={en ? 'Bio & Talents' : '背景与天赋'}
         front={<>
           <header className="operator-dossier-heading"><h3>{profile.name}</h3><span>{locked ? lockedLabel : profile.role}</span></header>
+          <GrowthProgress id={viewed.id} values={xpValues} owned={talents[viewed.id] ?? []} balance={balance} locked={locked} compact onEdit={() => onTalents(viewed.id)} />
           <dl className="operator-dossier-grid">
             <div><dt>{en ? 'Speed' : '移速'}</dt><dd>{speed}%</dd></div>
             <div><dt>{en ? 'Armor' : '护甲'}</dt><dd>{armor}</dd></div>

@@ -18,12 +18,12 @@ import { Renderer } from '../game/render';
 import { Input } from '../game/input';
 import { Sfx } from '../game/audio';
 import { Music, trackFor } from '../game/music';
-import { LOADOUTS, findLoadout } from '../game/data';
+import { LOADOUTS, findLoadout, THROWABLE_IDS } from '../game/data';
 import { getRaidMap, type RaidMapId } from '../game/map';
 import { awardExtractionXp, staleDeployment, xpDeployment } from '../game/character-xp';
 import { extractedRoster } from '../game/rescue';
 import { insertScore, loadSave, writeSave, type SaveData, type ScoreEntry } from '../game/storage';
-import { changeStock, moveSupplies, normalizeSupplies } from '../game/warehouse';
+import { settleRaidEconomy } from '../game/raid-economy';
 import { VEHICLES } from '../game/vehicles';
 import { drawUi, hitUi, type Hit, type MenuScreen } from './ui';
 
@@ -261,12 +261,9 @@ game.onGameOver = (r: RaidResult) => {
     return;
   }
   const ok = r.outcome === 'extract';
-  const stash = s.stash + (ok ? r.cashValue + r.kitCost : 0);
-  const gear = ok ? [...r.usedGear, ...r.foundGear] : [];
-  let items = s.warehouse.items;
-  for (const item of gear) items = changeStock(items, item, 1);
-  let supplies = normalizeSupplies(s.warehouse.supplies);
-  if (ok) supplies = moveSupplies(moveSupplies(supplies, r.usedSupplies, 1), r.foundSupplies, 1);
+  const economy=settleRaidEconomy(s.warehouse,r);
+  const stash = s.stash + economy.cashValue;
+  if(economy.overflowCash) r={...r,cashValue:economy.cashValue};
   let scores = s.scores;
   if (r.score > 0) {
     const entry: ScoreEntry = {
@@ -284,7 +281,7 @@ game.onGameOver = (r: RaidResult) => {
     ...s, characterXp, lastXpRaid, stash, scores, unlockedCharacters,
     extracts: s.extracts + (ok ? 1 : 0),
     bestValue: Math.max(s.bestValue, ok ? r.value : 0),
-    warehouse: { ...s.warehouse, items, supplies },
+    warehouse: economy.warehouse,
   });
   if (rank === 0) wx.vibrateShort?.();
   result = r;
@@ -435,8 +432,8 @@ function loop() {
     const step = Math.min(dt, 1 / 30);
 
     const p = game.player;
-    input.hasHealing = p.bandages + p.medkits > 0;
-    const carried = Object.values(p.throwables);
+    input.hasHealing = game.supplyCount('bandage') + game.supplyCount('medkit') > 0;
+    const carried = THROWABLE_IDS.map(id => game.supplyCount(id));
     input.hasGrenade = carried.some((n) => n > 0);
     input.hasThrowableNext = carried.filter((n) => n > 0).length > 1;
     input.hasSidearm = game.sidearmSlot >= 0;

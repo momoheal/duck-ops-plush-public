@@ -34,6 +34,7 @@ import { portraitArt } from '../components/portrait-art';
 import { radioPortrait, RADIO_PORTRAIT_URL } from './radio-portraits';
 import { operatorArt } from '../components/operator-art';
 import { dialogueHudBounds, isDialogueBoss, type DialogueLine } from './dialogue';
+import { HudTextLayoutMemo } from './hud-text-layout';
 import { supplyIcon } from './supply-icons';
 import { castGround, castLane, castPatch } from './boss-cast-art';
 import { BOSS_LINKS } from './boss-links';
@@ -505,6 +506,7 @@ export class Renderer {
   private groundPatterns: Partial<Record<RaidMapId, CanvasPattern>> = {};
   private floorPat: Record<FloorType, CanvasPattern> = {} as Record<FloorType, CanvasPattern>;
   private asphalt!: CanvasPattern;
+  private readonly dialogueLayout = new HudTextLayoutMemo();
   private glowCache = new Map<string, HTMLCanvasElement>();
   private iconCache = new Map<string, HTMLCanvasElement>();
   private gearIconCache = new Map<string, HTMLImageElement>();
@@ -802,7 +804,12 @@ export class Renderer {
       const armorArt = ARMOR_ART_CELL[id];
       if (armorArt !== undefined && this.armorIconAtlas.complete && this.armorIconAtlas.naturalWidth > 0) {
         const cell = this.armorIconAtlas.naturalWidth / 3;
+        if (id === 'armor7') {
+          this.ctx.save();
+          this.ctx.filter = 'sepia(.65) saturate(2.8) hue-rotate(315deg)';
+        }
         this.ctx.drawImage(this.armorIconAtlas, armorArt * cell, 0, cell, this.armorIconAtlas.naturalHeight, x - size / 2, y - size / 2, size, size);
+        if (id === 'armor7') this.ctx.restore();
         return;
       }
       this.ctx.drawImage(this.emoji('🦺'), x - size / 2, y - size / 2, size, size);
@@ -1232,8 +1239,13 @@ export class Renderer {
     this.txt(bagCount, ui.x + ui.w - 14*u, ui.y + 16*u, 13*u, '#ffcf4a', 'right', 800, FONT_NUM, ui.w*.57);
     ctx.fillStyle = 'rgba(255,225,172,.27)';
     ctx.fillRect(ui.x+14*u,ui.y+28*u,ui.w-28*u,1);
-    this.txt(en ? 'Tap gear to equip; tap other loot to drop.' : '点装备可穿戴；点其他物品可丢弃。',
-      ui.x+14*u,ui.y+38*u,12*u,'#f4dfbb','left',700,FONT_CN,ui.w-28*u);
+    const p = g.player;
+    const pocketTotal = THROWABLE_IDS.reduce((sum, id) => sum + p.throwables[id], 0);
+    this.txt(en ? `Pocket stock: Bandage ${p.bandages} · Medkit ${p.medkits} · Throws ${pocketTotal}` :
+      `随身补给：绷带 ${p.bandages} · 急救针 ${p.medkits} · 投掷物 ${pocketTotal}`,
+      ui.x+14*u,ui.y+38*u,11*u,'#f0ce8e','left',700,FONT_CN,ui.w-28*u);
+    this.txt(en ? 'Tap gear to equip; supplies to use/select; other loot to drop.' : '点装备穿戴 · 点补给使用/选择 · 点其他物品丢弃',
+      ui.x+14*u,ui.y+53*u,11*u,'#f4dfbb','left',700,FONT_CN,ui.w-28*u);
     for (const s of ui.slots) {
       const it = g.player.backpack[s.index];
       ctx.fillStyle = it ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.025)';
@@ -1244,8 +1256,8 @@ export class Renderer {
       ctx.stroke();
       if (!it) continue;
       this.drawIcon(it.def.icon, s.x + s.w / 2, s.y + s.h * 0.36, s.h * 0.44);
-      // Equippable gear gets a corner pip so players know a tap will equip it.
-      if (it.def.kind === 'weapon' || it.def.kind === 'armor') {
+      // Usable gear and supplies get a corner pip; valuables can be dropped.
+      if (it.def.kind !== 'loot') {
         ctx.fillStyle = '#8dffbb';
         ctx.beginPath(); ctx.arc(s.x + s.w - 9 * u, s.y + 9 * u, 4 * u, 0, TAU); ctx.fill();
       }
@@ -3677,18 +3689,20 @@ export class Renderer {
       this.txt(prefix + getCharacter(line.speaker).name, textX, y+12, 11, '#ffe3ae', 'left', 900, FONT_CN, max);
     }
 
-    const text = line.chat ? line.chat[getLocale()] : dialogueText(line.key);
+    const locale = getLocale();
+    const text = line.chat ? line.chat[locale] : dialogueText(line.key);
+    const compact = compactTouchLandscape ? (locale === 'en' ? line.chat?.compactEN : line.chat?.compactZH) : undefined;
     ctx.font = `700 ${fontSize}px ${FONT_CN}`;
-    let rows = this.dialogueRows(text, max);
-    if (rows.length > 3 && compactTouchLandscape) {
-      const compact = getLocale() === 'en' ? line.chat?.compactEN : line.chat?.compactZH;
-      if (compact) rows = this.dialogueRows(compact, max);
-    }
-    if (rows.length > 3) {
-      rows.length = 3;
-      while (rows[2] && ctx.measureText(rows[2] + '…').width > max) rows[2] = rows[2].slice(0,-1);
-      rows[2] += '…';
-    }
+    const rows = this.dialogueLayout.layout(ctx, text, compact, max, locale, () => {
+      let wrapped = this.dialogueRows(text, max);
+      if (wrapped.length > 3 && compact) wrapped = this.dialogueRows(compact, max);
+      if (wrapped.length > 3) {
+        wrapped.length = 3;
+        while (wrapped[2] && ctx.measureText(wrapped[2] + '…').width > max) wrapped[2] = wrapped[2].slice(0,-1);
+        wrapped[2] += '…';
+      }
+      return wrapped;
+    });
     rows.forEach((textRow, index) => this.txt(textRow, textX, y+28+index*12.5, fontSize, '#fff4e1', 'left', 700, FONT_CN, max));
     ctx.restore();
   }
@@ -3842,8 +3856,8 @@ export class Renderer {
       // spills into the neighboring ammo panel on a portrait keyboard.
       const cell = (w - 16*u) / 3;
       const items = [
-        ['bandages', p.bandages, 'H'], ['medkits', p.medkits, 'H'],
-        [p.selectedThrowable, p.throwables[p.selectedThrowable], 'G/T'],
+        ['bandages', g.supplyCount('bandage'), 'H'], ['medkits', g.supplyCount('medkit'), 'H'],
+        [p.selectedThrowable, g.supplyCount(p.selectedThrowable), 'G/T'],
       ] as const;
       ctx.save();
       rr(ctx,x+2*u,y+2*u,w-4*u,height-4*u,5*u); ctx.clip();
@@ -3859,12 +3873,12 @@ export class Renderer {
       ctx.restore();
       y += 28*u;
     } else if (!compact) {
-      const count = p.throwables[p.selectedThrowable];
+      const count = g.supplyCount(p.selectedThrowable);
       this.drawIcon('bandages', x + 20*u, y + 16*u, 21*u);
       this.drawIcon('medkits', x + 68*u, y + 16*u, 21*u);
       this.drawIcon(p.selectedThrowable, x + 162*u, y + 16*u, 21*u);
-      this.txt('×'+p.bandages, x + 32*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
-      this.txt('×'+p.medkits, x + 80*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
+      this.txt('×'+g.supplyCount('bandage'), x + 32*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
+      this.txt('×'+g.supplyCount('medkit'), x + 80*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
       this.txt('H 治疗', x + 106*u, y + 16*u, 12*u, '#f7d6b2', 'left', 700);
       this.txt('×'+count, x + 175*u, y + 16*u, 13*u, '#fff3d9', 'left', 800);
       this.txt('G/T 投掷', x + 206*u, y + 16*u, 12*u, '#f7d6b2', 'left', 700);
@@ -4143,12 +4157,12 @@ export class Renderer {
       let badge = '';
       let ring = -1;
       let label = b.label;
-      if (b.id === 'grenade') { badge = `${p.throwables[p.selectedThrowable]}`; dis = p.throwables[p.selectedThrowable] <= 0; label = THROWABLES[p.selectedThrowable].icon; }
+      if (b.id === 'grenade') { const count = g.supplyCount(p.selectedThrowable); badge = `${count}`; dis = count <= 0; label = THROWABLES[p.selectedThrowable].icon; }
       if (b.id === 'throwableNext') {
-        const total = THROWABLE_IDS.reduce((sum, id) => sum + p.throwables[id], 0);
-        dis = total <= 1;
+        const kinds = THROWABLE_IDS.reduce((sum, id) => sum + Number(g.supplyCount(id) > 0), 0);
+        dis = kinds <= 1;
       }
-      if (b.id === 'heal') { badge = `${p.bandages + p.medkits}`; dis = p.bandages + p.medkits <= 0; if (p.healT > 0) ring = 1 - p.healT / p.healDur; }
+      if (b.id === 'heal') { const count = g.supplyCount('bandage') + g.supplyCount('medkit'); badge = `${count}`; dis = count <= 0; if (p.healT > 0) ring = 1 - p.healT / p.healDur; }
       if (b.id === 'roll' && p.rollCd > 0) ring = 1 - p.rollCd / 0.72;
       if (b.id === 'reload' && w?.jamT) label = getLocale()==='en' ? 'Clear' : '排障';
       else if (b.id === 'reload' && w && w.reloadT > 0) ring = 1 - w.reloadT / (w.reloadDuration ?? w.def.reload);

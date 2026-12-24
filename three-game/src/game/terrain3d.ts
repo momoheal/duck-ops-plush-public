@@ -95,33 +95,37 @@ function waterMesh(outline: ReturnType<typeof waterOutlines>[number], map: Game[
   return mesh;
 }
 
-function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderingContext2D,
-  width: number, height: number, marsh: boolean, town = false, mill = false) {
+function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderingContext2D | undefined,
+  width: number, height: number, marsh: boolean, town = false, mill = false, cachedCanvas?: HTMLCanvasElement) {
   const outlines=waterOutlines(map.water);
-  ground.save();
-  // The last terrain brush can be a transparent radial glow. Cut with a solid mask.
-  ground.globalAlpha=1;
-  ground.fillStyle='#000';
-  ground.beginPath();
-  for (const points of outlines) {
-    ground.moveTo(points[0].x,points[0].y);
-    for (const point of points.slice(1)) ground.lineTo(point.x,point.y);
-    ground.closePath();
+  if (ground) {
+    ground.save();
+    // The last terrain brush can be a transparent radial glow. Cut with a solid mask.
+    ground.globalAlpha=1;
+    ground.fillStyle='#000';
+    ground.beginPath();
+    for (const points of outlines) {
+      ground.moveTo(points[0].x,points[0].y);
+      for (const point of points.slice(1)) ground.lineTo(point.x,point.y);
+      ground.closePath();
+    }
+    ground.globalCompositeOperation='destination-out';
+    ground.fill();
+    ground.restore();
   }
-  ground.globalCompositeOperation='destination-out';
-  ground.fill();
-  ground.restore();
 
-  const canvas=document.createElement('canvas');
-  canvas.width=width; canvas.height=height;
-  const ctx=canvas.getContext('2d')!;
-  ctx.fillStyle='#649e97';
-  ctx.fillRect(0,0,width,height); // Matching color in the filter gutter at the water's edge.
-  ctx.scale(width/map.w,height/map.h);
-  paintFeltWater(ctx,map.water,map.w,map.h);
-  if (mill) paintMillWater(ctx);
-  if (town) paintTownLake(ctx,map.water);
-  if(marsh) paintWaterlilies(ctx);
+  const canvas=cachedCanvas ?? document.createElement('canvas');
+  if (!cachedCanvas) {
+    canvas.width=width; canvas.height=height;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle='#649e97';
+    ctx.fillRect(0,0,width,height); // Matching color in the filter gutter at the water's edge.
+    ctx.scale(width/map.w,height/map.h);
+    paintFeltWater(ctx,map.water,map.w,map.h);
+    if (mill) paintMillWater(ctx);
+    if (town) paintTownLake(ctx,map.water);
+    if(marsh) paintWaterlilies(ctx);
+  }
   const mapTexture=new THREE.CanvasTexture(canvas);
   mapTexture.colorSpace=THREE.SRGBColorSpace;
   const surface=new THREE.MeshBasicMaterial({map:mapTexture,toneMapped:false});
@@ -160,7 +164,7 @@ function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderin
   }
 
   const shore=exposedShore(outlines,map.w,map.h);
-  if (!shore.length) return;
+  if (!shore.length) return canvas;
   const positions: number[]=[], colors: number[]=[], triangles: number[]=[];
   const lip=new THREE.Color('#7e7967');
   const foot=new THREE.Color('#465e57');
@@ -203,6 +207,7 @@ function addWater(terrain: THREE.Group, map: Game['map'], ground: CanvasRenderin
     gravel.setColorAt(i,palette[p.palette]);
   }
   terrain.add(gravel);
+  return canvas;
 }
 
 export function disposeTerrain(terrain: THREE.Group) {
@@ -455,10 +460,24 @@ function paintParkLampPools(c: CanvasRenderingContext2D, map: Game['map']) {
   }
 }
 
-/** Bake stationary ground markings once per map. The moving world stays geometric. */
-export function createTerrain(game: Game) {
+// Only retain a single admitted raid's completed raster per live game. GPU
+// textures/meshes remain owned and disposed by each terrain group, as before.
+// Exact structural key (not a lossy hash) excludes only Grid's query stamp.
+// Keep the last raid across the intervening demo; do not cache demo/training.
+type BakedRaster = { key: string; ground: HTMLCanvasElement; water?: HTMLCanvasElement };
+const lastRaidRaster = new WeakMap<Game, BakedRaster>();
+const MAX_RASTER_BYTES = 32 * 1024 * 1024;
+// Roll out only on the three maps covered by exact raster/mesh/WebGL comparisons.
+const VERIFIED_RASTER_MAPS = new Set(['bedroom','spool','skerries']);
+
+function rasterKey(game: Game): string | undefined {
+  if (game.mode !== 'raid' || game.training || !VERIFIED_RASTER_MAPS.has(game.mapId)) return undefined;
+  return JSON.stringify([game.mapId, game.map], (key, value) => key === 'stamp' ? undefined : value);
+}
+
+/** Bake stationary ground markings. The moving world stays geometric. */
+function bakeGround(game: Game, canvas: HTMLCanvasElement) {
   const map = game.map;
-  const canvas = document.createElement('canvas');
   const density = Math.min(1.4, (map.gauntlet ? 3072 : 2048) / Math.max(map.w, map.h));
   canvas.width = Math.ceil(map.w * density);
   canvas.height = Math.ceil(map.h * density);
@@ -875,11 +894,34 @@ export function createTerrain(game: Game) {
       c.fillStyle=glow;c.fillRect(p.x-194,p.y-194,388,388);
     }
   }
-  const terrain=new THREE.Group();
   if(map.seascape){
     paintSeascape(c,map);
     paintFeltGround(c,map.w,map.h,94000,'rgba(255,253,212,.23)','rgba(22,47,62,.17)');
-  } else if (map.water.length) addWater(terrain,map,c,canvas.width,canvas.height,game.mapId==='hatchery',game.mapId==='island' && !game.training,game.mapId==='spool' && !game.training && map.w===2848);
+  }
+}
+
+export function createTerrain(game: Game) {
+  const map = game.map;
+  const key = rasterKey(game);
+  // Preserve the latest admitted raid while the demo/training is onscreen, but
+  // release it when the player chooses a different (uncached) real raid.
+  if (key === undefined && game.mode === 'raid' && !game.training) lastRaidRaster.delete(game);
+  const previous = key === undefined ? undefined : lastRaidRaster.get(game);
+  const cached = previous?.key === key ? previous : undefined;
+  const canvas = cached?.ground ?? document.createElement('canvas');
+  if (!cached) bakeGround(game, canvas);
+  const terrain=new THREE.Group();
+  // On a cache hit the completed ground already contains the exact water mask.
+  // New water geometry and materials still belong to the new terrain.
+  const waterCanvas = !map.seascape && map.water.length
+    ? addWater(terrain,map,cached ? undefined : canvas.getContext('2d')!,canvas.width,canvas.height,game.mapId==='hatchery',game.mapId==='island' && !game.training,game.mapId==='spool' && !game.training && map.w===2848,cached?.water)
+    : undefined;
+  if (key !== undefined && !cached) {
+    const bytes = 4 * (canvas.width * canvas.height + (waterCanvas ? waterCanvas.width * waterCanvas.height : 0));
+    // A large map is rendered normally rather than retained indefinitely.
+    if (bytes <= MAX_RASTER_BYTES) lastRaidRaster.set(game, {key, ground:canvas, water:waterCanvas});
+    else lastRaidRaster.delete(game);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(map.w,map.h),new THREE.MeshBasicMaterial({

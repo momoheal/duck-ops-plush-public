@@ -271,7 +271,7 @@ export function modSlots(id: string): number {
 
 /** Higher armour tiers get a third modification slot. */
 export function armorModSlots(id: string): number {
-  return /armor[56]$/.test(id) ? 3 : 2;
+  return /armor[567]$/.test(id) ? 3 : 2;
 }
 
 // Only one feed upgrade may occupy a weapon at once. Old saves keep the
