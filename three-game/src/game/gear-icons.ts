@@ -271,6 +271,47 @@ const GUN_ART: Record<string, string> = {
     <path d="M116 30h20v14h-20z" fill="${STEEL}"/>
     <path d="M118 33h16m-16 4h16" stroke="#4a5349" stroke-width="2"/>
     <path d="M98 46l-8 18m16-18 8 18" stroke="${STEEL}" stroke-width="2.4"/>`,
+
+  // Boss-exclusive coated weapons
+  cookie_smg: `
+    <path d="M12 40h24l5-5h38l6 4h30v5H85l-6 5H39l-5 4H12z" fill="#c97b3e"/>
+    <path d="M12 36h24v5H12z" fill="#fff0d6"/>
+    <path d="M60 49q2 12 10 18l-8 2q-8-9-8-19z" fill="#6b3e24"/>
+    <path d="M40 34h42v4H40z" fill="#fff0d6"/>
+    <circle cx="52" cy="42" r="2.2" fill="#4a2b1c" stroke="none"/><circle cx="64" cy="40" r="2.2" fill="#4a2b1c" stroke="none"/><circle cx="76" cy="43" r="2.2" fill="#4a2b1c" stroke="none"/>
+    <circle cx="23" cy="54" r="4.5" fill="#f5c547"/>`,
+  wheat_revolver: `
+    <path d="M35 32h30l7-4h56v11H76l-8 13H40l-7-11z" fill="#d9a23b"/>
+    <path d="M42 46h15l-8 26H28l2-11z" fill="#8d5b32"/>
+    <path d="M63 48h12l-4 9H61" fill="none"/>
+    <path d="M44 35h22v16H44z" fill="#f7e29a"/>
+    <path d="M74 30h46" stroke="#fff3c4" stroke-width="2.5"/>`,
+  blacksail_shotgun: `
+    <path d="M9 34 38 32l8 5h72l14-6v12l-14-4H49l-10-4H9z" fill="#1c273b"/>
+    <path d="M9 31 38 30l3 4H9z" fill="#6e4126"/>
+    <path d="M48 46h58v5H48z" fill="#a62a35"/>
+    <path d="M114 30l18-5v18l-18-5z" fill="#c6933d"/>
+    <path d="M72 34v10m-5-5h10" stroke="#f0c45a" stroke-width="2"/>`,
+  ironhook_rifle: arBody('#29687c', '#e86a2c'),
+  furnace_rifle: `
+    ${akBody}
+    <path d="M44 34h52v6H44z" fill="#2d292a"/>
+    <path d="M52 36h10m6 0h10m6 0h10" stroke="#ff6a24" stroke-width="2.6"/>`,
+  brood_carbine: arBody('#2e755c', '#e68aa2'),
+  ace_vulcan: `
+    <path d="M36 32h58l8-6h20v18h-20l-8-6H36z" fill="#b82924"/>
+    <circle cx="42" cy="36" r="10" fill="#26282e"/>
+    <path d="M47 28h74v3H47zM47 33h78v3H47zM47 38h78v3H47z" fill="#f5b638" stroke-width="1.6"/>
+    <path d="M120 26h14v22h-14z" fill="#b82924"/>
+    <path d="M68 50h28v10H68z" fill="#26282e"/>`,
+  radar_sniper: `
+    <path d="M10 35h34l8-5h52l8 5h20v8h-22l-8 5H52l-10 5H10z" fill="#dce8ee"/>
+    <path d="M10 32h32v6H10z" fill="#384b59"/>
+    <rect x="48" y="21" width="34" height="10" rx="4" fill="#23313d"/>
+    <path d="M46 25h38" stroke="#38e6f5" stroke-width="2.2"/>
+    <path d="M72 48h12l-2 15H74z" fill="#384b59"/>
+    <path d="M116 30h20v14h-20z" fill="#b8cdd8"/>`,
+  king_scepter: arBody('#52287a', '#f2c14e'),
 };
 
 // Signature overlays for boss / legendary skins, drawn over the base silhouette.
@@ -282,6 +323,12 @@ const SKIN_ART: Record<string, string> = {
   aa12: '<path d="M50 40q9-12 18-2t18-2" fill="none" stroke="#e0b45c" stroke-width="2" opacity=".9"/>',
   hk416: '<path d="M50 39q9-12 18-2t18-2" fill="none" stroke="#e0b45c" stroke-width="2" opacity=".9"/>',
   barrett: '<path d="M45 39q11-13 21-2t22-2" fill="none" stroke="#e0b45c" stroke-width="2" opacity=".9"/>',
+  ironhook_rifle: '<path d="M90 36l6 8m4-8l6 8" stroke="#fff4e0" stroke-width="2.2"/><path d="M112 43q4 9-5 10" fill="none" stroke="#c3d0d8" stroke-width="2.2"/>',
+  furnace_rifle: '<path d="M50 42q10-8 20 0t20 0" fill="none" stroke="#ff8d3a" stroke-width="2.2"/>',
+  brood_carbine: '<path d="M50 39q10-10 20 0t20 0" fill="none" stroke="#f2c864" stroke-width="2.2"/>',
+  ace_vulcan: '<path d="M58 40l4-6 4 6 4-6 4 6" fill="none" stroke="#fff4dc" stroke-width="2"/>',
+  radar_sniper: '<path d="M56 39h36" stroke="#38e6f5" stroke-width="2.2"/><circle cx="72" cy="39" r="3" fill="#38e6f5" stroke="none"/>',
+  king_scepter: '<path d="M54 27l3-7 5 5 5-7 5 7 5-5 3 7z" fill="#f2c14e" stroke="#6d430f" stroke-width="1.4"/>',
 };
 
 /** Small, data-driven hand-painted SVG props shared by the web UI and Canvas renderer. */

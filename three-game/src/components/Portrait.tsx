@@ -1,9 +1,11 @@
 import type { CharacterId, EnemyType } from '../game/data';
 import { portraitArt } from './portrait-art';
+import { usePlushAvatar } from './plush-avatars';
 import { cn } from '../utils/cn';
 
 export default function Portrait({ id, className }: { id: CharacterId | EnemyType; className?: string }) {
-  const art = portraitArt(id);
+  const avatar = usePlushAvatar(id);
+  const art = avatar ? { url: avatar, columns: 1, rows: 1, column: 0, row: 0 } : portraitArt(id);
   return <span aria-hidden="true"
     className={cn('block shrink-0 rounded-lg border border-white/15 bg-[#252925] bg-no-repeat bg-cover', className)}
     style={art ? {

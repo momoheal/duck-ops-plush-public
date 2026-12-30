@@ -33,6 +33,7 @@ import { paintFeltWater, PLUSH_BIOME } from './style-plush';
 import { portraitArt } from '../components/portrait-art';
 import { radioPortrait, RADIO_PORTRAIT_URL } from './radio-portraits';
 import { operatorArt } from '../components/operator-art';
+import { plushSheets, prefersReducedMotion, type AnimatedAvatarId } from '../components/plush-avatars';
 import { dialogueHudBounds, isDialogueBoss, type DialogueLine } from './dialogue';
 import { HudTextLayoutMemo } from './hud-text-layout';
 import { supplyIcon } from './supply-icons';
@@ -76,7 +77,24 @@ function paintPortrait(ctx: CanvasRenderingContext2D, art: ReturnType<typeof por
   ctx.restore();
 }
 
+function paintPlushFrame(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, size: number): boolean {
+  if (prefersReducedMotion() || typeof Image === 'undefined') return false;
+  const url = plushSheets[id as AnimatedAvatarId];
+  if (!url) return false;
+  let img = portraitImages.get(url);
+  if (!img) {
+    img = new Image();
+    portraitImages.set(url, img);
+    img.src = url;
+  }
+  if (!img.complete || !img.naturalWidth) return false;
+  const frame = Math.floor(performance.now() / 100) % 36;
+  paintPortrait(ctx, { url, columns: 6, rows: 6, column: frame % 6, row: Math.floor(frame / 6) }, x, y, size, true);
+  return true;
+}
+
 function paintBossPortrait(ctx: CanvasRenderingContext2D, id: Enemy['type'], x: number, y: number, size: number) {
+  if (paintPlushFrame(ctx, id, x, y, size)) return;
   // Preserve the portrait slot even while its sheet decodes on a cold launch.
   const art = portraitArt(id);
   const ready = art && portraitImages.get(art.url)?.naturalWidth;
@@ -92,6 +110,7 @@ function paintBossPortrait(ctx: CanvasRenderingContext2D, id: Enemy['type'], x: 
 }
 
 function paintOperatorPortrait(ctx: CanvasRenderingContext2D, id: CharacterId, x: number, y: number, size: number) {
+  if (paintPlushFrame(ctx, id, x, y, size)) return;
   paintPortrait(ctx, { url: operatorArt[id], columns: 1, rows: 1, column: 0, row: 0 }, x, y, size, true);
 }
 
@@ -1064,21 +1083,10 @@ export class Renderer {
         }
       }
       this.drawFloatingText(g, (x, y, age) => project(x, y, 34 + age * 30));
-      // 治疗读条与换弹读条（2D 版角色身周的环形进度）。
+      // 治疗读条（换弹读条已统一显示在准星/触屏武器栏，避免重复）。
       const pl = g.player;
       if (!pl.dead) {
-        const w = pl.weapons[pl.cur];
         const zoom = g.cam.zoom;
-        if (w && w.reloadT > 0) {
-          const point = project(pl.x, pl.y, 6);
-          const r = (pl.r + 9) * zoom;
-          ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-          ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.arc(point.x, point.y, r, 0, TAU); ctx.stroke();
-          ctx.strokeStyle = '#ffd23f';
-          ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(point.x, point.y, r, -Math.PI / 2, -Math.PI / 2 + (1 - w.reloadT / (w.reloadDuration ?? w.def.reload)) * TAU); ctx.stroke();
-        }
         if (pl.healT > 0 && pl.healDur > 0) {
           const point = project(pl.x, pl.y, 6);
           const r = (pl.r + 14) * zoom;
@@ -3327,7 +3335,22 @@ export class Renderer {
     // One horizontal event lane. Extraction gets priority and shares a row with a
     // payout on landscape; only one reward ever paints, even after a multi-kill.
     const bossRows = Math.ceil(activeBosses.length / cols);
-    const laneTop = topY + bossRows * barStep;
+    let laneTop = topY + bossRows * barStep;
+    // Optional support vessel is not a campaign boss or mandatory kill. Give it
+    // a separate named health card while it engages, without changing unlocks.
+    const ship=g.pirateShip;
+    if(ship && !g.ended && ship.hp>0 && (ship.seen||ship.hp<ship.maxHp)){
+      const width=Math.min(326*u,laneWidth), x=mid-width/2, y=laneTop;
+      const title=getLocale()==='en'?'BLACK SAIL | Ship':'黑帆号 | 船体耐久';
+      const health=Math.max(0,Math.min(1,ship.hp/ship.maxHp));
+      this.hudTile(x,y,width,39*u,'rgba(35,47,59,.96)');
+      this.txt(title,x+10*u,y+11*u,13*u,'#fff0bc','left',800,FONT_CN,width-94*u);
+      this.txt(Math.ceil(ship.hp)+' / '+ship.maxHp,x+width-10*u,y+11*u,12*u,'#fff0bc','right',800,FONT_NUM,82*u);
+      const barX=x+10*u,barY=y+21*u,barW=width-20*u;
+      ctx.fillStyle='#45263c';rr(ctx,barX,barY,barW,11*u,3*u);ctx.fill();
+      if(health>0){ctx.fillStyle='#ff876b';rr(ctx,barX,barY,barW*health,11*u,3*u);ctx.fill();}
+      laneTop+=45*u;
+    }
     const reward = !g.ended && g.hudReward;
     const combat = reward && t - reward.at < (reward.rank === 'boss' ? 2.2 : reward.rank === 'normal' ? 1.28 : 1.75);
     const extracting = Boolean(g.exZone && !g.ended && (!g.training || g.tutorialStage === Drill.Extract));
@@ -3677,7 +3700,9 @@ export class Renderer {
     // mounted while it decodes, instead of shifting the text.
     ctx.fillStyle = '#6d524a';
     rr(ctx,iconX,iconY,size,size,7); ctx.fill();
-    paintPortrait(ctx, radioPortrait(line), iconX, iconY, size);
+    if (line.chat?.toy || !paintPlushFrame(ctx, line.speaker, iconX, iconY, size)) {
+      paintPortrait(ctx, radioPortrait(line), iconX, iconY, size);
+    }
     ctx.strokeStyle = 'rgba(255, 228, 173, .72)'; ctx.lineWidth = 1;
     rr(ctx,iconX+.5,iconY+.5,size-1,size-1,7); ctx.stroke();
     if (line.chat?.toy) {
@@ -3955,7 +3980,7 @@ export class Renderer {
       heatBadge(left + 96*u, top + 48*u);
       if (other && !w.reloadT && !jam) this.txt('C 背包武器', left + 13*u, top + 66*u, 11*u, '#f2dab9', 'left', 700);
     }
-    if (!jam && (w.reloadT > 0 || w.ammo === 0)) {
+    if (!jam && ((touch && w.reloadT > 0) || (w.reloadT <= 0 && w.ammo === 0))) {
       const ctx=this.ctx, span=width-20*u, x0=left+10*u, base=y-5.5*u;
       const progress=w.reloadT>0 ? 1-w.reloadT/(w.reloadDuration??w.def.reload) : 0;
       ctx.save();

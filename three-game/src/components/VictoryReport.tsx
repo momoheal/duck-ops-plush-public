@@ -9,7 +9,7 @@ import { translate, useLocale } from '../i18n';
 import type { GameOverData } from './Menus';
 import CampaignResult, { type CampaignResultProps } from './CampaignResult';
 import Portrait from './Portrait';
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 import { tacticalClick } from './TacticalLobby';
 import './victory-h.css';
 import GrowthReceipt, { hasGrowthReceipt } from './GrowthReceipt';
@@ -69,7 +69,7 @@ function pageRows({ data, scores }: Props, en: boolean): Line[][] {
   records.push({ title: getRaidMap(r.mapId).name, note: getCharacter(r.characterId).name, value: fmtTime(r.time) });
   records.push({ title: kit, note: t('入库装备','Gear stored'), value: '× ' + r.foundGear.length });
   for (const id of rescuedIds(r.rescuedCharacter)) {
-    records.push({ title: getCharacter(id).name, value: r.rescueUnlock === true ? t('已加入名册','Joined roster') : t('已安全护送','Escorted to safety'), portrait: <img src={operatorArt[id]} alt="" className="h-portrait" /> });
+    records.push({ title: getCharacter(id).name, value: r.rescueUnlock === true ? t('已加入名册','Joined roster') : t('已安全护送','Escorted to safety'), portrait: <PlushAvatar operator={id} alt="" className="h-portrait" /> });
   }
   for (const a of ACHIEVEMENTS) if (data.newAchievements?.includes(a.id)) {
     records.push({ title: en ? a.enName : a.name, value: t('新成就','Unlocked') });

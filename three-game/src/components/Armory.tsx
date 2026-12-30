@@ -26,6 +26,8 @@ import WeaponStats from './WeaponStats';
 import WeaponTuning from './WeaponTuning';
 import './armory-purchase.css';
 import { weaponIdentity } from '../game/weapon-identity';
+import { bossExclusiveWeaponMeta, isBossExclusiveWeapon } from '../game/boss-weapons';
+import { ENEMIES } from '../game/data';
 import { supplyIcon } from '../game/supply-icons';
 
 import type { TalentPurchase } from '../game/talent-purchases';
@@ -43,9 +45,9 @@ export type WarehouseAction =
 
 // Newly added guns surface first so players can spot them on the first shop page.
 const NEW_GUN_IDS = new Set(['w_petalFan', 'w_moonBeacon', 'w_mintRay', 'w_ribbonKoi', 'w_honeyHummer', 'w_bubbleWhale', 'w_mendBunny', 'w_starLoom', 'w_glock', 'w_magnum', 'w_aug', 'w_famas', 'w_qbz']);
-// Red-tier guns are boss trophies and never appear in the shop.
+// Boss-exclusive and red-tier guns are boss trophies and never appear in the shop.
 const shopCatalog: ItemDef[] = [
-  ...Object.keys(WEAPONS).filter((id) => WEAPONS[id].rarity < 5 && id !== 'chicago').map(weaponItem),
+  ...Object.keys(WEAPONS).filter((id) => WEAPONS[id].rarity < 5 && !isBossExclusiveWeapon(id)).map(weaponItem),
   ...ARMORS.filter(item=>item.rarity<5),
 ].sort((a, b) => {
   const an = NEW_GUN_IDS.has(a.id) ? 0 : 1;
@@ -443,14 +445,28 @@ export default function Armory({ save, onAction, onClose, mode, initialTab = 'ow
                     const passive = base && weaponPassiveLabel(base.id);
                     const sell = gearSellPrice(item);
                     const combo = weaponCombo(mods, base?.id);
+                    const bossCoat = base && bossExclusiveWeaponMeta(base.id);
                     const descriptions = <>
+                      {bossCoat && <span className="flex items-center gap-1.5 text-xs font-medium text-[#ffe396]">
+                        <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                          {bossCoat.coatingPalette.map((hex) => <span key={hex} className="inline-block size-2.5 rounded-full border border-white/30" style={{ backgroundColor: hex }} />)}
+                        </span>
+                        <span>{english
+                          ? `Boss Exclusive · ${bossCoat.coatingEn}`
+                          : `${ENEMIES[bossCoat.bossId]?.name ?? '首领'}专属 · ${bossCoat.coatingZh}`}</span>
+                      </span>}
                       {combo && <span className="block text-xs">{english ? 'Combo' : '组合'} · {combo.name} · {combo.desc}</span>}
                       {identity ? <span className="block break-words text-xs"><strong>{identity.name}</strong> · {identity.description}</span> : trait && <span className="block text-xs">{trait}</span>}
                       {passive && passive !== trait && <span className="block text-xs">{english ? 'Passive' : '先天'} · {passive}</span>}
                     </>;
                     return (
-                      <li key={`${item.id}_${modsKey(mods) || 'base'}_${aMods.slice().sort().join('+') || 'plain'}`} className="armory-gear-card" data-equipped={equipped}>
-                        <div className="owned-exhibit"><GearIcon id={item.id} className="owned-preview-icon" /></div>
+                      <li key="inspected-gear" className="armory-gear-card" data-equipped={equipped}>
+                        <div className="owned-exhibit">
+                          <GearIcon id={item.id} className="owned-preview-icon" />
+                          {base
+                            ? <GunPreview3D weaponId={base.id} mods={mods} className="museum-gun" wideFraming transparentBg />
+                            : <ArmorPreview3D armorId={item.id} className="museum-gun" />}
+                        </div>
                         <div className="armory-gear-line">
                           <span className="flex min-w-0 items-center gap-2">
                             <GearIcon id={def.id} className="size-10" />

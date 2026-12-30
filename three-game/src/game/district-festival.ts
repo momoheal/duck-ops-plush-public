@@ -67,20 +67,21 @@ function feltDuck(s:DistrictStamp,x:number,y:number,z:number,tint:string,hat:str
 }
 function paintPark(c:CanvasRenderingContext2D) {
   c.save();
-  // Curving visitor apron, with a green seam instead of a rectangular district mat.
+  // Let the original dawn-park turf show through to the edge. This is a
+  // slight foot-worn grass hint below the stage, not a separate colored pad.
   const y=1595,x=3778;
-  const grd=c.createRadialGradient(x,y,50,x,y,236);
-  grd.addColorStop(0,'#dbc08c');grd.addColorStop(.63,'#c5a779');grd.addColorStop(1,'#9c9d6d');
-  c.fillStyle=grd;c.beginPath();c.ellipse(x,y,226,151,0,0,tau);c.fill();
-  c.lineWidth=3;c.strokeStyle='#d4b47a';c.stroke();
+  c.save();c.translate(x,y);c.scale(226,151);
+  const grd=c.createRadialGradient(0,0,.08,0,0,1);
+  grd.addColorStop(0,'rgba(220,195,142,.26)');grd.addColorStop(.61,'rgba(195,181,124,.13)');grd.addColorStop(1,'rgba(195,181,124,0)');
+  c.fillStyle=grd;c.fillRect(-1,-1,2,2);c.restore();
   for(let row=0;row<3;row++){
     const r=136+row*32;
     c.beginPath();c.ellipse(x,1575,r,r*.62,0,.2,Math.PI-.2);
-    c.strokeStyle=['#a97b80','#b38b8b','#b79680'][row];c.lineWidth=22;c.stroke();
+    c.strokeStyle=['#c4a29090','#d3b19280','#d4bc8a65'][row];c.lineWidth=14;c.stroke();
     c.setLineDash([4,7]);c.strokeStyle='#e6cfa89c';c.lineWidth=1.7;c.stroke();c.setLineDash([]);
   }
   ribbon(c,[[3568,1468],[3574,1550],[3584,1601],[3694,1596],[3783,1596],[3875,1596],[3948,1599]],62,'#d6ba8e','#f5e0acaf');
-  ribbon(c,[[3862,1368],[3914,1396],[3955,1457],[3956,1550],[3951,1599]],41,'#a78e79','#e2c79aaa');
+  ribbon(c,[[3862,1368],[3914,1396],[3955,1457],[3956,1550],[3951,1599]],41,'#d6ba8e','#f5e0acaf');
   // Apron and footlight inlay are the only swathes of purple fabric.
   c.fillStyle='#ad8191';c.beginPath();c.ellipse(3781,1562,106,24,0,0,tau);c.fill();
   for(const [u,v,r] of [[3682,1670,12],[3732,1704,15],[3812,1711,17],[3905,1687,14],[3958,1655,9],[3608,1462,11]]) {

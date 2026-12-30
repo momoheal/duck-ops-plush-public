@@ -2192,7 +2192,8 @@
 .plush-ui .lobby-step-actions:has(.kit-custom) .lobby-primary{width:auto}
 .plush-ui .owned-browser{display:grid;gap:8px;min-height:0}
 .plush-ui .owned-browser .armory-owned-page{display:block;margin:0}
-.plush-ui .owned-exhibit{display:grid;place-items:center;height:clamp(52px,14vh,110px)}
+.plush-ui .owned-exhibit{position:relative;overflow:hidden;display:grid;place-items:center;height:clamp(96px,20vh,160px)}
+.plush-ui .owned-exhibit:has(canvas:not([data-lost])) .owned-preview-icon{visibility:hidden}
 .plush-ui .owned-preview-icon{width:78%;height:100%}
 .plush-ui .owned-browser:has(details[open]){grid-template-columns:1fr}
 .plush-ui .owned-browser:has(details[open]) :is(.owned-list,.owned-exhibit){display:none}

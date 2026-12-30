@@ -1,6 +1,8 @@
 import { AIRMAIL, LOOT_BY_RARITY, WEAPONS, weaponItem, type EnemyDef } from './data';
+import { bossExclusiveDropChance, bossExclusiveWeaponForBoss } from './boss-weapons';
 import { getRaidMap, type RaidMapId } from './map';
 import { CAMPAIGN_MAPS } from './origin-progress';
+import type { RaidDifficulty } from './raid-difficulty';
 
 /** Economy follows the actual story order, not legacy repeat-extraction gates. */
 export const RAID_ECONOMY = {
@@ -49,7 +51,7 @@ export function bossChapterBudget(stage: number) {
 
 const rarityValues=LOOT_BY_RARITY.map(pool=>pool.reduce((sum,item)=>sum+item.value,0)/pool.length);
 
-export function bossLootPlan(def: EnemyDef, stage: number) {
+export function bossLootPlan(def: EnemyDef, stage: number, difficulty: RaidDifficulty = 'normal') {
   const encounter=def.encounter;
   if (!encounter) return;
   // Boss loot is capped at six items; stage scales value, not count.
@@ -57,7 +59,10 @@ export function bossLootPlan(def: EnemyDef, stage: number) {
   const weights=stageLootWeights(RAID_ECONOMY.bossRarityWeights,stage,RAID_ECONOMY.bossRarityGrowth);
   const ordinaryValue=weights.reduce((sum,weight,rarity)=>sum+weight*rarityValues[rarity],0) /
     weights.reduce((sum,weight)=>sum+weight,0);
-  const trophies=encounter.weaponDrops ?? def.weapons;
+  const exclusive = bossExclusiveWeaponForBoss(def.id);
+  const trophies = exclusive && WEAPONS[exclusive.weaponId]
+    ? [exclusive.weaponId]
+    : (encounter.weaponDrops ?? def.weapons);
   const weapons=[...new Set(trophies)].filter(id=>!!WEAPONS[id]).map(weaponItem);
   const signatureValue=weapons.length ? weapons.reduce((sum,weapon)=>sum+weapon.value,0)/weapons.length : ordinaryValue;
   // Black Sail always drops his map and key: charge both fixed slots to the exact same budget.
@@ -72,8 +77,10 @@ export function bossLootPlan(def: EnemyDef, stage: number) {
   const room=Math.max(0,stageTarget-fixedValue-regularCount*ordinaryValue-RAID_ECONOMY.bossTrophyFloor);
   const signatureBudget=Math.min(room,RAID_ECONOMY.bossSignatureBase+stage*RAID_ECONOMY.bossSignaturePerStage);
   const increment=signatureValue-ordinaryValue;
-  const weaponChance=!weapons.length ? 0 : encounter.guaranteedWeapon ? 1 : increment<=0 ? RAID_ECONOMY.bossSignatureMaxChance :
-    Math.min(RAID_ECONOMY.bossSignatureMaxChance,signatureBudget/increment);
+  const weaponChance = exclusive
+    ? bossExclusiveDropChance(def.id, difficulty)
+    : !weapons.length ? 0 : encounter.guaranteedWeapon ? 1 : increment<=0 ? RAID_ECONOMY.bossSignatureMaxChance :
+      Math.min(RAID_ECONOMY.bossSignatureMaxChance,signatureBudget/increment);
   const ordinaryRewards=fixedValue+regularCount*ordinaryValue+weaponChance*increment;
   const trophy={...encounter.trophy,value:Math.round(Math.max(RAID_ECONOMY.bossTrophyFloor,stageTarget-ordinaryRewards))};
   return {count,weights,weapons,weaponChance,trophy,expectedValue:trophy.value+ordinaryRewards};

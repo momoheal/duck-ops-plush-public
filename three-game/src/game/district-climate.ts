@@ -20,10 +20,6 @@ function beam(p:DistrictStamp,x:number,y:number,z:number,x2:number,y2:number,z2:
   p('plushBlock',(x+x2)/2,(y+y2)/2,(z+z2)/2,Math.hypot(flat,z2-z),r,r,color,Math.atan2(y2-y,x2-x),1,0,-Math.atan2(z2-z,flat));
 }
 function pulse(s:DistrictState,id:string){return s.quiet||s.reaction?.id!==id?0:Math.max(0,1-s.reaction.age/1.3);}
-function jag(p:DistrictStamp,x:number,y:number,n:number,h:number){
-  p('plushRound',x,y,3,35,6,24,'#aa724f');
-  for(let k=0;k<4;k++)p('bud',x+Math.sin(k*2.1+n)*7,y+Math.cos(k*2.4)*5,h*.48,h*.24,h,h*.20,'#708767',.3*k,1,0,k%2?.26:-.26);
-}
 const camelArc:readonly Pt[]=[[3155,1321],[3149,1398],[3032,1402],[2940,1420],[2920,1510],[2954,1596],[3074,1638],[3216,1657],[3280,1658],[3336,1601],[3338,1477],[3312,1410],[3228,1393]];
 const desert:RaidDistrict={
   mapId:'desert',id:'caravan-terraces',x:3120,y:1536,margin:360,entry:[3148,1318],
@@ -45,11 +41,17 @@ const desert:RaidDistrict={
       labelZH:'打开驼队饮水槽的放水阀',labelEN:'Release water to the troughs',linesZH:['东院水槽接通了。从陶壶塔旁边的干路就能回去。'],linesEN:['Both troughs are fed. The dry path by the jar tower leads back.'],effect:{x:3282,y:1632,z:30}}
   ],
   paint(c){
-    const pale='#e6bf88',sand='#dcb078';
-    island(c,[[2846,1392],[2882,1342],[3015,1331],[3160,1351],[3270,1364],[3345,1413],[3374,1538],[3360,1671],[3314,1757],[3212,1775],[3074,1725],[2943,1668],[2854,1570]],'#d6a771');
-    island(c,[[2875,1434],[2953,1364],[3060,1372],[3140,1418],[3209,1396],[3329,1428],[3342,1633],[3301,1710],[3228,1741],[3110,1722],[2994,1679],[2913,1565]],sand);
-    ribbon(c,camelArc,'#be8a5a',64); ribbon(c,camelArc,pale,54); ribbon(c,camelArc,'#eed29b',46);
-    ribbon(c,camelArc,'#c69a66',1.5,[11,10]);
+    // Existing terrace lies on the same continuous sandcloth as the western map.
+    // Diffuse flecks and compressed sand only; no hard-edged rug-shaped region.
+    for(const [x,y,rx,ry,shade] of [[2940,1490,190,170,'#b3865f'],[3180,1520,205,187,'#b98e62'],[3160,1680,180,120,'#d9b47a']] as const){
+      c.save();c.translate(x,y);c.scale(rx,ry);
+      const tint=c.createRadialGradient(0,0,.12,0,0,1);
+      tint.addColorStop(0,shade+'50');tint.addColorStop(.55,shade+'28');tint.addColorStop(1,shade+'00');
+      c.fillStyle=tint;c.fillRect(-1,-1,2,2);c.restore();
+    }
+    // Compressed caravan footpath in the original brown/golden road palette.
+    ribbon(c,camelArc,'#ac79544a',64);ribbon(c,camelArc,'#ad744d92',53);
+    ribbon(c,camelArc,'#cfaa7670',44);ribbon(c,camelArc,'#b3885660',1.5,[11,10]);
     for(const [x,y,w,h,a] of [[3000,1530,96,23,.19],[3100,1508,106,28,-.17],[3198,1493,89,27,-.13]] as const){
       dot(c,x,y+6,w,h,'#af7b5b',a);dot(c,x,y,w,h*.8,'#c99167',a);
     }
@@ -85,7 +87,11 @@ const desert:RaidDistrict={
       p('plushRound',x+1,y-5,h*.76,w*.68,h*.41,d*.71,'#cc9970',.17);
       p('plushRound',x-4,y-7,h*.91,w*.45,7,d*.41,'#e0af80',.17);
     }
-    for(const [x,y] of [[2897,1495],[2940,1540],[3010,1502],[3138,1478],[3237,1510],[3307,1508],[3190,1747]] as const)jag(p,x,y,x,22);
+    // Dry sandstone chips replace the green branch-shaped dressing.
+    for(const [x,y] of [[2897,1495],[2940,1540],[3010,1502],[3138,1478],[3237,1510],[3307,1508],[3190,1747]] as const){
+      p('plushRound',x,y,5,16,10,13,'#b5835d',.29);
+      p('plushRound',x+10,y+5,3,11,6,8,'#cba070',-.25);
+    }
     // Work-downstone cistern pavilion. Stone courses wrap a recessed painted water volume.
     p('plushRound',3106,1588,7,87,13,54,'#9b6c51');
     p('drum',3106,1588,17,77,20,46,stone);

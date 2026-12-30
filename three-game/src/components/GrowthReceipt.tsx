@@ -2,7 +2,7 @@ import { fmtMoney, getCharacter } from '../game/data';
 import { operatorEN } from '../game/operator-en';
 import { useLocale } from '../i18n';
 import type { GameOverData } from './Menus';
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 import './growth-feedback.css';
 
 export function hasGrowthReceipt(data: GameOverData) {
@@ -20,7 +20,7 @@ export default function GrowthReceipt({ data, opening = false }: { data: GameOve
   return <section className="growth-receipt" data-growth-receipt={opening ? 'opening' : 'report'} aria-label={en ? 'Extraction rewards and unlocks' : '撤离成长与解锁'} role={opening ? 'status' : undefined}>
     <strong className="growth-receipt-title"><span aria-hidden="true">★</span> {en ? 'RAID REWARDS' : '本次成长'}</strong>
     <div className="growth-receipt-items">
-      {data.newCharacters?.map(id => <span key={id} className="growth-token growth-unlock" data-new-character={id}><img src={operatorArt[id]} alt="" draggable={false}/><b>{name(id)}</b> {en ? 'Unlocked' : '已解锁'}</span>)}
+      {data.newCharacters?.map(id => <span key={id} className="growth-token growth-unlock" data-new-character={id}><PlushAvatar operator={id} alt="" draggable={false}/><b>{name(id)}</b> {en ? 'Unlocked' : '已解锁'}</span>)}
       {data.squadJustUnlocked && <span className="growth-token growth-unlock" data-squad-unlock={opening ? 'opening' : 'report'}>★ {en ? 'Squad mode unlocked' : '小队模式解锁'}</span>}
       {xp && <span className="growth-token" data-xp-earned={xp.gained}><b>{name(r.characterId)}</b> +{fmtMoney(xp.gained)} XP</span>}
       {upgraded && xp && <span className="growth-token growth-unlock" data-new-level={xp.progress.level}>{en ? 'LEVEL UP' : '角色升级'} <b>Lv.{xp.previousLevel} → {xp.progress.level}</b>{hp > 0 && ' · HP +' + hp}</span>}

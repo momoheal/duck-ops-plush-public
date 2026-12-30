@@ -44,10 +44,12 @@ export interface TrialMotion {
 }
 
 function disposeGroup(group: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry) geometries.add(mesh.geometry);
   });
+  for (const geometry of geometries) geometry.dispose();
 }
 
 function measureGun(model: GunModel, len: number): FramedGun {
@@ -101,10 +103,11 @@ function frameGun(camera: THREE.PerspectiveCamera, model: FramedGun, rotatedCent
   camera.updateMatrixWorld();
 }
 
-export default function GunPreview3D({ weaponId, mods, className, wideFraming = false, trialMotion, visible = true }: {
+export default function GunPreview3D({ weaponId, mods, className, wideFraming = false, trialMotion, visible = true, transparentBg = false }: {
   weaponId: string; mods?: readonly TuneType[]; className?: string; wideFraming?: boolean;
   trialMotion?: RefObject<TrialMotion>;
   visible?: boolean;
+  transparentBg?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const state = useRef<PreviewState | null>(null);
@@ -120,14 +123,16 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       return; // WebGL 不可用时保留底层 SVG 回退
     }
     // 预览与游戏大场景共用 GPU：关阴影、限 DPR、精简灯光，降低真机显存压力。
-    renderer.setPixelRatio(1);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.22;
+    renderer.toneMappingExposure = 1.2;
     renderer.domElement.style.cssText = `display:block;width:100%;height:100%;touch-action:none;cursor:${trialMotion ? 'default' : 'grab'};`;
     // The SVG fallback sits beneath the canvas. It should only show while the
     // renderer is unavailable, including through the context-loss opacity change.
-    renderer.domElement.style.background = 'radial-gradient(ellipse at 50% 64%, #3c443d, #202823 68%, #181f1b)';
+    renderer.domElement.style.background = transparentBg
+      ? 'transparent'
+      : 'radial-gradient(ellipse at 50% 64%, #3c443d, #202823 68%, #181f1b)';
     el.appendChild(renderer.domElement);
     let dragging = false, lastX = 0, lastY = 0, draggingAngle = 0, draggingTilt = 0;
     const onDown = (e: PointerEvent) => {
@@ -160,10 +165,12 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     camera.position.set(4.6, 2.4, 6.4);
 
-    const key = new THREE.DirectionalLight(0xfff1dd, 3.2);
+    const key = new THREE.DirectionalLight(0xfff1dd, 2.55);
     key.position.set(4, 5, 11);
-    scene.add(key);
-    scene.add(new THREE.HemisphereLight(0xe3e9e5, 0xa48b71, .28));
+    const rim = new THREE.DirectionalLight(0xffe9c2, 0.72);
+    rim.position.set(-4, 4, -5);
+    scene.add(key, rim);
+    scene.add(new THREE.HemisphereLight(0xeef6f4, 0xb89c7e, .85));
 
     // 毛绒主题：展台与地面换成暖色毡布/木色，不再是近黑金属。
     const floor = new THREE.Mesh(
@@ -171,6 +178,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       new THREE.MeshStandardMaterial({ color: 0x8c8870, roughness: 1, metalness: 0 }),
     );
     floor.rotation.x = -Math.PI / 2;
+    floor.visible = !transparentBg;
     scene.add(floor);
 
     const pedestal = new THREE.Group();
@@ -202,15 +210,23 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
     const st: PreviewState = { renderer, scene, camera, pedestal, floor, model: null, models: new Map(), frame: 0, contextLost: false, resize };
     state.current = st;
 
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    const onMotionChange = () => { wake(); };
+    reducedMotion?.addEventListener?.('change', onMotionChange);
+
     // 移动端显存紧张时可能丢失上下文；阻止默认行为并标记，恢复后继续渲染。
     // 丢失期间隐藏画布，让底层 SVG 图标顶上，避免出现黑块。
     renderer.domElement.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       st.contextLost = true;
+      renderer.domElement.dataset.lost = 'true';
       renderer.domElement.style.opacity = '0';
     });
     renderer.domElement.addEventListener('webglcontextrestored', () => {
       st.contextLost = false;wake();
+      delete renderer.domElement.dataset.lost;
       renderer.domElement.style.opacity = '1';
     });
 
@@ -245,12 +261,13 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
         } else {
           const dragAngle = Number(group.userData.dragAngle || 0);
           const dragTilt = Number(group.userData.dragTilt || 0);
-          if (!dragging) group.userData.autoPhase = (Number(group.userData.autoPhase || 0) + dt * 0.42);
+          if (!dragging && !reducedMotion?.matches) group.userData.autoPhase = (Number(group.userData.autoPhase || 0) + dt * 0.42);
           // Keep an unobstructed side silhouette during idle presentation; users
           // can still drag freely when they want a full orbit of the model.
-          group.rotation.y = Math.sin(Number(group.userData.autoPhase || 0)) * 0.28 + dragAngle;
+          const idleYaw = reducedMotion?.matches ? 0.18 : Math.sin(Number(group.userData.autoPhase || 0)) * 0.28;
+          group.rotation.y = idleYaw + dragAngle;
           group.rotation.z = dragTilt;
-          if (model.spin) model.spin.rotation.x += dt * 7;
+          if (model.spin && !reducedMotion?.matches) model.spin.rotation.x += dt * 7;
         }
         frameGun(camera, model, rotatedCenter, !!trialMotion, recoil);
         if (trialMotion && model.muzzle) {
@@ -267,6 +284,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       cancelAnimationFrame(st.frame);
       view.disconnect();
       st.observer?.disconnect();
+      reducedMotion?.removeEventListener?.('change', onMotionChange);
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
@@ -287,7 +305,7 @@ export default function GunPreview3D({ weaponId, mods, className, wideFraming = 
       if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (state.current === st) state.current = null;
     };
-  }, [trialMotion, wideFraming]);
+  }, [trialMotion, wideFraming, transparentBg]);
 
   useEffect(() => {
     shown.current = false;

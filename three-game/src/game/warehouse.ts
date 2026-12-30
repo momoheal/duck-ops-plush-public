@@ -236,11 +236,13 @@ export const WEAPON_CACHE_LOOT: readonly (readonly [string, number])[] = [
  */
 // Workshop extras are additive: older compatible upgrades remain installed.
 const MODEL_WORKSHOP_EXTRAS: Partial<Record<string, readonly TuneType[]>> = {
-  pistol:['stable'], m1911:['pierce'], blackstar:['scope'], glock:['rapid'],
-  smg:['scope'], mp9:['trigger'], frostmp9:['pierce'],
+  pistol:['stable'], m1911:['pierce'], blackstar:['scope'], glock:['rapid'], wheat_revolver:['pierce'],
+  smg:['scope'], mp9:['trigger'], frostmp9:['pierce'], cookie_smg:['scope'],
   rifle:['stable'], m4legend:['stable'], hk416:['stable'], aug:['match'], famas:['trigger'], qbz:['match'],
-  shotgun:['stable'], s12k:['rapid'], aa12:['stable'], ironbreaker:['match'],
-  mini14:['rapid'], sr25:['stable'], awmlegend:['stable'], barrett:['overload'],
+  ironhook_rifle:['stable'], furnace_rifle:['stable'], brood_carbine:['match'], king_scepter:['stable'],
+  shotgun:['stable'], s12k:['rapid'], aa12:['stable'], blacksail_shotgun:['stable'],
+  ironbreaker:['match'], ace_vulcan:['match'],
+  mini14:['rapid'], sr25:['stable'], awmlegend:['stable'], barrett:['overload'], radar_sniper:['overload'],
 };
 export function tunesForWeapon(id: string): TuneType[] {
   const key = weaponId(id);

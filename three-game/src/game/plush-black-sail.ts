@@ -181,8 +181,9 @@ export function paintBlackSail(ctx:CanvasRenderingContext2D,ship:NonNullable<Gam
     if(q.alpha<=.04)return;
     const hinge=section==='rig'?31:14;
     ctx.save();
-    ctx.translate(ship.x+q.x,ship.y+q.y-q.z-hinge);
-    ctx.rotate(-q.roll+q.yaw*.45);
+    const sign=Math.cos(ship.heading)<0?-1:1;
+    ctx.translate(ship.x+q.x*sign,ship.y+q.y-q.z-hinge);
+    ctx.scale(sign,1);ctx.rotate(-q.roll+q.yaw*.45);
     ctx.translate(0,hinge);ctx.globalAlpha*=q.alpha;
     paint();ctx.restore();
   };
@@ -250,8 +251,9 @@ export function paintBlackSail(ctx:CanvasRenderingContext2D,ship:NonNullable<Gam
   }
   if(ship.hp>0){
     ctx.save();ctx.translate(ship.x,ship.y);
-    ctx.fillStyle=night;ctx.fillRect(-54,35,108,6);
-    ctx.fillStyle='#ff876b';ctx.fillRect(-52,36,104*ship.hp/ship.maxHp,4);ctx.restore();
+    ctx.fillStyle=ivory;ctx.fillRect(-60,34,120,12);
+    ctx.fillStyle=night;ctx.fillRect(-58,36,116,8);
+    ctx.fillStyle='#ff876b';ctx.fillRect(-56,38,112*ship.hp/ship.maxHp,4);ctx.restore();
   }
   if(ship.puff&&ship.puff.duration>0){
     const p=ship.puff;

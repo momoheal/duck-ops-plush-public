@@ -5,7 +5,7 @@ type IdentityCopy = readonly [zhName: string, zhDescription: string, enName: str
 // Player-facing summaries of existing mechanics, not additional passive bonuses.
 const IDENTITIES: Readonly<Record<string, IdentityCopy>> = {
   pistol: ['省心副手','低成本、装填快；单发伤害不高。','Quick backup','Cheap and quick to reload, with low damage per shot.'],
-  chicago: ['礼帽节拍','鹅老大的礼帽里必出。连击绵长，换弹稍慢。','Hat trick','Always in the Goose Boss’s hat. Long combos, slower reload.'],
+  chicago: ['礼帽节拍','鹅老大专属午夜礼帽涂装。连击绵长，换弹稍慢。','Hat trick','Goose Boss’s Midnight Fedora coat. Long combos, slower reload.'],
   smg: ['贴身稳压','近身连射后坐轻，弹匣比 MP9 大；单发伤害较低。','Steady up close','Low recoil and more capacity than the MP9, but lighter hits.'],
   shotgun: ['开门一击','近处九颗弹丸一起爆发；散布宽，两次射击之间等得久。','One big burst','Nine pellets hit hard up close; wide spread and slow follow-ups.'],
   rifle: ['中距万用','中距散布小、回正轻松；不像 AK47 自带穿透。','All-rounder','Easy midrange control, without the AK47’s built-in pierce.'],
@@ -49,6 +49,15 @@ const IDENTITIES: Readonly<Record<string, IdentityCopy>> = {
   mintRay:['薄荷星群','每拍三颗星，留点距离接住整片星光。','Mint constellation','Three stars per shot. Stay close enough for all three to land.'],
   ribbonKoi:['绸线穿梭','轻后坐高速连射，二十针后记得换弹。','Silk shuttle','Low recoil and rapid fire. Reload after twenty needles.'],
   honeyHummer: ['越转越甜','连续射击每发加 2 点伤害，上限 10；停火或换弹重置。','Wind the bee','Sustained shots gain 2 damage each, up to 10. Pause or reload to reset.'],
+  cookie_smg: ['焦糖连脆','胖团专属焦糖糖霜涂装；36 发轻快连射，近中距稳定控场。','Caramel flurry','Chonk’s Caramel Frosting coat. Crisp 36-round bursts with easy control.'],
+  wheat_revolver: ['麦浪点名','稻草鸭专属麦浪漆金涂装；六发高伤自带穿透，收割节奏利落。','Golden harvest','Scarecrow’s Harvest Gold lacquer. Six heavy piercing shots with crisp cadence.'],
+  blacksail_shotgun: ['黑帆轰鸣','黑帆船长专属幽海铜铆涂装；九颗重铅近距爆破，收束更紧。','Broadside blast','Black Sail’s Obsidian & Brass coat. Tight nine-pellet bursts built for boarding.'],
+  ironhook_rifle: ['海雾锚定','铁钩船长专属港湾警示纹涂装；中距稳健连射并自带穿透。','Harbor anchor','Ironhook’s Teal & Buoy coat. Steady midrange bursts with built-in pierce.'],
+  furnace_rifle: ['炉心余烬','炉心监工专属熔岩黑铁涂装；命中附带持续灼烧并可穿透目标。','Slag ember','Foreman’s Molten Slag coat. Piercing rounds leave a lingering furnace burn.'],
+  brood_carbine: ['翠羽连发','孵巢鸭后专属翠玉花瓣鎏金涂装；高速高精度连射并穿透双目标。','Gilded plume','Broodqueen’s Jade & Petal coat. Fast, tight groups that pierce two targets.'],
+  ace_vulcan: ['赤焰扫射','烈焰王牌专属鲨鼻赤焰涂装；160 发高速火神倾泻并附带灼烧。','Afterburner sweep','Flame Ace’s Shark-Nose coat. 160-round rotary storm that ignites targets.'],
+  radar_sniper: ['极光锁敌','冰霜雷达官专属雪迷彩青光涂装；红外瞄准、极远射程与四重穿透。','Aurora lock','Radar Warden’s Arctic Telemetry coat. Laser sight, extreme reach and quad pierce.'],
+  king_scepter: ['御权贯阵','鸭王专属帝王紫金绒纹涂装；高伤高精度，三重穿透压制全场。','Royal decree','Duck King’s Imperial Purple & 24K Gold coat. High-output precision with triple pierce.'],
 };
 
 /** Accepts either a weapon id or an inventory item id. */

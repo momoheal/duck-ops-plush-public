@@ -16,13 +16,26 @@ const seamProfiles: Partial<Record<ToyId, readonly (readonly [number,number,numb
 
 /** Padded toy bodies with a sewn face on each side. The hidden anchor is
  * used by the existing game sparkle/preview animation. */
+const toyMats = new Map<string, THREE.MeshStandardMaterial>();
+function toyMat(color: string, glossy = false) {
+  const key = glossy ? `${color}|bubble` : color;
+  let mat = toyMats.get(key);
+  if (!mat) {
+    mat = glossy
+      ? new THREE.MeshStandardMaterial({ color, roughness: .16, metalness: .04, transparent: true, opacity: .84 })
+      : new THREE.MeshStandardMaterial({ color, roughness: .98 });
+    toyMats.set(key, mat);
+  }
+  return mat;
+}
+
 export function toyModel(id: ToyId, mods: readonly TuneType[]) {
   const group = new THREE.Group();
   group.name = id;
   const fur = TOYS[id].color, cream = '#fff0cf', thread = '#4a303e';
   const wool = new THREE.SphereGeometry(1, 14, 10);
-  function puff(x:number,y:number,z:number,w:number,h:number,d:number,color:string,rot=0) {
-    const shape = new THREE.Mesh(wool, new THREE.MeshStandardMaterial({color, roughness:.98}));
+  function puff(x:number,y:number,z:number,w:number,h:number,d:number,color:string,rot=0,glossy=false) {
+    const shape = new THREE.Mesh(wool, toyMat(color, glossy));
     shape.position.set(x,y,z);
     shape.scale.set(w,h,d);
     shape.rotation.z = rot;
@@ -45,8 +58,9 @@ export function toyModel(id: ToyId, mods: readonly TuneType[]) {
       eye(.43,.09,s*.475);
     }
     puff(.85,-.021,0,.31,.144,.38,'#88dce1');
-    puff(.35,.53,0,.19,.22,.18,'#bdfdfb');
-    puff(.1,.62,.04,.091,.091,.091,'#ecffff');
+    puff(.35,.53,0,.19,.22,.18,'#bdfdfb',0,true);
+    puff(.1,.62,.04,.091,.091,.091,'#ecffff',0,true);
+    puff(.48,.66,-.05,.068,.068,.068,'#e6ffff',0,true);
   } else if (id === 'mendBunny') {
     puff(-.37,-.12,0,.78,.51,.46,fur);
     puff(-1.03,-.02,0,.3,.29,.29,cream);

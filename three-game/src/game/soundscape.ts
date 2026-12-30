@@ -1,6 +1,6 @@
 // Deterministic original toy-world Foley. No external recordings, models or downloads.
 // The same pure PCM renderers power the game and the audition/validation scripts.
-import type { RaidMapId } from './map';
+import type { RaidMapId, GameMap } from './map';
 import type { KillAudioCue } from './kill-audio';
 
 export const FOLEY_RATE = 22050;
@@ -10,17 +10,38 @@ export const MAP_SOUND: Readonly<Record<CampaignSoundMap, LoopDef>> = {
   bedroom: {seconds:8, gain:.27, name:'Christmas bedroom',layers:'quiet felt room; clock ticks; distant wooden toy rattle'},
   spool: {seconds:9, gain:.30, name:'Wheat hill',layers:'wheat swells; light straw brush; occasional paired sparrow chirps; existing spatial mill retained'},
   island: {seconds:10, gain:.29, name:'Duck Town',layers:'leafy air; small clock mechanism; distant courtyard birds'},
-  skerries: {seconds:9, gain:.34, name:'Sunset skerries',layers:'surf swells, short receding bubbles; high distant shore call'},
-  harbor: {seconds:10, gain:.31, name:'Fog harbor',layers:'water against timber, slow rope creak, muted buoy resonance'},
+  skerries: {seconds:9, gain:.34, name:'Sunset skerries',layers:'distant shore calls; surf and bubbles only close to actual coastline'},
+  harbor: {seconds:10, gain:.31, name:'Fog harbor',layers:'rope creak and buoy resonance; water only beside dock basins'},
   foundry: {seconds:8, gain:.29, name:'Foundry',layers:'low felt motor rhythm; two mechanical clunks; vent breath'},
   playland: {seconds:9, gain:.28, name:'Cloud park',layers:'toy ride axle ticks; tiny wooden carnival chime; canvas rustle'},
-  hatchery: {seconds:10, gain:.28, name:'Hatchery',layers:'reed brush, pond droplets; two soft reed chirps'},
+  hatchery: {seconds:10, gain:.28, name:'Hatchery',layers:'reed brush and soft reed chirps; still ponds have no running-water bed'},
   desert: {seconds:10, gain:.30, name:'Golden oasis',layers:'dry sand gusts; loose canvas flap; muffled bead rattle'},
   outpost: {seconds:9, gain:.29, name:'Snow outpost',layers:'snowy wind, intermittent scarf flutter; pale ice tinkle'},
   airbase: {seconds:8, gain:.27, name:'Twin climate airbase',layers:'soft circulating ventilation wheel; intermittent warm breath and cool pings'},
-  mausoleum: {seconds:10, gain:.25, name:'Royal palace',layers:'quiet stone-room air, spaced resonant droplets, distant curtain flutter'},
+  mausoleum: {seconds:10, gain:.25, name:'Royal palace',layers:'quiet stone-room air and distant curtain flutter; no dripping water'},
 };
 export function hasMapSound(id: string): id is CampaignSoundMap { return Object.prototype.hasOwnProperty.call(MAP_SOUND,id); }
+export type CoastalSoundMap = 'skerries'|'harbor';
+export function hasCoastalWater(id:string):id is CoastalSoundMap {return id==='skerries'||id==='harbor';}
+/** Actual water geometry, not a map-wide ocean bed. Roofed interiors block it. */
+export function coastalWaterGain(id:string,map:Pick<GameMap,'water'|'floors'>,x:number,y:number):number {
+  if(!hasCoastalWater(id)||!Number.isFinite(x)||!Number.isFinite(y))return 0;
+  if(map.floors.some(f=>f.roofed&&x>=f.x&&x<=f.x+f.w&&y>=f.y&&y<=f.y+f.h))return 0;
+  const reach=id==='skerries'?260:220;
+  let best=reach*reach;
+  for(const w of map.water){
+    let d2:number;
+    if(w.w&&w.h){
+      const dx=Math.max(0,Math.abs(x-w.x)-w.w/2),dy=Math.max(0,Math.abs(y-w.y)-w.h/2);
+      d2=dx*dx+dy*dy;
+    }else{
+      const d=Math.max(0,Math.hypot(x-w.x,y-w.y)-w.r);d2=d*d;
+    }
+    if(d2<best)best=d2;
+    if(best===0)break;
+  }
+  return Math.pow(Math.max(0,1-Math.sqrt(best)/reach),1.65);
+}
 const TAU=Math.PI*2;
 function rng(seed:number) { let n=seed>>>0 || 1; return ()=>{ n^=n<<13;n^=n>>>17;n^=n<<5;return (n>>>0)/4294967296*2-1; }; }
 type PCM=Float32Array;
@@ -85,8 +106,9 @@ function normalize(b:PCM,target:number,cap:number) {
 function closeLoop(b:PCM) { const n=Math.round(FOLEY_RATE*.031), edge=(b[0]+b[b.length-1])*.5;
   for(let i=0;i<n;i++){const w=(1+Math.cos(Math.PI*i/n))*.5;b[i]=b[i]*(1-w)+edge*w; const j=b.length-1-i;b[j]=b[j]*(1-w)+edge*w;} }
 function fadeEdges(b:PCM) {const n=Math.min(Math.round(FOLEY_RATE*.009), b.length>>1);for(let i=0;i<n;i++){const w=i/n;b[i]*=w;b[b.length-1-i]*=w;}}
-export function renderMapSound(id:CampaignSoundMap):PCM {
+export function renderMapSound(id:CampaignSoundMap, waterOnly=false):PCM {
   const def=MAP_SOUND[id], T=def.seconds, b=new Float32Array(Math.round(FOLEY_RATE*T)), seed=hash(id);
+  if(waterOnly&&!hasCoastalWater(id))return b;
   const swell=(t:number,n=2,p=0)=>.5+.5*Math.sin(TAU*n*t/T+p);
   const bed=(lo:number,hi:number,amp:number,n=2,phase=0)=>bandNoise(b,seed+lo+hi,lo,hi,amp,t=>.35+.65*swell(t,n,phase)**1.3);
   const mech=(f:number,amp:number,n:number)=>{for(let i=0;i<b.length;i++){const t=i/FOLEY_RATE; b[i]+=amp*(.63+.37*swell(t,n))*Math.sin(TAU*f*t+Math.sin(TAU*2*t/T)*.78);}};
@@ -107,15 +129,17 @@ export function renderMapSound(id:CampaignSoundMap):PCM {
       chirp(b,2.6,.26,1240,2050,.033);chirp(b,2.96,.24,1430,2250,.025);
       rustle(b,6.2,.66,seed+15,.074); break;
     case 'skerries':
-      bed(45,560,.31,3,.3); bandNoise(b,seed+1,470,3900,.29,t=>.12+.88*swell(t,3,.7)**2);
-      [.91,3.85,6.87].forEach((t,i)=>drip(b,t,830+i*130,.034,seed+21+i));
+      if(waterOnly){
+        bed(45,560,.31,3,.3); bandNoise(b,seed+1,470,3900,.29,t=>.12+.88*swell(t,3,.7)**2);
+        [.91,3.85,6.87].forEach((t,i)=>drip(b,t,830+i*130,.034,seed+21+i));break;
+      }
       chirp(b,2.0,.39,680,1180,.055);chirp(b,2.53,.30,1180,890,.034);
       chirp(b,7.5,.37,720,1080,.035); break;
     case 'harbor':
-      bed(55,510,.26,2,.48);bed(240,1900,.09,4,.9);
+      if(waterOnly){bed(55,510,.26,2,.48);bed(240,1900,.09,4,.9);drip(b,8.91,440,.026,seed+18);break;}
       for(const [i,t] of [1.05,4.12,7.26].entries()){ rustle(b,t,.39,seed+i,.12,230,1200);tone(b,t+.06,.34,180+i*38,133+i*18,.046,2,.45,.024); }
       taps([2.2,5.45,8.33],155,.052);bell(b,5.84,412,.035,.68,false);
-      drip(b,8.91,440,.026,seed+18);break;
+      break;
     case 'foundry':
       bed(35,340,.19,4);mech(58,.038,16);mech(116,.019,8);
       taps([.38,.60,2.38,2.60,4.38,4.60,6.38,6.60],198,.068,true);
@@ -127,7 +151,6 @@ export function renderMapSound(id:CampaignSoundMap):PCM {
       rustle(b,7.32,.58,seed+18,.065,580,2200);break;
     case 'hatchery':
       bed(85,540,.15,2);bed(340,1750,.09,3,1);
-      [.88,1.37,3.81,5.02,7.1,8.65].forEach((t,i)=>drip(b,t,590+((i*79)%380),.052,seed+i));
       chirp(b,2.55,.31,777,1068,.046);chirp(b,3.03,.26,890,740,.032);
       rustle(b,6.03,.76,seed+31,.13,540,2600);break;
     case 'desert':
@@ -147,10 +170,10 @@ export function renderMapSound(id:CampaignSoundMap):PCM {
       bell(b,3.28,946,.023,.25);bell(b,7.28,1160,.022,.25);break;
     case 'mausoleum':
       bed(40,420,.125,1);bed(240,850,.036,2,1);
-      for(const [i,t] of [1.08,4.31,7.59].entries()){drip(b,t,405+i*62,.044,seed+i+21);tone(b,t+.084,.8,209+i*28,201+i*24,.032,3.7,.04,.015);tone(b,t+.185,.65,263+i*28,260+i*24,.016,3.8,.04,.018);}
       rustle(b,5.8,.85,seed+11,.075,260,1200);break;
   }
-  normalize(b,.096,.54);closeLoop(b);return b;
+  // The sparse retained dry coastal detail must not be amplified after removing the surf.
+  normalize(b,hasCoastalWater(id)&&!waterOnly?.038:.096,hasCoastalWater(id)&&!waterOnly?.28:.54);closeLoop(b);return b;
 }
 
 // Selected real landmark IDs replace (never layer over) generic interaction sounds.

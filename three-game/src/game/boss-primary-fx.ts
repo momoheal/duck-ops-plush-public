@@ -97,7 +97,12 @@ import { QUAKE_STEPS } from './data';
 // Sparse accents within existing telegraphs. No extra simulation or RNG.
 const yarn:Partial<Record<EnemyType,readonly [string,string]>>={
   harvest:['#ed9c35','#fff1ac'], goose:['#db6948','#ffedd1'],
-  blackSail:['#4ab6cc','#dcfcff'], foundryBoss:['#f66432','#ffdf81'],
+  blackSail:['#4ab6cc','#dcfcff'], harborBoss:['#3ba6d4','#ffe49e'],
+  foundryBoss:['#f66432','#ffdf81'], broodQueen:['#8fd458','#f2ffba'],
+  frostMarshal:['#6ed8f5','#ebffff'], ironGuard:['#e8524a','#ffdfa6'],
+  flameAce:['#f66335','#ffe082'], radarWarden:['#46daf5','#e8ffff'],
+  pharaohFalcon:['#f0a828','#fff5be'], teddyBear:['#ef4d7a','#ffe6ee'],
+  duckKing:['#c97eff','#ffe482'], cookieCat:['#f59f54','#fff4c8'],
 };
 export function stampCastThreads(stamp:CuePart,e:Enemy,range:number,progress:number){
   const dye=yarn[e.type];

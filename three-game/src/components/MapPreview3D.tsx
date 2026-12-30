@@ -417,8 +417,28 @@ interface Preview {
   resize: () => void;
 }
 
-export default function MapPreview3D({ map, level, showMarkers, revealedBosses, visible = true }: {
+interface MapPreview3DProps {
   map: GameMap; level: RaidMapDef; showMarkers: boolean; revealedBosses?: readonly string[]; visible?: boolean;
+}
+
+export default function MapPreview3D(props: MapPreview3DProps) {
+  const [attempt, setAttempt] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+  }, []);
+  function retry() {
+    if (attempt >= 2 || timer.current !== null) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setAttempt(attempt + 1);
+    }, attempt ? 950 : 350);
+  }
+  return <MapPreview3DInner key={attempt} {...props} retry={retry} attempt={attempt} />;
+}
+
+function MapPreview3DInner({ retry, attempt, map, level, showMarkers, revealedBosses, visible = true }: MapPreview3DProps & {
+  retry: () => void; attempt: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -433,11 +453,13 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
     if (!element || !container) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: element, antialias: true, alpha: true, powerPreference: 'low-power' });
-    } catch {
+      renderer = new THREE.WebGLRenderer({ canvas: element, antialias: !attempt, alpha: true, powerPreference: 'low-power' });
+    } catch (err) {
+      console.warn('Zone WebGL unavailable', err);
+      retry();
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
+    renderer.setPixelRatio(attempt ? 1 : Math.min(window.devicePixelRatio, 1.35));
     renderer.shadowMap.enabled = false;
     renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
@@ -465,9 +487,12 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
         renderer.render(scene, camera);
         const visible = !renderer.getContext().isContextLost();
         setPresented(visible);
+        if (!visible) retry();
         return visible;
-      } catch {
+      } catch (err) {
+        console.warn('Zone preview failed', err);
         setPresented(false);
+        retry();
         return false;
       }
     };
@@ -545,7 +570,7 @@ export default function MapPreview3D({ map, level, showMarkers, revealedBosses, 
     const resize = new ResizeObserver(resizeCanvas);
     resize.observe(container);
     resizeCanvas();
-    const contextLost = (event: Event) => { event.preventDefault(); lost = true; stop(); setPresented(false); };
+    const contextLost = (event: Event) => { event.preventDefault(); lost = true; stop(); setPresented(false); retry(); };
     const contextRestored = () => { lost = false; resume(); };
     const updateMotion = () => {
       reduced = motionReduced();

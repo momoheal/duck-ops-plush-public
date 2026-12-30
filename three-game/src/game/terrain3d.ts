@@ -12,6 +12,7 @@ import { paintPromenade, paintQueenCourt } from './queen-promenade';
 import { paintPlushRoomFloor } from './plush-room-interiors';
 import { MILL_RIVER_APRON_LENGTH, MILL_RIVER_APRON_LEFT, MILL_RIVER_APRON_WIDTH, MILL_RIVER_EDGE_COLOR, millApronWaterPath, paintMillWater } from './mill-branch';
 import { getRaidDistrict } from './raid-districts';
+import { paintEastRealm } from './east-realms';
 import { paintMeadow } from './meadow-fields';
 import { paintWinterGround } from './winter-ground';
 import { paintRoyalWings, paintTrialRoom } from './palace-trail';
@@ -501,6 +502,7 @@ function bakeGround(game: Game, canvas: HTMLCanvasElement) {
   if(!game.training && (game.mapId==='harbor' || game.mapId==='desert')) paintCoastalLandmarkGround(c,game.mapId);
   if(map.gauntlet) paintRoyalWings(c);
   if(game.mapId==='hatchery') paintWetlands(c,map);
+  if(!game.training) paintEastRealm(c,game.mapId,map);
   if(district){c.save();district.paint(c);c.restore();}
   // Repeatable grain independent of the simulation random stream.
   let seed = 951;
@@ -599,9 +601,8 @@ function bakeGround(game: Game, canvas: HTMLCanvasElement) {
       c.lineWidth = 5; c.strokeStyle = '#e6dabb'; c.stroke();
       continue;
     }
-    // The authored snowy platform is already under this one landing mark.
-    // Do not paste an unrelated concrete square over its exposed corners.
-    if(isOutpostWoolHelipad(game,p)) continue;
+    // Helipads paint their own circular apron below; never paste a grey square behind them.
+    if (p.type === 'helipad') continue;
     c.fillStyle = p.type === 'dock' ? '#a18a67' : '#9f9c8b';
     c.fillRect(p.x,p.y,p.w,p.h);
   }
@@ -746,14 +747,15 @@ function bakeGround(game: Game, canvas: HTMLCanvasElement) {
       for (let x = p.x + 26; x < p.x + p.w - 26; x += 90) c.fillRect(x, p.y + p.h / 2 - 3, 46, 6);
       c.fillRect(p.x + 8, p.y + 6, p.w - 16, 3); c.fillRect(p.x + 8, p.y + p.h - 9, p.w - 16, 3);
     } else if (p.type === 'helipad') {
-      c.fillStyle = '#4a4d51'; c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 4, 0, Math.PI * 2); c.fill();
-      if(isOutpostWoolHelipad(game,p)) paintOutpostHelipadWeave(c,p.x+p.w/2,p.y+p.h/2);
-      c.strokeStyle = 'rgba(240,240,235,.85)'; c.lineWidth = 4;
-      c.beginPath(); c.arc(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 - 14, 0, Math.PI * 2); c.stroke();
-      // Paint the H as a ground marking at the pad center, including on the island.
       const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
-      const halfWidth = p.w * .16, halfHeight = p.h * .23, stroke = p.h * .07;
-      c.fillStyle = 'rgba(240,240,235,.9)';
+      const rad = Math.min(p.w, p.h) / 2 - 4;
+      c.fillStyle = '#4a4d51'; c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.fill();
+      if (isOutpostWoolHelipad(game, p)) paintOutpostHelipadWeave(c, cx, cy);
+      c.strokeStyle = 'rgba(240,240,235,.88)'; c.lineWidth = 4;
+      c.beginPath(); c.arc(cx, cy, rad - 10, 0, Math.PI * 2); c.stroke();
+      // Crisp, well-proportioned H centered inside the circular pad (tall enough to read cleanly under oblique camera).
+      const halfWidth = rad * .28, halfHeight = rad * .44, stroke = rad * .125;
+      c.fillStyle = 'rgba(245,244,238,.94)';
       c.fillRect(cx - halfWidth, cy - halfHeight, stroke, halfHeight * 2);
       c.fillRect(cx + halfWidth - stroke, cy - halfHeight, stroke, halfHeight * 2);
       c.fillRect(cx - halfWidth, cy - stroke / 2, halfWidth * 2, stroke);

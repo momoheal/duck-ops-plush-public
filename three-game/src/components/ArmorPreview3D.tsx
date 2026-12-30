@@ -163,11 +163,13 @@ export default function ArmorPreview3D({ armorId, className }: { armorId: string
     const contextLost = (event: Event) => {
       event.preventDefault();
       lost = true;
+      canvas.dataset.lost = 'true';
       canvas.style.opacity = '0';
       stop();
     };
     const contextRestored = () => {
       lost = false;
+      delete canvas.dataset.lost;
       canvas.style.opacity = '1';
       redraw();
     };

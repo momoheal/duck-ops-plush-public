@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import BossMuseum, { type BossMuseumSelection } from './BossMuseum';
 import { BOSS_MUSEUM } from '../game/boss-museum-art';
 import type { Sfx } from '../game/audio';
-import { fmtMoney, RARITY_COLORS, RARITY_NAMES, WEAPONS } from '../game/data';
+import { ENEMIES, fmtMoney, RARITY_COLORS, RARITY_NAMES, WEAPONS } from '../game/data';
+import { bossExclusiveWeaponMeta } from '../game/boss-weapons';
 import { gearDef, gearLabel, gearMods, modSlots, modWeapon, modsKey, sameGear, TUNE_DESCS, TUNE_LABELS, tuningPrice, tunesForWeapon, type GearItem, type WeaponTuneAction } from '../game/warehouse';
 import WeaponClass from './WeaponClass';
 import { GUN_MOD_PARTS } from '../game/gun-models';
@@ -152,6 +153,18 @@ export default function WeaponMuseum({ visit, save, onEdit, onClose, sfx }: {
                 <header>
                   <h3>{base.name}</h3>
                   <p style={{ color: RARITY_COLORS[base.rarity] }}>{RARITY_NAMES[base.rarity]} · <WeaponClass id={base.id} />{sameGear(selected.weapon, active) && ' · 已配装'}</p>
+                  {(() => {
+                    const coat = bossExclusiveWeaponMeta(base.id);
+                    if (!coat) return null;
+                    return (
+                      <p className="flex items-center gap-1.5 text-xs text-[#ffe396]">
+                        <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                          {coat.coatingPalette.map((hex) => <span key={hex} className="inline-block size-2.5 rounded-full border border-white/30" style={{ backgroundColor: hex }} />)}
+                        </span>
+                        <span>{en ? `Boss Exclusive · ${coat.coatingEn}` : `${ENEMIES[coat.bossId]?.name ?? '首领'}专属 · ${coat.coatingZh}`}</span>
+                      </p>
+                    );
+                  })()}
                 </header>
                 <div className="museum-stage">
                   <GunPreview3D weaponId={base.id} mods={mods} className="museum-gun" wideFraming />

@@ -12,15 +12,17 @@ import roll from '../assets/sfx-pilot/roll-land.mp3?url';
 import armorPad from '../assets/sfx-pilot/armor-pad.mp3?url';
 import uiClick from '../assets/sfx-pilot/ui-click.mp3?url';
 const PILOT = {stream, paddle, chest, pickup, land, spring, swipe, cookie, healCloth, roll, armorPad, uiClick};
+import type { SceneSound } from './scene-audio';
 import type { KillAudioCue } from './kill-audio';
-import { FOLEY_RATE, MAP_SOUND, LANDMARK_SOUND, hasMapSound, renderMapSound, renderLandmarkSound, renderScoreSound, type CampaignSoundMap } from './soundscape';
+import { FOLEY_RATE, MAP_SOUND, LANDMARK_SOUND, hasMapSound, renderMapSound, renderLandmarkSound, renderScoreSound, hasCoastalWater, type CoastalSoundMap, type CampaignSoundMap } from './soundscape';
+import { QuackCast, type CastAudioHost, type CastVoice } from './quack-cast';
 
 type ManagedVoice = {source:AudioBufferSourceNode; gain:GainNode; pan:StereoPannerNode|null};
 type AmbientVoice = ManagedVoice & {map:CampaignSoundMap; target:number};
 
 const GAPS: Record<string, number> = {
   eshot: 0.03, hit: 0.025, tick: 0.07, armor: 0.03, smg: 0.02, lmg: 0.02, rifle: 0.02, quack: 0.3, cluck: 0.18,
-  peck: 0.05, bounce: 0.06, crit: 0.03, kill: 0.03, hurt: 0.06, explosion: 0.04, beep: 0.05, step: 0.08,
+  peck: 0.05, bounce: 0.06, crit: 0.03, kill: 0.03, hurt: 0.06, explosion: 0.04, beep: 0.05, step: 0.08, ricochet: 0.068,
   rayFire:.045, rayLand:.065, rayLoad:.09, raySeat:.09, koiFire:.025, koiLand:.036, koiLoad:.09, koiSeat:.09,
   uiPause:.18, uiResume:.18, stepSand:.085, stepStone:.085, stepLeaf:.085, stepFelt:.085,
   'world-crank':.30,'world-rustle':.30,'world-ring':.30,'world-radio':.30,'world-listen':.30,
@@ -30,22 +32,24 @@ const GAPS: Record<string, number> = {
 
 // Balanced by event role; sample-based cat/interaction cues retain their accepted levels.
 const CUE_MIX:Readonly<Record<string,number>>={
-  pistol:.91,smg:.88,rifle:.90,lmg:.83,shotgun:.92,sniper:.90,eshot:.80,
-  hit:1.05,crit:1.05,shield:.90,kill:.90,hurt:.91,explosion:.85,
+  pistol:.93,smg:.81,rifle:.92,lmg:.76,shotgun:.92,sniper:.90,eshot:.73,
+  hit:1.11,crit:1.12,shield:.90,kill:.90,hurt:.91,explosion:.85,
   quack:.82,cluck:.86,honk:.76,peck:.90,catNotice:.94,catHurt:.94,catPhase:.94,
-  reload:1.04,reloadEnd:1.07,swap:.94,empty:.94,throw:.90,bounce:.88,
+  reload:1.04,reloadEnd:1.07,swap:.94,empty:.94,throw:.90,bounce:.88,ricochet:.72,
   rayFire:1,rayLoad:1,raySeat:1,rayLand:1,koiFire:1,koiLoad:1,koiSeat:1,koiLand:1,
   open:1,tick:.85,r0:1,r1:1,r2:1,r3:1,r4:.96,r5:.93,extract:1,death:.94,deploy:1,alarm:.90,
   stun:.86,step:.92,stepWood:1,stepWool:1,stepDirt:1,stepSnow:1,stepOutpostWood:1,stepSolid:1,
   stepSand:1,stepStone:1,stepLeaf:1,stepFelt:1,dodgeConfirm:1.1,hurtVest:.98,
 };
 
-export class Sfx {
+export class Sfx implements CastAudioHost {
+  readonly cast = new QuackCast(this);
   ctx: AudioContext | null = null;
   master: GainNode | null = null;
   noiseBuf: AudioBuffer | null = null;
   muted = false;
   private volume = 1;
+  get currentVolume() { return this.volume; }
   lx = 0;
   ly = 0;
   private last = new Map<string, number>();
@@ -58,12 +62,20 @@ export class Sfx {
   private pilotPaddle: AudioBufferSourceNode | null = null;
   private pilotContact: number | null = null;
   private ambientLoop: AmbientVoice|null=null;
+  private coastalLoop: AmbientVoice|null=null;
+  private coastalCache:{map:CoastalSoundMap; buffer:AudioBuffer}|null=null;
   private readonly ambientCache=new Map<CampaignSoundMap,AudioBuffer>();
   private readonly worldCache=new Map<string,AudioBuffer>();
   private readonly scoreCache=new Map<string,AudioBuffer>();
   private readonly fieldVoices=new Set<ManagedVoice>();
   private scoreVoice:ManagedVoice|null=null;
   private worldVoice:ManagedVoice|null=null;
+  private sceneVoice:ManagedVoice|null=null;
+  private sceneKey:string|null=null;
+  private sceneNext=0;
+  private scenePlays=0;
+  private sceneCue:string|null=null;
+  private sceneGain=0;
   private ambientStarts=0;
   private ambientStops=0;
   private worldPlays=0;
@@ -71,11 +83,17 @@ export class Sfx {
   private lastWorldCue:string|null=null;
   private lastScoreCue:string|null=null;
 
+  /** Preserve the existing samples, but give important feedback room in the mix. */
+  get focusGain():number { return this.scoreVoice ? .68 : this.worldVoice ? .86 : 1; }
+
   /** Read-only runtime diagnostics for offline acceptance testing. No persistence. */
   get soundscapeStatus(){
     return {map:this.ambientLoop?.map??null,activeLoop:!!this.ambientLoop,loopStarts:this.ambientStarts,loopStops:this.ambientStops,
       targetGain:this.ambientLoop?.target??0,cacheSize:this.ambientCache.size,
+      coastalMap:this.coastalLoop?.map??null,coastalActive:!!this.coastalLoop,coastalGain:this.coastalLoop?.target??0,
+      millActive:!!this.pilotLoop,millPaddleActive:!!this.pilotPaddle,
       lastWorldCue:this.lastWorldCue,worldPlays:this.worldPlays,lastScoreCue:this.lastScoreCue,scorePlays:this.scorePlays,
+      sceneKey:this.sceneKey,sceneCue:this.sceneCue,scenePlays:this.scenePlays,sceneActive:!!this.sceneVoice,sceneGain:this.sceneGain,
       fieldVoices:this.fieldVoices.size,scoreActive:!!this.scoreVoice,worldActive:!!this.worldVoice};
   }
   private buffer(pcm:Float32Array){
@@ -95,6 +113,7 @@ export class Sfx {
     this.fieldVoices.delete(v);
     if(this.scoreVoice===v)this.scoreVoice=null;
     if(this.worldVoice===v)this.worldVoice=null;
+    if(this.sceneVoice===v)this.sceneVoice=null;
   }
   private severVoice(v:ManagedVoice,fade=0){
     const ctx=this.ctx;
@@ -110,14 +129,85 @@ export class Sfx {
       this.closeVoice(v);
     }
   }
+  createCastVoice(buffer: AudioBuffer, volume: number): CastVoice {
+    return this.heldVoice(buffer, volume);
+  }
+  closeCastVoice(v: CastVoice) {
+    this.closeVoice(v);
+  }
+  severCastVoice(v: CastVoice, fade = 0) {
+    this.severVoice(v, fade);
+  }
+  private stopCoastalWater(){
+    const voice=this.coastalLoop;
+    if(!voice)return;
+    this.coastalLoop=null;
+    voice.gain.gain.cancelScheduledValues(this.ctx!.currentTime);
+    this.severVoice(voice);
+  }
+  private updateCoastalWater(id:CampaignSoundMap, gain:number, mix:number){
+    const ctx=this.ctx!;
+    if(!hasCoastalWater(id)||!Number.isFinite(gain)||gain<=.01){this.stopCoastalWater();return;}
+    const target=MAP_SOUND[id].gain*Math.min(1,gain)*mix;
+    if(this.coastalLoop?.map!==id){
+      this.stopCoastalWater();
+      try{
+        if(this.coastalCache?.map!==id)this.coastalCache={map:id,buffer:this.buffer(renderMapSound(id,true))};
+        const voice=this.heldVoice(this.coastalCache.buffer,0);
+        voice.source.loop=true;
+        this.coastalLoop={...voice,map:id,target};
+        voice.gain.gain.setTargetAtTime(target,ctx.currentTime,.10);
+        voice.source.start();
+      }catch{this.stopCoastalWater();}
+    }else if(Math.abs(target-this.coastalLoop.target)>.001){
+      this.coastalLoop.target=target;
+      this.coastalLoop.gain.gain.setTargetAtTime(target,ctx.currentTime,.10);
+    }
+  }
+  private stopSceneAudio(){
+    const voice=this.sceneVoice;
+    this.sceneVoice=null;this.sceneKey=null;this.sceneCue=null;this.sceneGain=0;this.sceneNext=0;
+    if(voice)this.severVoice(voice);
+  }
+  /** Existing quiet Foley, one local source only, distance/pan and real room boundaries. */
+  updateSceneAudio(id:string,near:{source:SceneSound;weight:number}|undefined,suppressed:boolean,x:number){
+    const ctx=this.ctx;
+    if(!ctx||!this.master||this.muted||this.volume<=0||ctx.state!=='running'||!hasMapSound(id)||this.ambientLoop?.map!==id||!near||suppressed){
+      this.stopSceneAudio();return;
+    }
+    const {source,weight}=near, key=id+':'+source.id, now=ctx.currentTime;
+    const target=source.gain*weight;
+    if(this.sceneKey!==key){
+      this.stopSceneAudio();this.sceneKey=key;this.sceneCue=source.cue;this.sceneNext=now+.45;
+    }
+    this.sceneGain=target;
+    if(this.sceneVoice){
+      this.sceneVoice.gain.gain.setTargetAtTime(target,now,.08);
+      this.sceneVoice.pan?.pan.setTargetAtTime(Math.max(-.65,Math.min(.65,(source.x-x)/source.radius)),now,.10);
+      return;
+    }
+    if(now<this.sceneNext||this.worldVoice||this.scoreVoice)return;
+    this.sceneNext=now+source.interval;
+    try{
+      let buffer=this.worldCache.get(source.cue);
+      if(!buffer){buffer=this.buffer(renderLandmarkSound(source.cue));this.worldCache.set(source.cue,buffer);}
+      const voice=this.heldVoice(buffer,target,Math.max(-.65,Math.min(.65,(source.x-x)/source.radius)));
+      voice.source.onended=()=>this.closeVoice(voice);
+      this.sceneVoice=voice;this.fieldVoices.add(voice);voice.source.start();this.scenePlays++;
+    }catch{this.stopSceneAudio();}
+  }
   stopMapAudio(){
+    this.cast.stop('bed');
+    this.stopSceneAudio();
+    this.stopCoastalWater();
     const voice=this.ambientLoop;
     if(!voice)return;
     this.ambientLoop=null;this.ambientStops++;
     voice.gain.gain.cancelScheduledValues(this.ctx!.currentTime);
     this.severVoice(voice);
   }
-  stopFieldAudio(){
+  stopFieldAudio(keepExit = false){
+    this.cast.reset(keepExit);
     this.stopMapAudio();this.stopMillAudio();
     for(const v of [...this.fieldVoices])this.severVoice(v);
     this.scoreVoice=this.worldVoice=null;
@@ -132,12 +222,13 @@ export class Sfx {
     return buf;
   }
   /** One real ambient source; cache only current/recent map. Sound-only, no simulation state. */
-  updateMapSoundscape(id:string,underThreat=false,extracting=false){
+  updateMapSoundscape(id:string,underThreat=false,extracting=false,waterGain=0,indoor=false){
     const ctx=this.ctx;
     if(!ctx||!this.master||this.muted||this.volume<=0||ctx.state!=='running'||!hasMapSound(id)){
       this.stopMapAudio();return;
     }
-    const target=MAP_SOUND[id].gain*(underThreat?.52:extracting?.75:1);
+    const mix=(underThreat?.52:extracting?.75:1)*this.focusGain;
+    const target=MAP_SOUND[id].gain*mix*(indoor&&id!=='bedroom'?.45:1);
     if(this.ambientLoop?.map!==id){
       this.stopMapAudio();
       const buf=this.prepareMapSoundscape(id);
@@ -153,6 +244,8 @@ export class Sfx {
       this.ambientLoop.target=target;
       this.ambientLoop.gain.gain.setTargetAtTime(target,ctx.currentTime,.15);
     }
+    this.cast.layer(id,mix);
+    if(this.ambientLoop)this.updateCoastalWater(id,waterGain,mix);
   }
   playWorldCue(id:string,kind:string,x:number,y:number,volume=.58){
     const ctx=this.ctx, special=LANDMARK_SOUND[id];
@@ -167,6 +260,7 @@ export class Sfx {
     try {
       if(!buffer){buffer=this.buffer(renderLandmarkSound(special));this.worldCache.set(special,buffer);}
       if(this.worldVoice)this.severVoice(this.worldVoice,.018);
+      if(this.sceneVoice)this.severVoice(this.sceneVoice,.018);
       const voice=this.heldVoice(buffer,v,Math.max(-.85,Math.min(.85,(x-this.lx)/800)));
       this.fieldVoices.add(voice);this.worldVoice=voice;
       voice.source.onended=()=>this.closeVoice(voice);
@@ -225,14 +319,14 @@ export class Sfx {
     if (!loop) return;
     loop.gain.gain.cancelScheduledValues(this.ctx!.currentTime);
     loop.gain.gain.value = 0;
-    loop.source.stop();
-    loop.source.disconnect(); loop.gain.disconnect(); loop.pan?.disconnect();
     this.pilotLoop = null;
+    try{loop.source.stop();}catch{/* already stopped */}
+    loop.source.disconnect(); loop.gain.disconnect(); loop.pan?.disconnect();
   }
 
-  updateMillAudio(distance: number, sourceX: number, wheelAngle: number | null) {
+  updateMillAudio(mapId:string, distance: number, sourceX: number, wheelAngle: number | null) {
     const ctx = this.ctx, master = this.master;
-    if (!ctx || !master || this.muted || ctx.state !== 'running' || distance >= 215) {
+    if (mapId!=='spool' || !ctx || !master || this.muted || this.volume<=0 || ctx.state !== 'running' || !Number.isFinite(distance) || distance >= 215) {
       this.stopMillAudio(); return;
     }
     this.loadPilot('stream'); this.loadPilot('paddle');
@@ -373,6 +467,53 @@ export class Sfx {
     this.tone(t, 0.05, 'triangle', freq * 2, freq * 2, 0.3, d);
   }
 
+  /** Throttled metallic/surface bullet ricochet "ping/zing" sound (never disturbs gameplay RNG). */
+  playRicochet(
+    x: number,
+    y: number,
+    surface: 'metal' | 'armor' | 'wall' | 'wood' | 'ground' | 'flesh' = 'metal',
+    intensity = 1,
+  ) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.master || !this.noiseBuf || this.volume <= 0 || ctx.state !== 'running') return;
+    const d = Math.hypot(x - this.lx, y - this.ly);
+    const att = Math.max(0, 1 - d / 1300);
+    if (att < 0.05) return;
+    const now = ctx.currentTime;
+    const lt = this.last.get('ricochet');
+    if (lt !== undefined && now - lt < (GAPS.ricochet ?? 0.068)) return;
+    this.last.set('ricochet', now);
+
+    const vol = Math.min(1.25, Math.max(0.35, intensity)) * (att * att * 0.85 + att * 0.15) * (CUE_MIX.ricochet ?? 0.72);
+    const pan = Math.max(-0.85, Math.min(0.85, (x - this.lx) / 800));
+    const o = this.out(pan, vol);
+    const t = now + 0.003;
+    // Deterministic pitch jitter from audio clock so rapid ricochets sound organic without touching Math.random()
+    const h = ((Math.sin(now * 91.7 + x * 0.13 + y * 0.07) * 43758.5453) % 1 + 1) % 1;
+    const noiseOff = h * Math.max(0, Math.min(0.4, this.noiseBuf.duration - 0.12));
+
+    if (surface === 'metal' || surface === 'armor') {
+      const fStart = (surface === 'armor' ? 3200 : 2550) + h * 1150;
+      const fEnd = (surface === 'armor' ? 1480 : 760) + h * 340;
+      const zingDur = (surface === 'armor' ? 0.11 : 0.155) + h * 0.045;
+      // Crisp metallic impact transient
+      this.noise(t, 0.026, 'bandpass', 3600 + h * 900, 1300, 2.2, 0.24, o, 0.0015, noiseOff);
+      // Primary Doppler "zing" pitch sweep
+      this.tone(t, zingDur, 'sine', fStart, fEnd, 0.22, o, 0.002);
+      // Slightly detuned metallic overtone shimmer
+      this.tone(t + 0.004, zingDur * 0.78, 'triangle', fStart * 1.49, fEnd * 1.38, 0.095, o, 0.0025);
+    } else if (surface === 'wall') {
+      const fStart = 1850 + h * 750;
+      const fEnd = 680 + h * 260;
+      this.noise(t, 0.036, 'bandpass', 2500 + h * 600, 820, 1.5, 0.22, o, 0.002, noiseOff);
+      this.tone(t + 0.004, 0.105 + h * 0.035, 'sine', fStart, fEnd, 0.125, o, 0.0025);
+    } else {
+      // Wood / ground skip: soft chip + faint grazing chirp
+      this.noise(t, 0.038, 'bandpass', 1550 + h * 450, 520, 1.2, 0.18, o, 0.002, noiseOff);
+      this.tone(t + 0.005, 0.075 + h * 0.025, 'sine', 1420 + h * 480, 560 + h * 180, 0.075, o, 0.0025);
+    }
+  }
+
   /** The grouped event still comes from KillAudio; only the audible beat is redesigned. */
   playKillCue(cue: KillAudioCue) {
     const ctx=this.ctx;
@@ -394,12 +535,8 @@ export class Sfx {
 
   play(name: string, x?: number, y?: number, vol = 1) {
     const ctx = this.ctx;
-    if (!ctx || this.muted || !this.master || !this.noiseBuf || this.volume<=0) return;
+    if (!ctx || this.muted || !this.master || !this.noiseBuf || this.volume<=0 || ctx.state!=='running') return;
     const now = ctx.currentTime;
-    const gap = GAPS[name] ?? 0.012;
-    const lt = this.last.get(name);
-    if (lt !== undefined && now - lt < gap) return;
-    this.last.set(name, now);
     let pan = 0;
     if (x !== undefined && y !== undefined) {
       const d = Math.hypot(x - this.lx, y - this.ly);
@@ -408,23 +545,28 @@ export class Sfx {
       vol *= att * att * 0.85 + att * 0.15;
       pan = Math.max(-0.85, Math.min(0.85, (x - this.lx) / 800));
     }
+    // A distant inaudible event must not consume the local cue cooldown.
+    const gap = GAPS[name] ?? 0.012;
+    const lt = this.last.get(name);
+    if (lt !== undefined && now - lt < gap) return;
+    this.last.set(name, now);
     const o = this.out(pan, vol*(CUE_MIX[name]??1));
     const t = now + 0.004;
     if (name === 'chestOpen') {
-      if (this.playPilot('chest', t, o, .68)) return;
+      if (this.playPilot('chest', t, o, .78)) return;
       name = 'open';
     } else if (name.startsWith('pilotPickup')) {
       const rarity = Number(name.slice(11));
       if (this.playPilot('pickup', t, o, .54 + .07 * rarity)) return;
       name = 'r' + rarity;
     } else if (name === 'catLand' && this.playPilot('land', t, o, .93)) return;
-    else if (name === 'catSpring' && this.playPilot('spring', t, o, .73)) return;
-    else if (name === 'catSwipe' && this.playPilot('swipe', t, o, .83)) return;
-    else if (name === 'catVolley' && this.playPilot('cookie', t, o, .82)) return;
+    else if (name === 'catSpring' && this.playPilot('spring', t, o, .83)) return;
+    else if (name === 'catSwipe' && this.playPilot('swipe', t, o, 1.00)) return;
+    else if (name === 'catVolley' && this.playPilot('cookie', t, o, 1.00)) return;
     else if (name === 'heal' && this.playPilot('healCloth', t, o, .75)) return;
     else if (name === 'rollLand' && this.playPilot('roll', t, o, .78)) return;
     else if (name === 'armor' && this.playPilot('armorPad', t, o, .71)) return;
-    else if (name === 'ui' && this.playPilot('uiClick', t, o, .62)) return;
+    else if (name === 'ui' && this.playPilot('uiClick', t, o, .70)) return;
     else if (name === 'millPaddle') {
       if (!this.playPilot('paddle', t, o, 1)) o.disconnect();
       return;
@@ -726,6 +868,13 @@ export class Sfx {
       case 'bounce':
         this.tone(t, 0.03, 'square', 420, 300, 0.07, o);
         break;
+      case 'ricochet': {
+        const h = ((Math.sin(now * 91.7) * 43758.5453) % 1 + 1) % 1;
+        this.noise(t, 0.026, 'bandpass', 3500 + h * 800, 1250, 2.0, 0.22, o, 0.0015);
+        this.tone(t, 0.145 + h * 0.04, 'sine', 2600 + h * 1100, 780 + h * 320, 0.2, o, 0.002);
+        this.tone(t + 0.004, 0.11, 'triangle', (2600 + h * 1100) * 1.48, (780 + h * 320) * 1.36, 0.085, o, 0.0025);
+        break;
+      }
       case 'swap':
         this.noise(t, 0.05, 'bandpass', 2000, 2000, 2, 0.25, o);
         this.noise(t + 0.08, 0.04, 'bandpass', 3000, 3000, 2, 0.25, o);

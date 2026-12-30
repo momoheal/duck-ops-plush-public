@@ -1,6 +1,7 @@
 import { Bone, Quaternion, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Enemy } from './game';
 import { catStep } from './cookie-cat-fight';
+import type { BossSocketMap, BossSocketPose } from './boss-rig/types';
 
 // Same axes as the instance renderer: X = nose, Y = up, Z = right. Each
 // fabric piece has exactly one parent (weight 1). No skinned draw calls or
@@ -49,6 +50,10 @@ export class CookieCatRig {
   readonly legs=[new Leg(this.chest,true,-1),new Leg(this.chest,true,1),
     new Leg(this.root,false,-1),new Leg(this.root,false,1)];
   readonly tail:Bone[]=[];
+  private readonly socketMap:BossSocketMap;
+  private readonly sockPos=new Vector3();
+  private readonly sockDir=new Vector3();
+  private readonly sockQuat=new Quaternion();
   private readonly point=new Vector3();
   private readonly stitchDir=new Vector3();
   private readonly stampTurn=new Quaternion();
@@ -80,6 +85,66 @@ export class CookieCatRig {
   constructor() {
     for(let n=0;n<8;n++) this.tail.push(n===0?bone('tail0',this.root,-23,-10,12):
       bone('tail'+n,this.tail[n-1],-8.5));
+    const empty=():BossSocketPose=>({pos:{x:0,y:0,z:0},dir:{x:1,y:0,z:0}});
+    this.socketMap={
+      root:empty(), chest:empty(), head:empty(), beak:empty(), crown:empty(),
+      weapon:empty(), offhand:empty(), handL:empty(), handR:empty(),
+      wingTipL:empty(), wingTipR:empty(), backProp:empty(), tailTip:empty(),
+      footL:empty(), footR:empty(), scale:1, yaw:0,
+    };
+  }
+
+  private fillSocket(
+    out:BossSocketPose,
+    joint:Bone,
+    lx:number,
+    ly:number,
+    lz:number,
+    originX:number,
+    originY:number,
+    originZ:number,
+    rigScale:number,
+  ) {
+    const p=this.sockPos.set(lx,ly,lz).applyMatrix4(joint.matrixWorld);
+    out.pos.x=originX+p.x*rigScale;
+    out.pos.y=originY+p.z*rigScale;
+    out.pos.z=Math.max(0,originZ+p.y*rigScale);
+    this.sockQuat.setFromRotationMatrix(joint.matrixWorld);
+    const d=this.sockDir.copy(X_AXIS).applyQuaternion(this.sockQuat).normalize();
+    out.dir.x=d.x;
+    out.dir.y=d.z;
+    out.dir.z=d.y;
+  }
+
+  /** Extract world-space sockets from posed CookieCatRig bones (paws, mouth, bell, ears, tail). */
+  extractSockets(originX:number,originY:number,originZ:number,rigScale:number,visualScale:number,yaw:number):BossSocketMap {
+    const s=this.socketMap;
+    const ca=Math.cos(yaw), sa=Math.sin(yaw);
+    s.root.pos.x=originX; s.root.pos.y=originY; s.root.pos.z=Math.max(0,originZ);
+    s.root.dir.x=ca; s.root.dir.y=sa; s.root.dir.z=0;
+    // Swinging golden jingle bell socket on chest & backProp so treat chimes/aroma rings emit right off the bell!
+    this.fillSocket(s.chest,this.bell,18,-13,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.head,this.head,8,6,0,originX,originY,originZ,rigScale);
+    // Real mouth socket (follows head pitch & open jaw for cookie volleys / nibble treats).
+    this.fillSocket(s.beak,this.head,40,-6,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.crown,this.head,4,34,0,originX,originY,originZ,rigScale);
+    // Real front paw sockets (weapon/handR = right swiping paw, offhand/handL = left front paw).
+    this.fillSocket(s.handL,this.legs[0].paw,10,0,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.offhand,this.legs[0].paw,14,0,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.handR,this.legs[1].paw,10,0,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.weapon,this.legs[1].paw,14,0,0,originX,originY,originZ,rigScale);
+    // Ear tips on wingTipL/R for playful audio/confetti accents.
+    this.fillSocket(s.wingTipL,this.ears[0],0,18,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.wingTipR,this.ears[1],0,18,0,originX,originY,originZ,rigScale);
+    // Real swinging golden jingle bell socket on backProp for chime/aroma rings!
+    this.fillSocket(s.backProp,this.bell,18,-13,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.tailTip,this.tail[7],-8,0,0,originX,originY,originZ,rigScale);
+    // Real hind paw ground sockets.
+    this.fillSocket(s.footL,this.legs[2].paw,6,-6,0,originX,originY,originZ,rigScale);
+    this.fillSocket(s.footR,this.legs[3].paw,6,-6,0,originX,originY,originZ,rigScale);
+    s.scale=visualScale;
+    s.yaw=yaw;
+    return s;
   }
 
   // Solve equal-length upper/lower links for a fixed world-space paw target.
@@ -276,6 +341,10 @@ export class CookieCatRig {
       piece(l.paw,'plushRound',2,0,0,30,21,27,cream);
       if(l.front) {
         for(const z of [-4.9,4.9]) stitch(l.paw,'#c18263',13,7,z,16,4,z*.95,1.3);
+        // Cute pink plush paw-pad toe beans on underside of front paws (flash on swipe/wave/pounce!).
+        piece(l.paw,'plushRound',4.5,-9.4,0,11.5,4.2,12.5,'#ef9b98');
+        for(const [tx,tz] of [[11.2,-5.6],[12.8,0],[11.2,5.6]] as const)
+          piece(l.paw,'plushRound',tx,-8.2,tz,5.0,3.8,4.8,'#f4aaa6');
       }
     }
     for(let i=0;i<this.tail.length;i++) {
@@ -283,17 +352,18 @@ export class CookieCatRig {
       piece(this.tail[i],'plushRound',0,0,0,r+2.4,r,r,
         i>=7?cream:i%3===2?rust:fur);
     }
-    piece(this.chest,'plushRound',17,-7,0,22,18,76,'#704584');
-    piece(this.chest,'plushRound',22,-5,0,13,3.5,74,'#9b65a3');
+    // Slightly recessed purple velvet collar for clean chin/jaw clearance during deep nibble & gather crouches.
+    piece(this.chest,'plushRound',14.5,-9.5,0,19.5,16.5,75,'#704584');
+    piece(this.chest,'plushRound',19.0,-7.5,0,11.5,3.5,73,'#9b65a3');
     // Cookie-shaped keeper on the existing collar, with raised sewn chips.
-    piece(this.chest,'plushRound',18,-6,35,22,19,13,'#774060');
-    piece(this.chest,'smooth',18,-6,41,17,16,5,'#f5c981');
+    piece(this.chest,'plushRound',15.8,-8.5,35,21,18.5,13,'#774060');
+    piece(this.chest,'smooth',15.8,-8.5,41,16.5,15.5,5,'#f5c981');
     for(const [cx,cz] of [[-3,-3],[1,3],[5,-2]] as const)
-      piece(this.chest,'round',18+cx,-6+cz,43.5,2.5,2.5,1.5,'#93543b');
-    piece(this.bell,'round',19,-11,0,18,17,17,'#f6b94e');
-    piece(this.bell,'smooth',22,-10,0,13,2.0,16,'#ffd887');
-    piece(this.bell,'smooth',27.5,-15,0,2.3,2.9,6.2,'#77472d');
-    piece(this.bell,'smooth',25,-5.5,-4,3.4,2.6,3.4,'#ffecb4');
+      piece(this.chest,'round',15.8+cx,-8.5+cz,43.5,2.5,2.5,1.5,'#93543b');
+    piece(this.bell,'round',18,-13,0,18,17,17,'#f6b94e');
+    piece(this.bell,'smooth',21,-12,0,13,2.0,16,'#ffd887');
+    piece(this.bell,'smooth',26.5,-17,0,2.3,2.9,6.2,'#77472d');
+    piece(this.bell,'smooth',24,-7.5,-4,3.4,2.6,3.4,'#ffecb4');
     piece(this.head,'cookieCatHead',4,7,0,66,58,76,fur);
     piece(this.head,'plushRound',22,-9,0,37,32,64,cream);
     if(this.mouth>.07)
@@ -338,6 +408,26 @@ export function stitchCookieCat(e:Enemy,time:number,p:CatStamp,motion?:import('.
   if(!rig) { rig=new CookieCatRig(); rigs.set(e,rig); }
   rig.pose(e,time,motion);
   rig.draw(e,p);
+}
+
+/**
+ * Extract real world-space BossSocketMap (paws, mouth, swinging jingle bell, ears, tail)
+ * from the posed CookieCatRig so BossVfxSystem aligns claw arcs, cookie volleys, and aroma rings.
+ */
+export function extractCookieCatSockets(
+  e:Enemy,
+  originX=e.x,
+  originY=e.y,
+  originZ=0,
+  visualScale=e.r*1.2,
+):BossSocketMap {
+  let rig=rigs.get(e);
+  if(!rig) {
+    rig=new CookieCatRig();
+    rigs.set(e,rig);
+    rig.root.updateMatrixWorld(true);
+  }
+  return rig.extractSockets(originX,originY,originZ,e.r/34,visualScale,e.aim);
 }
 
 

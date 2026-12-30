@@ -9,7 +9,7 @@ import OperatorTalentDossier from './OperatorTalentDossier';
 import GrowthProgress from './GrowthProgress';
 import type { CharacterXp } from '../game/character-xp';
 
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 
 const operatorBackground: Record<CharacterId, string> = {
   pilot:'空邮队最年轻的飞行员。运输机迫降后，小翼抱着最后一袋信跑到东灯塔，被黑帆船长抓住了。',
@@ -147,7 +147,7 @@ export function OperatorCarousel({ character, unlocked, talents, upgrades, xpVal
               <button type="button" className="tactical-char" key={candidate.id} data-operator
                 data-position={position} data-character={candidate.id} data-locked={unavailable} aria-pressed={active} onClick={() => select(candidate)}
                 onPointerMove={tilt} onPointerLeave={(event) => clearTilt(event.currentTarget)}>
-                <img src={operatorArt[candidate.id]} alt="" draggable={false} />
+                <PlushAvatar operator={candidate.id} alt="" draggable={false} />
                 <span className="char-holo-glare" aria-hidden="true" />
                 {unavailable && <span className="operator-lock"><span aria-hidden="true">🔒</span>{lockedLabel}</span>}
                 <span className="tactical-char-copy"><strong>{en ? operatorEN(candidate).name : candidate.name}</strong></span>

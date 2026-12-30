@@ -60,21 +60,21 @@ export function paintCoastalLandmarkGround(c:CanvasRenderingContext2D, id:'harbo
   const [x,y]=sites[id]!;
   c.save(); c.translate(x,y);
   if(id==='harbor'){
-    // Pearly coir over gray wool reads as a dry work pad, separate from the sea.
+    // Local quay stiches match the original green-grey harbor wool.
     c.rotate(-.09);
     c.beginPath();c.roundRect(-95,-72,190,144,[23,17,23,17]);
-    c.fillStyle='#4e60595e';c.fill();
+    c.fillStyle='#526c6240';c.fill();
     c.beginPath();c.roundRect(-92,-68,184,135,[21,16,21,16]);
-    c.fillStyle='#ae9b76';c.fill();
+    c.fillStyle='#8fa397';c.fill();
     c.beginPath();c.roundRect(-86,-63,172,124,[18,14,18,14]);c.clip();
     const wool=c.createLinearGradient(-61,-62,76,61);
-    wool.addColorStop(0,'#c0ae8b');wool.addColorStop(.56,'#a59574');wool.addColorStop(1,'#938469');
+    wool.addColorStop(0,'#9aae9f');wool.addColorStop(.56,'#8fa397');wool.addColorStop(1,'#859b8f');
     c.fillStyle=wool;c.fillRect(-90,-66,180,132);
     for(let row=0;row<15;row++){
-      c.strokeStyle=row%3===0?'#dfd2ac66':'#e1cc9c4d';c.lineWidth=row%3===0?2.6:1.6;
+      c.strokeStyle=row%3===0?'#cad6c35c':'#b7caba44';c.lineWidth=row%3===0?2.6:1.6;
       const b=row*8-57;
       c.beginPath();c.moveTo(-86,b);c.quadraticCurveTo(-18,b-3,86,b+1);c.stroke();
-      c.lineWidth=1.3;c.strokeStyle='#655e4a49';
+      c.lineWidth=1.3;c.strokeStyle='#5a77694d';
       for(let i=0;i<14;i++){
         const a=-88+i*13+(row%2)*5;
         c.beginPath();c.moveTo(a,b-2);c.lineTo(a+4,b+3);c.stroke();
@@ -83,9 +83,9 @@ export function paintCoastalLandmarkGround(c:CanvasRenderingContext2D, id:'harbo
     // Short inset dock lashings: no open/closed loop or objective-shaped decal.
     c.lineCap='round';
     for(const side of [-1,1]){
-      c.strokeStyle='#685b4966';c.lineWidth=5;
+      c.strokeStyle='#4f72666a';c.lineWidth=5;
       c.beginPath();c.moveTo(70*side,-34);c.bezierCurveTo(54*side,-18,82*side,-3,69*side,20);c.stroke();
-      c.strokeStyle='#e3cea177';c.lineWidth=1.9;c.setLineDash([2,4]);c.stroke();c.setLineDash([]);
+      c.strokeStyle='#d8e3c973';c.lineWidth=1.9;c.setLineDash([2,4]);c.stroke();c.setLineDash([]);
     }
   } else {
     // Soft crescent seams are depressions in the sand-colored cloth, not cover.
@@ -341,22 +341,76 @@ export function drawLandmark(id:RaidMapId, px:number, py:number,
       break;
     }
     case 'bedroom': {
-      // Dollhouse with a scale-appropriate folded quilt roof and embroidered stars.
-      const berry='#a94f76', purple='#6a4f92', mint='#72a796';
-      part('block',0,0,7,80,14,66,ink);
-      part('block',0,0,30,71,41,58,purple);
-      part('block',0,32,24,23,29,5,ink);
-      part('smooth',0,35,9,23,10,10,cream);
-      for (const s of [-1,1]) {
-        part('smooth',s*18,0,59,46,12,72,s<0?berry:'#cd718c',-s*.57);
-        part('block',s*22,35,33,16,19,4,cream);
-        part('block',s*22,38,34,11,13,4,mint);
-        part('block',s*22,40,34,2,13,2,cream);
-        part('block',s*22,40,34,10,2,2,cream);
+      // An actual little sewn Christmas dollhouse, not a purple cuboid.
+      // The 80x66 original collider/inspection point stays exactly as authored.
+      const oat='#edcfaa', warm='#d8ad8c', plum='#945274', roof='#a95773';
+      const sage='#729b91', dark='#684559', flax='#f9e3be', brass='#dfb36e';
+      // Upholstered wooden toy base with a low rounded edge and continuous hem.
+      part('smooth',0,0,4.5,81,9,67,'#82624e');
+      part('block',0,0,10,75,9,61,warm);
+      part('block',0,0,34,72,47,59,oat);
+      part('block',0,0,51,73,7,61,flax);
+      // Fill the gable all the way to the ridge. The stacked narrow felt
+      // courses make a triangular wall behind the real inclined roof panels.
+      for(let i=0;i<6;i++) {
+        const width=67-i*10;
+        part('block',0,0,56+i*4.6,width,5.5,58,i%2?oat:warm);
       }
-      part('block',22,-14,66,12,30,13,berry);
-      for(let j=0;j<5;j++)part('block',(j-2)*13,36,52,6,2,2,cream,-.14);
-      part('smooth',0,37,52,12,12,5,sun);
+      // Two joined roof slopes with smaller rounded textile quilt courses.
+      for(const side of [-1,1]) {
+        const roll=-side*.57;
+        part('smooth',side*20.5,0,69,51,9.5,75,plum,roll);
+        part('block',side*20.5,0,72,49,5.5,74,roof,roll);
+        for(let i=0;i<4;i++){
+          const y=-27+i*18;
+          part('smooth',side*20.5,y,74,46,4.4,14,i%2?'#c47991':'#b56885',roll);
+          part('smooth',side*37.2,y,63,7,6,14,'#c98c9d',roll);
+        }
+        // Soft bound eaves and front seams, not projecting roof slabs.
+        part('smooth',side*42,0,58.2,8,7.8,77,flax,roll);
+        for(const u of [11,22,33]) {
+          const z=85-u*.64;
+          part('smooth',side*u,37,z,7,3.6,3.7,flax,-side*.57);
+        }
+      }
+      part('smooth',0,0,84,10,8.5,75,'#d99ba7');
+      part('smooth',0,0,84.5,3.5,3,75,flax);
+      // Front door has a real arched felt frame, inset panels and brass knob.
+      part('block',0,30.5,25,23,29,5,dark);
+      part('smooth',0,31,39,23,16,5,dark);
+      part('block',0,33.5,24,17,25,3.5,sage);
+      part('smooth',0,34,36.3,17,13,4,sage);
+      part('block',0,35.5,23,2,22,1.8,'#9db8a0');
+      part('smooth',5.7,37,25,4.6,4.6,3.8,brass);
+      part('smooth',0,35,8,27,4.8,12,warm);
+      // Padded joined window surrounds with inset glass and a little sill.
+      for(const side of [-1,1]){
+        part('block',side*24,30.7,32,18,20,5,dark);
+        part('smooth',side*24,33,32,16,18,4,flax);
+        part('block',side*24,35,32,11.5,13.5,3,'#85aaa7');
+        part('block',side*24,37,32,1.6,12,1.4,flax);
+        part('block',side*24,37,32,10.8,1.6,1.4,flax);
+        part('smooth',side*24,36,21.5,19,4.5,8,warm);
+        // Narrow, softly rolled side window set into the original wall.
+        part('block',side*36.8,0,34,5,21,21,dark);
+        part('smooth',side*39,0,34,4,18,19,flax);
+        part('block',side*40.8,0,34,2.5,12,13,'#85aaa7');
+        part('block',side*42,0,34,1.5,11,1.6,flax);
+        part('block',side*42,0,34,1.5,1.6,12,flax);
+      }
+      // A small attic medallion and chimney complete the recognizable house.
+      part('smooth',0,31.7,64,18,18,5,flax);
+      part('smooth',0,34.5,64,12.7,12.7,3.5,sage);
+      part('smooth',0,37,64,9,2.6,2.2,brass);
+      part('smooth',0,37,64,2.6,9,2.2,brass);
+      part('block',24,-15,78,12,27,14,plum);
+      part('block',24,-15,90,16,6,17,warm);
+      part('smooth',24,-15,94,17,5,18,flax);
+      // Tiny stitched stars, not high-contrast random grit.
+      for(const side of [-1,1]){
+        part('smooth',side*29,33.9,48,9,2.7,2.2,brass);
+        part('smooth',side*29,34.5,48,2.7,9,2.2,brass);
+      }
       break;
     }
     case 'skerries': {

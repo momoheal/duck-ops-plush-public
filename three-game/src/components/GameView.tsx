@@ -1,6 +1,8 @@
 import './raid-responsive.css';
 import { millFlowSound, millPhase, millWheelAngle } from '../game/mill-branch';
 import { frameLimit, frames } from '../game/frameBudget';
+import { buildSceneSounds, nearestSceneSound, roofAt, type SceneSound } from '../game/scene-audio';
+import { coastalWaterGain, hasCoastalWater } from '../game/soundscape';
 import { LASER_WEAPONS, THROWABLE_IDS } from '../game/data';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Game, type RaidResult } from '../game/game';
@@ -42,8 +44,12 @@ interface Props {
   onDeployFrame: (ready: boolean) => void;
 }
 
+type LightWorldRendererCtor = new (canvas: HTMLCanvasElement, light?: boolean) => WorldRenderer3D;
+const createWorldRenderer = (canvas: HTMLCanvasElement, light?: boolean) =>
+  new (WorldRenderer3D as unknown as LightWorldRendererCtor)(canvas, light);
+
 const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
-  const worldRef = useRef<HTMLCanvasElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [worldError, setWorldError] = useState(false);
   const gameRef = useRef<Game | null>(null);
@@ -62,7 +68,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
   useEffect(() => {
     screenRef.current = props.screen;
-    if (props.screen !== 'playing') props.sfx.stopFieldAudio();
+    if (props.screen !== 'playing') props.sfx.stopFieldAudio(props.screen === 'gameover');
     const inp = inputRef.current;
     if (inp) {
       inp.reset();
@@ -73,9 +79,20 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
   useEffect(() => {
     const canvas = canvasRef.current!;
+    const host = worldRef.current!;
+    function newSurface() {
+      const el = document.createElement('canvas');
+      el.className = 'pointer-events-none fixed inset-0 block h-full w-full';
+      el.setAttribute('aria-hidden', 'true');
+      return el;
+    }
+    let surface = newSurface();
     let world: WorldRenderer3D;
+    let attempts = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    host.replaceChildren(surface);
     try {
-      world = new WorldRenderer3D(worldRef.current!);
+      world = createWorldRenderer(surface);
     } catch (error) {
       console.error('Failed to initialize Three.js', error);
       setWorldError(true);
@@ -123,6 +140,33 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
     let raf = 0;
     let last = performance.now();
+    // Coast geometry contains hundreds of water strips: re-evaluate only on
+    // actual listener movement (and always silence roofed interior positions).
+    let coastMemo:{map:Game['map']; x:number;y:number;gain:number}|null=null;
+    const fieldWater=()=>{
+      const p=game.player,m=game.map;
+      if(!hasCoastalWater(game.mapId)){coastMemo=null;return 0;}
+      if(m.floors.some(f=>f.roofed&&p.x>=f.x&&p.x<=f.x+f.w&&p.y>=f.y&&p.y<=f.y+f.h)){coastMemo=null;return 0;}
+      if(!coastMemo||coastMemo.map!==m||(p.x-coastMemo.x)**2+(p.y-coastMemo.y)**2>=64){
+        coastMemo={map:m,x:p.x,y:p.y,gain:coastalWaterGain(game.mapId,m,p.x,p.y)};
+      }
+      return coastMemo.gain;
+    };
+    let sceneMap:Game['map']|null=null,sceneSources:SceneSound[]=[];
+    let nextSceneCheck=0,sceneRoom:ReturnType<typeof roofAt>;
+    let currentScene:ReturnType<typeof nearestSceneSound>;
+    const getSceneSound=(now:number,room:ReturnType<typeof roofAt>)=>{
+      if(sceneMap!==game.map){
+        sceneMap=game.map;sceneSources=buildSceneSounds(game.mapId,game.map,game.worldInteractions?.points??[]);
+        nextSceneCheck=0;currentScene=undefined;
+      }
+      if(now>=nextSceneCheck||sceneRoom!==room){
+        sceneRoom=room;
+        currentScene=nearestSceneSound(sceneSources,room,game.player.x,game.player.y);
+        nextSceneCheck=now+100;
+      }
+      return currentScene;
+    };
     let firstFrame = true;
     // Music stays in combat mode briefly after the last threat, so it doesn't flip-flop.
 
@@ -155,6 +199,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
           needsDeployFrame.current = false;
           let ready = false;
           try {
+            if (world.contextLost()) restoreSurface();
             world.render(game);
             renderer.renderOverlay(game, input, 'menu', dt, project);
             // Prepare only the chosen raid bed behind the existing load screen, without playing.
@@ -163,6 +208,17 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
           } catch (error) {
             console.error('First raid frame failed', error);
           }
+          if (!ready && world.contextLost() && attempts < 2) {
+            clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+              if (screenRef.current === 'deploying') {
+                needsDeployFrame.current = true;
+                wake();
+              }
+            }, ++attempts * 450);
+            return;
+          }
+          attempts = 0;
           propsRef.current.onDeployFrame(ready);
         }
         return;
@@ -170,20 +226,21 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       if(scr==='playing'&&!changed)world.samplePacing(dt,frameLimit);
       const step = Math.min(dt, 1 / 30);
       const t0 = performance.now();
-      if (scr === 'playing') game.update(step);
+      if (scr === 'playing') { game.sfx.cast.field(game); game.update(step); }
       else if (scr === 'menu') game.updateDemo(step);
       if (scr === 'playing' && !game.training && !game.ended && game.mode === 'raid' && game.mapId === 'spool' && game.map.w === 2848) {
         const {x,y}=game.player;
         const sound=millFlowSound(x,y);
         const phase=millPhase(game.map);
         const angle=phase===2&&!reducedMotion.matches ? millWheelAngle(game.realT,phase) : null;
-        game.sfx.updateMillAudio(sound.distance,sound.x,angle);
+        game.sfx.updateMillAudio(game.mapId,sound.distance,sound.x,angle);
       } else game.sfx.stopMillAudio();
       const t1 = performance.now();
 
       // --- background music: react to the current scene ---
       const music = propsRef.current.music;
       music.update(dt);
+      music.setFocus(scr === 'playing' ? game.sfx.focusGain : 1);
       if (scr === 'playing' || scr === 'gameover') {
         const p = game.player;
         const nearbyThreat = game.enemies.some((e) =>
@@ -193,9 +250,11 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
         else combatHold.current = Math.max(0, combatHold.current - dt);
         const extracting = (!!game.exZone && game.exProg > 0) || (game.ended && game.outcome === 'extract');
         const bossType = game.boss && !game.boss.dead ? game.boss.type : null;
-        if(scr==='playing'&&!game.training&&!game.ended&&game.mode==='raid')
-          game.sfx.updateMapSoundscape(game.mapId,combatHold.current>0,extracting);
-        else game.sfx.stopMapAudio();
+        if(scr==='playing'&&!game.training&&!game.ended&&game.mode==='raid'){
+          const room=roofAt(game.map,p.x,p.y);
+          game.sfx.updateMapSoundscape(game.mapId,combatHold.current>0,extracting,fieldWater(),!!room);
+          game.sfx.updateSceneAudio(game.mapId,getSceneSound(now,room),combatHold.current>0||extracting,p.x);
+        }else game.sfx.stopMapAudio();
         music.play(trackFor(game.mode, game.mapId, bossType, combatHold.current > 0, extracting));
       } else if (scr === 'menu') {
         music.play('menu');
@@ -249,7 +308,33 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
       } else wake();
     };
     const onRestore = () => { dirty=true; wake(); };
-    worldRef.current?.addEventListener('webglcontextrestored', onRestore);
+    function restoreSurface() {
+      const next = newSurface();
+      const old = world;
+      let nextWorld: WorldRenderer3D | undefined;
+      try {
+        nextWorld = createWorldRenderer(next, true);
+        const rect = canvas.getBoundingClientRect();
+        nextWorld.resize(rect.width, rect.height);
+        if (nextWorld.contextLost()) throw new Error('WebGL still unavailable');
+      } catch (err) {
+        nextWorld?.dispose();
+        throw err;
+      }
+      surface.removeEventListener('webglcontextrestored', onRestore);
+      host.replaceChildren(next);
+      surface = next;
+      world = nextWorld;
+      surface.addEventListener('webglcontextrestored', onRestore);
+      Object.assign(perf, {
+        staticCache: world.staticCacheMetrics,
+        wheat: world.wheatMetrics,
+        dirtyUpload: world.uploadMetrics,
+        treeCache: world.treeCacheMetrics,
+      });
+      try { old.dispose(); } catch (err) { console.warn('Old renderer cleanup', err); }
+    }
+    surface.addEventListener('webglcontextrestored', onRestore);
     document.addEventListener('visibilitychange', onVis);
     const onBlur = () => {
       game.sfx.stopFieldAudio();
@@ -262,7 +347,8 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
     return () => {
       cancelAnimationFrame(raf);
       wakeRef.current=null;
-      worldRef.current?.removeEventListener('webglcontextrestored', onRestore);
+      clearTimeout(retryTimer);
+      surface.removeEventListener('webglcontextrestored', onRestore);
       canvasResize.disconnect();
       densityQuery?.removeEventListener('change', watchDensity);
       window.removeEventListener('resize', resize);
@@ -324,7 +410,7 @@ const GameView = forwardRef<GameHandle, Props>(function GameView(props, ref) {
 
   return (
     <>
-      <canvas ref={worldRef} aria-hidden="true" className="pointer-events-none fixed inset-0 block h-full w-full" />
+      <div ref={worldRef} aria-hidden="true" style={{ display: 'contents' }} />
       <canvas ref={canvasRef} className="fixed inset-0 block h-full w-full touch-none select-none" />
       {worldError && (
         <div role="alert" className="fixed inset-0 z-[100] grid place-items-center bg-[#0d0f12] p-6 text-center text-white">

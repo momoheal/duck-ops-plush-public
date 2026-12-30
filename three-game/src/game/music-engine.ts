@@ -64,6 +64,7 @@ export class MusicEngine {
   private players: Player[] = [];
   private current: MusicKey | null = null;
   private volume = 1;
+  private focus = 1;
   private muted = false;
   private paused = false;
   private suspendedAt: number | null = null;
@@ -77,7 +78,7 @@ export class MusicEngine {
         if (!AC) return;
         const ctx = new AC();
         const master = ctx.createGain();
-        master.gain.value = this.paused || this.muted ? 0 : MIX * this.volume;
+        master.gain.value = this.paused || this.muted ? 0 : MIX * this.volume * this.focus;
         this.room = orchestra(ctx, master);
         this.ctx = ctx;
         this.master = master;
@@ -99,6 +100,14 @@ export class MusicEngine {
     this.applyMaster();
   }
 
+  /** Transient mix attenuation, independent of the persisted user volume. */
+  setFocus(gain: number) {
+    const focus = Number.isFinite(gain) ? Math.min(1, Math.max(.5, gain)) : 1;
+    if (focus === this.focus) return;
+    this.focus = focus;
+    this.applyMaster();
+  }
+
   setPaused(p: boolean) {
     if (this.paused === p) return;
     this.paused = p;
@@ -108,7 +117,7 @@ export class MusicEngine {
   private applyMaster() {
     if (!this.ctx || !this.master) return;
     const now = this.ctx.currentTime, quiet = this.muted || this.paused;
-    fade(this.master.gain, now, quiet ? 0 : MIX * this.volume, .095);
+    fade(this.master.gain, now, quiet ? 0 : MIX * this.volume * this.focus, .095);
     if (quiet && this.suspendedAt === null) this.suspendedAt = now;
     if (!quiet && this.suspendedAt !== null) {
       // Re-enter on a complete bar: the old long notes expired while muted.

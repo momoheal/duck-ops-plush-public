@@ -6,7 +6,7 @@ import type { SaveData } from '../game/storage';
 import { squadEligible, squadRescueCount, squadRoster, squadUnlocked, SUPPORT, SQUAD_LIMIT, SQUAD_RESCUE_TOTAL } from '../game/squad';
 import { translate, useLocale } from '../i18n';
 import LobbyDialog from './LobbyDialog';
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 import './squad.css';
 
 const zones = RAID_MAPS.filter(m => squadEligible(m.id));
@@ -41,7 +41,7 @@ export default function SquadPicker({ save, mapId, onConfirm }: {
       aria-label={title + (saved.length ? ' · ' + saved.map(name).join(' / ') : '')} onClick={() => setDraft(saved)}>
       <strong>{title}</strong>
       {available && [0,1].map(i => saved[i]
-        ? <img key={i} alt={name(saved[i])} src={operatorArt[saved[i]]} />
+        ? <PlushAvatar key={i} alt={name(saved[i])} operator={saved[i]} />
         : <span key={i} aria-hidden="true">+</span>)}
       {!available && !!saved.length && <small>{en ? 'Standby' : '战友待命'}</small>}
     </button>
@@ -63,7 +63,7 @@ export default function SquadPicker({ save, mapId, onConfirm }: {
             return <button type="button" key={id} data-mate={id} data-leader={captain}
               disabled={locked || captain || (full && selected === -1)} aria-pressed={selected !== -1}
               onClick={() => setDraft(selected === -1 ? [...draft, id] : draft.filter(c => c !== id))}>
-              <img src={operatorArt[id]} alt="" draggable={false} />
+              <PlushAvatar operator={id} alt="" draggable={false} />
               <strong>{name(id)}</strong>
               <small>{state}</small>
               <span>{!captain && !locked ? (en ? 'Link +' + link + '% · Cover ' + guard + '%' : '联击 +' + link + '% · 分担 ' + guard + '%') : null}</span>

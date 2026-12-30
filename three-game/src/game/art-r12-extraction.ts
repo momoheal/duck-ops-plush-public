@@ -34,7 +34,7 @@ const stitchAngles = [-2.72, -2.19, -1.00, -.41, .45, 1.02, 2.12, 2.70].map(
 const clampProgress = (n: number) => !Number.isFinite(n) ? 0 : Math.min(1, Math.max(0, n));
 
 export function stampExtractionR12(stamp: Stamp, mapId: string, x: number, y: number, r: number,
-  active: boolean, progress: number, threadgate: boolean) {
+  active: boolean, progress: number, threadgate: boolean, onHelipad = false) {
   if (r <= 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r)) return;
   const [base, thread, accent] = Object.prototype.hasOwnProperty.call(swatches, mapId) ? swatches[mapId] : fallback;
   const live = active ? clampProgress(progress) : 0;
@@ -57,6 +57,8 @@ export function stampExtractionR12(stamp: Stamp, mapId: string, x: number, y: nu
   for (const {u,v,turn} of stitchAngles) {
     stamp('plushPanel', x+u*r*.82, y+v*r*.82, .60, r*.105, .28, r*.024, hem, turn);
   }
+  // On helipad extraction zones, leave the painted "H" marking completely unobstructed.
+  if (onHelipad) return;
   const py = y + r * .37;
   stamp('plushPanel', x, py, .37, r*.53, .62, r*.224, cloth);
   stamp('plushPanel', x, py, .68, r*.476, .16, r*.176, thread);

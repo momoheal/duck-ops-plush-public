@@ -22,9 +22,9 @@ export const PROJECTILES = {
 } satisfies Record<string, { length: number; width: number; outline: Point[] }>;
 
 export type ProjectileShape = keyof typeof PROJECTILES;
-export const PROJECTILE_EDGE = '#bd4933';
-export const PROJECTILE_CORE = '#fff0ad';
-export const PROJECTILE_INNER = .76;
+export const PROJECTILE_EDGE = '#ff8c33';
+export const PROJECTILE_CORE = '#fffbe6';
+export const PROJECTILE_INNER = .78;
 
 export interface ProjectileVisual {
   x: number; y: number; z?: number; vx: number; vy: number;
@@ -37,8 +37,8 @@ export interface ProjectileVisual {
 
 export function projectileFrame(b: ProjectileVisual, zoom: number) {
   const profile = PROJECTILES[b.shape];
-  const size = Math.min(1.45, Math.max(.8, b.w / 2.8, .95 / Math.max(.5, zoom))) * (b.crit ? 1.25 : 1);
+  const size = Math.min(1.5, Math.max(.85, b.w / 2.6, .96 / Math.max(.5, zoom))) * (b.crit ? 1.28 : 1);
   const trail = b.ox === undefined || b.oy === undefined ? 0
-    : Math.min(Math.hypot(b.x - b.ox, b.y - b.oy), Math.hypot(b.vx, b.vy) * .014, b.crit ? 30 : 22);
+    : Math.min(Math.hypot(b.x - b.ox, b.y - b.oy), Math.hypot(b.vx, b.vy) * .036, b.crit ? 56 : 40);
   return { angle: Math.atan2(b.vy, b.vx), length: profile.length * size, width: profile.width * size, trail };
 }

@@ -12,6 +12,8 @@ const STORAGE_KEY = 'duckops3d-locale';
 const DEFAULT_LOCALE: Locale = import.meta.env.MODE === 'english' ? 'en' : 'zh';
 
 const ENTRIES: [string, string][] = [
+  ['南岸转运棚', 'South Freight Transfer Shed'], ['南岸装卸坪', 'South Loading Apron'], ['东岸装卸坪', 'East Loading Apron'], ['成品整理间', 'Finishing Hall'], ['南侧运转仓', 'South Transit Store'], ['南侧包装库', 'South Packing Store'], ['南侧货运坪', 'South Freight Yard'], ['成品装配坪', 'Finishing Apron'],
+  ['花园茶屋','Garden Tea House'], ['东街小铺','East Market Shop'], ['东岸货仓','Eastern Freight Shed'], ['东联装配间','East Assembly Hall'], ['邮航检修机库','Postal Service Hangar'], ['冬巡补给屋','Winter Patrol Shelter'], ['糖果茶会厅','Candy Tea Pavilion'],
   ['击败胖团 · 从星线门撤离','Defeat Chonk · Extract through the Threadgate'],
   ['东灯塔救小翼 · 北灯岛挑战黑帆船长','Rescue Wing at East Lighthouse · Defeat Black Sail at North Beacon'],
   ['伙伴被困在缝影鬼屋 · 沿星星地毯去营救','A buddy is trapped in the haunted house · Follow the star rug'],
@@ -368,7 +370,7 @@ const ENTRIES: [string, string][] = [
   ['御花园北门', 'Royal Garden North Gate'], ['宝库东廊', 'East Vault Passage'],
   ['王家西宝库', 'West Royal Vault'], ['王家东宝库', 'East Royal Vault'], ['御花园', 'Royal Garden'],
   // Core UI and raid language
-  ['鸭鸭快撤！', 'Quackhaul'], ['搜 · 打 · 撤', 'Loot · Fight · Extract'],
+  ['鸭鸭鸭行动', 'Quackhaul'], ['搜 · 打 · 撤', 'Loot · Fight · Extract'],
   ['搜刮物资，活着撤离', 'Loot gear and make it out alive'], ['行动开始 · 搜刮物资，活着撤离', 'Raid started · Loot gear and make it out alive'],
   ['行动', 'Raid'], ['战区', 'Zone'], ['地图标记 ·', 'Map markers ·'], ['选择战区', 'Select Zone'], ['当前战区', 'Current Zone'],
   ['撤离点', 'Extraction Point'], ['撤离', 'Extract'], ['正式撤离', 'successful extractions'], ['撤离成功', 'Extraction successful'],
@@ -586,6 +588,7 @@ const ENTRIES: [string, string][] = [
   ['荒原皮卡', 'Wasteland Pickup'],
   ['巡卫轿车', 'Patrol Sedan'],
   ['迅影轿车', 'Swift Shadow Sedan'],
+  ['扣扣巴士', 'Buttonline Mini Bus'], ['针线邮递车', 'Thimble Post Van'], ['刺果甲虫车', 'Bramble Beetle'],
   ['机炮', 'Autocannon'],
   ['炮弹', 'Shells'],
   ['对空射击', 'Anti-air fire'],

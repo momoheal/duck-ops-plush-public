@@ -1,6 +1,6 @@
 import type { CharacterId } from './data';
 
-export type HeroGesture = 'idle' | 'move' | 'search' | 'heal' | 'reload' | 'swap';
+export type HeroGesture = 'idle' | 'move' | 'search' | 'heal' | 'reload' | 'swap' | 'extract';
 export interface HeroMotionInput {
   id: CharacterId;
   dt: number;
@@ -15,11 +15,19 @@ export interface HeroMotionInput {
 }
 
 interface WingPose { forward: number; inwards: number; lift: number; pitch: number; yaw: number }
+export interface FootPose { fwd: number; lift: number; splay?: number }
 export interface HeroPose {
   gesture: HeroGesture;
   lean: number; squash: number; headYaw: number; headDip: number;
   handDip: number; handBack: number;
   left: WingPose; right: WingPose;
+  bodyPitch?: number;
+  bodyRoll?: number;
+  headRoll?: number;
+  footL?: FootPose;
+  footR?: FootPose;
+  tailWag?: number;
+  tailLift?: number;
 }
 
 const clamp = (v: number, lo=0, hi=1) => Math.min(hi,Math.max(lo,v));

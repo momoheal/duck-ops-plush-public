@@ -6,6 +6,7 @@ import { addReefBranch } from './reef-branch';
 import { placeLandmark } from './east-landmarks';
 import { clearAuthoredDoorApproaches } from './door-clearance';
 import { districtGeometry } from './raid-districts';
+import { finalEastRealm } from './east-realms';
 import { polishRoadContours } from './road-contours';
 import { addCacheRoute } from './trail-caches';
 import { buildBedroom } from './bedroom-map';
@@ -97,6 +98,7 @@ export interface SceneryProp {
       | 'outpost_aav' | 'outpost_btr' | 'range_howitzer' | 'range_antiair'
       | 'range_t90' | 'range_leopard2' | 'range_challenger2' | 'range_type99' | 'range_k2'
       | 'drive_f150' | 'drive_silverado' | 'drive_crown_vic' | 'drive_charger'
+      | 'drive_buttonline' | 'drive_thimble_post' | 'drive_bramble_beetle'
       // 金砂绿洲（沙漠）：毛绒仙人掌、毛毡金字塔、狮身人面像、绿洲帐篷、棕榈
       | 'cactus_plush' | 'sand_dune_plush' | 'pyramid_plush' | 'sphinx_plush' | 'oasis_tent' | 'palm_plush'
       // 绒云乐园（游乐场）：巨型毛绒玩具、棉花糖摊与糖果摊
@@ -210,7 +212,7 @@ const ISLAND_VEHICLES: readonly VehicleSpot[] = [
 // 单独一份常量而不并进 ISLAND_VEHICLES，是因为 addIslandFields 会把 ISLAND_VEHICLES 当成
 // r65 的「田块避让点」，保持它不变就不会影响农田判定。
 const ISLAND_PARKING_VEHICLES: readonly VehicleSpot[] = [
-  { kind: 'pickupF150', x: 1357, y: 1355, heading: -Math.PI / 2, paint: '#ae8159' },
+  { kind: 'thimblePostVan', x: 1357, y: 1355, heading: -Math.PI / 2, paint: '#c87969' },
   { kind: 'sedanCrownVic', x: 1483, y: 1355, heading: -Math.PI / 2, paint: '#8c8b81' },
   { kind: 'sedanCharger', x: 1357, y: 1474, heading: Math.PI / 2, paint: '#b9584b' },
   { kind: 'pickupSilverado', x: 1483, y: 1474, heading: Math.PI / 2, paint: '#6a5550' },
@@ -220,7 +222,7 @@ const RAID_MAP_DEFS: readonly RaidMapDef[] = [
   { id: 'island', name: '鸭鸭镇', requiredExtracts: 0, theme: '农场与军事基地', loot: '通用补给、军械和保险箱', boss: 'goose', weaponCacheBonus: ['m1911', 'revolver'], difficulty: '入门', build: () => withDriveableVehicles(buildMap(), [...ISLAND_VEHICLES, ...ISLAND_PARKING_VEHICLES], { characterId:'chick', x:1336, y:1104 }) },
   { id: 'harbor', name: '盐雾货港', requiredExtracts: 1, theme: '水道、装卸场与集装箱', loot: '码头补给、武器箱和船长航海日志', boss: 'harborBoss', weaponCacheBonus: ['s12k'], difficulty: '普通', build: () => withDriveableVehicles(buildHarbor(), [
     { kind: 'pickupSilverado', x: 665, y: 615, heading: -Math.PI / 2, paint: '#a69a7c' },
-    { kind: 'sedanCharger', x: 851, y: 1546, heading: Math.PI / 2, paint: '#5d4142' },
+    { kind: 'brambleBeetle', x: 851, y: 1546, heading: Math.PI / 2, paint: '#dba750' },
   ], { characterId:'gull', x:2670, y:495 }) },
   { id: 'foundry', name: '赤炉工厂', requiredExtracts: 3, theme: '铸造线、炉前广场与控制室', loot: '控制室机箱、保险箱和封存炉芯', boss: 'foundryBoss', weaponCacheBonus: ['mini14', 'm79'], difficulty: '困难', build: () => withDriveableVehicles(buildFoundry(), [
     { kind: 'sedanCrownVic', x: 745, y: 1520, heading: 0, paint: '#8c8b81' },
@@ -229,7 +231,7 @@ const RAID_MAP_DEFS: readonly RaidMapDef[] = [
   { id: 'playland', name: '绒云乐园', requiredExtracts: 4, theme: '毛绒玩具游乐场、缝影鬼屋与云轨过山车', loot: '毛绒箱、糖果补给与纽扣冠', boss: 'teddyBear', weaponCacheBonus: ['teddy'], difficulty: '游乐 · 熊掌震场', build: () => withDriveableVehicles(buildPlayland(), [
     { kind: 'sedanCrownVic', x: 136, y: 1574, heading: -Math.PI / 2, paint: '#a3b9aa' },
     { kind: 'sedanCharger', x: 270, y: 1697, heading: Math.PI / 2, paint: '#bda2c9' },
-    { kind: 'pickupF150', x: 404, y: 1574, heading: -Math.PI / 2, paint: '#e8a7b8' },
+    { kind: 'buttonlineBus', x: 404, y: 1574, heading: -Math.PI / 2, paint: '#a36691' },
   ], { characterId:'hamster', x:2700, y:402 }) },
   { id: 'hatchery', name: '腐叶孵化场', requiredExtracts: 5, theme: '金羽步行街、八间商铺与鸭后别墅', loot: '巢穴补给、冰风 MP9 与鸭后金蛋', boss: 'broodQueen', difficulty: '精英 · 持续召怪', build: () => withDriveableVehicles(buildHatchery(), [], { characterId:'scout', x:915, y:1025 }) },
   { id: 'desert', name: '金砂绿洲', requiredExtracts: 6, theme: '沙漠绿洲、金字塔与狮身人面像', loot: '法老宝库、绿洲补给与圣甲虫', boss: 'pharaohFalcon', weaponCacheBonus: ['dusthowl'], difficulty: '精英 · 烈日法阵', build: () => withDriveableVehicles(buildDesert(), [
@@ -339,7 +341,7 @@ export const RAID_MAPS: readonly RaidMapDef[] = RAID_MAP_DEFS.map(def => ({
     const completed = def.id === 'spool' ? addMillBranch(dressed, F_MOVE)
       : def.id === 'skerries' ? addSkerriesBeaches(addAviationIsland(addReefBranch(dressed),F_MOVE|F_BULLET|F_SIGHT,F_VEHICLE_BANK))
         : districtGeometry(dressed,def.id,F_MOVE);
-    return polishRoadContours(completed,def.id);
+    return finalEastRealm(polishRoadContours(completed,def.id),def.id,F_MOVE,propBox);
   },
 }));
 
@@ -3393,7 +3395,7 @@ function buildVehicleRange(): GameMap {
     { kind: 'antiair', x: 2300, y: 1510, heading: -Math.PI / 2 },
     { kind: 'pickupF150', x: 760, y: 1280, heading: Math.PI / 2, paint: '#496579' },
     { kind: 'pickupSilverado', x: 1760, y: 1890, heading: Math.PI / 2, paint: '#7c6b50' },
-    { kind: 'sedanCrownVic', x: 2110, y: 1870, heading: Math.PI / 2, paint: '#d0d0c4' },
+    { kind: 'brambleBeetle', x: 2110, y: 1870, heading: Math.PI / 2, paint: '#dba750' },
     { kind: 'sedanCharger', x: 2450, y: 1870, heading: Math.PI / 2, paint: '#6c4844' },
   ];
   const props: SceneryProp[] = [

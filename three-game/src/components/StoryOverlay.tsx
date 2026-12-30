@@ -6,7 +6,7 @@ import { chapterEnding } from '../game/chapter-endings';
 import { portraitArtFor } from '../game/cg-portrait-art';
 import { getCharacter } from '../game/data';
 import type { RescueId } from '../game/rescue';
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 import { chapterKeepsake } from '../game/home-keepsakes';
 import { supplyIcon } from '../game/supply-icons';
 import { campaignStory } from '../game/bedroom-campaign-story';
@@ -245,7 +245,7 @@ function StoryBook({ pages, onFinish, action, onEpilogue }: {
             {(['duck', page.dialogue.buddy] as const).map((id, i) => {
               const name = getCharacter(id).name;
               return <div key={id} className="postcard-reply">
-                <img src={operatorArt[id]} alt="" draggable={false} />
+                <PlushAvatar operator={id} alt="" draggable={false} />
                 <span><b>{loc ? translate(name) : name}</b>{i ? page.dialogue!.reply : page.dialogue!.sunny}</span>
               </div>;
             })}

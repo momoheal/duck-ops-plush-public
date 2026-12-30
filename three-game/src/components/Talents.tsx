@@ -12,7 +12,7 @@ import { operatorEN, talentEN, upgradeEN, upgradeValueEN } from '../game/operato
 import { translate, useLocale } from '../i18n';
 import { weaponIconDataUrl } from '../game/gear-icons';
 import LobbyDialog from './LobbyDialog';
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 import TalentPatch, { talentPatch } from './TalentPatch';
 import './talent-loom.css';
 import GrowthProgress from './GrowthProgress';
@@ -179,7 +179,7 @@ export default function Talents({ save, initialCharacter, onAction, onClose }: {
               </g>)}
             </svg>
             <label className="loom-root" htmlFor="loom-character">
-              <img alt="" src={operatorArt[character]}/>
+              <PlushAvatar alt="" operator={character}/>
               <span>{rescued ? 'Lv.'+xp.level : l('未营救','Locked')}</span>
               <b>{operatorName}</b>
             </label>

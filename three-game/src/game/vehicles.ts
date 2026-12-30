@@ -2,7 +2,8 @@ import type { EnemyType } from './data';
 
 export type VehicleKind = 'tank' | 'range_t90' | 'range_leopard2' | 'range_challenger2' | 'range_type99' | 'range_k2'
   | 'aav' | 'btr' | 'fighter' | 'transport' | 'howitzer' | 'antiair' | 'gunshipHelicopter'
-  | 'pickupF150' | 'pickupSilverado' | 'sedanCrownVic' | 'sedanCharger';
+  | 'pickupF150' | 'pickupSilverado' | 'sedanCrownVic' | 'sedanCharger'
+  | 'buttonlineBus' | 'thimblePostVan' | 'brambleBeetle';
 
 export type MainBattleTankKind = 'tank' | 'range_t90' | 'range_leopard2' | 'range_challenger2' | 'range_type99' | 'range_k2';
 
@@ -11,7 +12,8 @@ export const isMainBattleTank = (kind: VehicleKind): kind is MainBattleTankKind 
   || kind === 'range_challenger2' || kind === 'range_type99' || kind === 'range_k2';
 
 export function isCivilianVehicle(kind: VehicleKind) {
-  return kind === 'pickupF150' || kind === 'pickupSilverado' || kind === 'sedanCrownVic' || kind === 'sedanCharger';
+  return kind === 'pickupF150' || kind === 'pickupSilverado' || kind === 'sedanCrownVic' || kind === 'sedanCharger'
+    || kind === 'buttonlineBus' || kind === 'thimblePostVan' || kind === 'brambleBeetle';
 }
 
 export function vehicleRamDamage(kind: VehicleKind) {
@@ -59,6 +61,7 @@ export interface Vehicle extends VehicleSpot {
   bombCd: number;
   propeller: number;
   rocketBurstShot?: number;
+  mgBurstCount?: number;
   hp: number;
   maxHp: number;
   tank?: TankCondition;
@@ -84,7 +87,7 @@ export const VEHICLES = {
   aav: { name: '履带两栖装甲车', movement: 'ground', hp: 235, radius: 51, speed: 210, rate: .105, muzzle: 49, height: 47, weapon: '机枪' },
   btr: { name: '八轮装甲车', movement: 'ground', hp: 205, radius: 53, speed: 265, rate: .21, muzzle: 42, height: 39, weapon: '机炮' },
   fighter: { name: '战斗机', movement: 'air', hp: 130, radius: 53, speed: 510, rate: .075, muzzle: 52, height: 15, weapon: '扫射' },
-  gunshipHelicopter: { name: '霜鹰武装直升机', movement: 'air', hp: 190, radius: 54, speed: 345, rate: .16, muzzle: 22, height: 23, weapon: '三连发火箭' },
+  gunshipHelicopter: { name: '阿帕奇武装直升机', movement: 'air', hp: 210, radius: 54, speed: 355, rate: .095, muzzle: 54, height: 14, weapon: '机炮+火箭' },
   transport: { name: '螺旋桨运输机', movement: 'air', hp: 190, radius: 74, speed: 345, rate: 0, muzzle: 0, height: 26, weapon: '投弹' },
   howitzer: { name: '牵引式榴弹炮', movement: 'fixed', hp: 180, radius: 48, speed: 0, rate: 1.15, muzzle: 65, height: 49, weapon: '榴弹' },
   antiair: { name: '双管高射炮', movement: 'fixed', hp: 170, radius: 46, speed: 0, rate: .14, muzzle: 37, height: 49, weapon: '对空射击' },
@@ -92,6 +95,9 @@ export const VEHICLES = {
   pickupSilverado: { name: '荒原皮卡', movement: 'ground', hp: 205, radius: 52, speed: 298, rate: 0, muzzle: 0, height: 29, weapon: '无武装' },
   sedanCrownVic: { name: '巡卫轿车', movement: 'ground', hp: 155, radius: 44, speed: 345, rate: 0, muzzle: 0, height: 26, weapon: '无武装' },
   sedanCharger: { name: '迅影轿车', movement: 'ground', hp: 165, radius: 45, speed: 372, rate: 0, muzzle: 0, height: 25, weapon: '无武装' },
+  buttonlineBus: { name: '扣扣巴士', movement: 'ground', hp: 220, radius: 51, speed: 248, rate: 0, muzzle: 0, height: 43, weapon: '无武装' },
+  thimblePostVan: { name: '针线邮递车', movement: 'ground', hp: 190, radius: 49, speed: 296, rate: 0, muzzle: 0, height: 39, weapon: '无武装' },
+  brambleBeetle: { name: '刺果甲虫车', movement: 'ground', hp: 160, radius: 44, speed: 337, rate: 0, muzzle: 0, height: 32, weapon: '无武装' },
 } as const;
 
 export function tankPartAt(v: Vehicle, x: number, y: number, z?: number): TankPart {

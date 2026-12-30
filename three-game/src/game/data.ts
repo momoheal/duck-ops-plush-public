@@ -221,6 +221,16 @@ export const NPC_LOADOUTS: Record<string, WeaponDef> = {
   // --- 绒云乐园（游乐场）专属：棉花弹命中减速，游乐炮弹更软更黏 ---
   teddy: { id: 'teddy', name: '泰迪波波枪', short: '泰迪', tier: 4, dmg: 24, rate: 14, mag: 40, reload: 1.7, spread: 0.05, pellets: 1, speed: 1500, range: 720, shake: 0.08, kick: 2, noise: 560, sound: 'smg', value: 150000, len: 19, color: '#e8a7b8', pierce: 0, rarity: 4 },
   carnage: { id: 'carnage', name: '游乐炮', short: '游乐炮', tier: 5, dmg: 26, rate: 1.1, mag: 4, reload: 2.6, spread: 0.04, pellets: 1, speed: 840, range: 780, shake: 0.3, kick: 6, noise: 820, sound: 'explosion', value: 980000, len: 30, color: '#7fc4d8', pierce: 0, rarity: 5, blast: { radius: 110, dmg: 95 } },
+  // --- 各首领专属定制涂装武器（普通模式概率掉落，英雄模式必定掉落） ---
+  cookie_smg: { id: 'cookie_smg', name: '焦糖饼干冲锋枪', short: '焦糖MP5', tier: 4, dmg: 21, rate: 12.6, mag: 36, reload: 1.45, spread: 0.058, pellets: 1, speed: 1480, range: 720, shake: 0.08, kick: 2.2, noise: 580, sound: 'smg', value: 148000, len: 20, color: '#c97b3e', pierce: 0, rarity: 4 },
+  wheat_revolver: { id: 'wheat_revolver', name: '金穗左轮', short: '金穗', tier: 4, dmg: 68, rate: 3.0, mag: 6, reload: 1.55, spread: 0.024, pellets: 1, speed: 1540, range: 810, shake: 0.17, kick: 5.5, noise: 660, sound: 'pistol', value: 156000, len: 16, color: '#d9a23b', pierce: 1, rarity: 4 },
+  blacksail_shotgun: { id: 'blacksail_shotgun', name: '黑帆火铳霰弹', short: '黑帆铳', tier: 4, dmg: 21, rate: 1.95, mag: 8, reload: 1.85, spread: 0.23, pellets: 9, speed: 1210, range: 485, shake: 0.33, kick: 8.5, noise: 780, sound: 'shotgun', value: 175000, len: 26, color: '#1c273b', pierce: 0, rarity: 4 },
+  ironhook_rifle: { id: 'ironhook_rifle', name: '铁钩海雾步枪', short: '海雾M4', tier: 4, dmg: 34, rate: 9.2, mag: 34, reload: 1.8, spread: 0.032, pellets: 1, speed: 1720, range: 1020, shake: 0.12, kick: 3.1, noise: 800, sound: 'rifle', value: 192000, len: 27, color: '#29687c', pierce: 1, rarity: 4 },
+  furnace_rifle: { id: 'furnace_rifle', name: '熔炉灼心步枪', short: '熔炉AK', tier: 5, dmg: 38, rate: 8.4, mag: 36, reload: 1.85, spread: 0.038, pellets: 1, speed: 1760, range: 1040, shake: 0.15, kick: 4.0, noise: 860, sound: 'rifle', value: 780000, len: 28, color: '#2d292a', pierce: 1, rarity: 5 },
+  brood_carbine: { id: 'brood_carbine', name: '花冠绒翼突击', short: '花冠416', tier: 5, dmg: 33, rate: 11.4, mag: 42, reload: 1.7, spread: 0.026, pellets: 1, speed: 1780, range: 1080, shake: 0.11, kick: 2.7, noise: 820, sound: 'rifle', value: 860000, len: 28, color: '#2e755c', pierce: 2, rarity: 5 },
+  ace_vulcan: { id: 'ace_vulcan', name: '赤焰王牌火神', short: '赤焰火神', tier: 5, dmg: 26, rate: 17.0, mag: 160, reload: 3.9, spread: 0.088, pellets: 1, speed: 1660, range: 980, shake: 0.17, kick: 2.9, noise: 1120, sound: 'lmg', value: 1150000, len: 36, color: '#b82924', pierce: 1, rarity: 5 },
+  radar_sniper: { id: 'radar_sniper', name: '极光雷达重狙', short: '极光M82', tier: 5, dmg: 242, rate: 0.74, mag: 6, reload: 2.6, spread: 0.001, pellets: 1, speed: 3300, range: 1950, shake: 0.54, kick: 14, noise: 1320, sound: 'sniper', value: 1450000, len: 42, color: '#dce8ee', pierce: 4, rarity: 5 },
+  king_scepter: { id: 'king_scepter', name: '鸭王御权步枪', short: '御权步枪', tier: 5, dmg: 40, rate: 10.2, mag: 40, reload: 1.65, spread: 0.022, pellets: 1, speed: 1840, range: 1120, shake: 0.11, kick: 2.8, noise: 840, sound: 'rifle', value: 1850000, len: 29, color: '#52287a', pierce: 3, rarity: 5 },
 };
 
 // Calibrated against fixed-seed NPC encounters. The existing NPC profiles,
@@ -327,6 +337,8 @@ export const WEAPON_HIT_EFFECTS: Partial<Record<string, WeaponHitEffects>> = {
   glock: { burn: { duration: 2.5, dps: 8 } },
   magnum: { rad: { duration: 3, dps: 6 } },
   blackstar: { burn: { duration: 3, dps: 10 }, rad: { duration: 3, dps: 8 } },
+  furnace_rifle: { burn: { duration: 3, dps: 9 } },
+  ace_vulcan: { burn: { duration: 2.5, dps: 7 } },
 };
 export const BURN_COLOR = '#ff853d';
 export const RAD_COLOR = '#b9e34d';
@@ -478,7 +490,7 @@ export interface EnemyDef {
   encounter?: BossEncounter;
 }
 
-export const LASER_WEAPONS: ReadonlySet<string> = new Set(['dmr', 'sr25', 'sniper', 'awmlegend']);
+export const LASER_WEAPONS: ReadonlySet<string> = new Set(['dmr', 'sr25', 'sniper', 'awmlegend', 'radar_sniper']);
 
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
   plushRoach: { id:'plushRoach', name:'饼屑绒蟑螂', hp:37, armor:0, r:12, speed:205, vision:370, reaction:.18, accuracy:0, score:340, weapons:[], dmgMul:0, bulletSpeed:0, prefMin:0, prefMax:0, burst:[0,0], melee:7, boss:false },
@@ -492,7 +504,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       ], skillLabels:{cookieSwipe:'闪电爪',cookiePounce:'飞扑',cookieVolley:'饼干齐射',cookieBox:'礼盒捉迷藏',cookieToy:'拨礼物',cookieTreat:'饼香诱饵'}, ringColor:'#ffd499',
       warning:'横跳躲飞扑，穿过饼干间隙；踩亮饼干盘能引胖团开小差。', phaseWarning:'肚子饿了！胖团越扑越快，饼干也更多了。', phaseAt:.50,
       phases:[{windup:.5,cooldown:.84,damage:33,range:294},{windup:.42,cooldown:.64,damage:39,range:350}],
-      trophy:L('cookie_cat_bell','胖团的饼干铃铛','🔔',5,580000), weaponDrops:['teddy','aa12'],
+      trophy:L('cookie_cat_bell','胖团的饼干铃铛','🔔',5,580000), weaponDrops:['cookie_smg'],
     }
   },
   svdSharpshooter: { id:'svdSharpshooter', name:'SVD 神射手', hp:105, armor:38, r:15, speed:123, vision:860,
@@ -522,7 +534,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     encounter:{skill:'reap',skillName:'隔垄收割',skillCycle:['reap'],skillLabels:{reap:'隔垄收割'},
       warning:'离开亮起的麦垄，站到两垄之间。',phaseWarning:'多收一垄，注意脚下。',phaseAt:.45,
       phases:[{windup:1.38,cooldown:8,damage:21,range:400},{windup:1.12,cooldown:6.5,damage:26,range:440}],
-      trophy:L('gold_wheat','丰收金麦穗','🌾',4,48000)},
+      trophy:L('gold_wheat','丰收金麦穗','🌾',4,48000), weaponDrops:['wheat_revolver']},
   },
   goose: {
     id: 'goose', name: '鹅老大', hp: 1144, armor: 120, r: 26, speed: 130, vision: 650, reaction: 0.4,
@@ -535,12 +547,12 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: 1.25, cooldown: 7.2, damage: 14, range: 300 },
         { windup: 1.0, cooldown: 5.5, damage: 19, range: 400 },
       ],
-      guaranteedWeapon: true,
+      weaponDrops: ['chicago'],
       trophy: L('goose_crest', '鹅老大羽冠', '🪶', 4, 120000),
     },
   },
   blackSail: {
-    id:'blackSail', name:'黑帆船长', hp:720, armor:45, r:24, speed:112, vision:520, reaction:.62,
+    id:'blackSail', name:'黑帆船长', hp:720, armor:45, r:24, speed:112, vision:680, reaction:.62,
     accuracy:.19, score:9200, weapons:['shotgun'], dmgMul:.17, bulletSpeed:550,
     prefMin:85,prefMax:240,burst:[1,1],melee:0,boss:true,
     encounter:{
@@ -549,7 +561,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       skillLabels:{surf:'海浪冲击',summon:'船长号令',dropAnchor:'抛锚重击',highTide:'狂暴潮汐'},
       warning:'横移躲开扇形浪，离开锚印。搜船长拿钥匙，开北灯岛宝箱。',phaseWarning:'三重潮汐向外推进，侧移或翻滚！',
       phases:[{windup:1.08,cooldown:5.6,damage:19,range:350},{windup:.86,cooldown:4.8,damage:23,range:390}],
-      summon:{types:['bandit'],counts:[2,2]},trophy:L('gold_captain_hat','金色船长帽','gold_captain_hat',4,96000)
+      summon:{types:['bandit'],counts:[2,2]},trophy:L('gold_captain_hat','金色船长帽','gold_captain_hat',4,96000),
+      weaponDrops:['blacksail_shotgun'],
     },
   },
   harborBoss: {
@@ -564,6 +577,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: .58, cooldown: 5.8, damage: 31, range: 470 },
       ],
       trophy: L('captain_log', '船长航海日志', '📕', 4, 96000),
+      weaponDrops: ['ironhook_rifle'],
     },
   },
   foundryBoss: {
@@ -578,6 +592,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: 1.05, cooldown: 6.5, damage: 48, range: 340 },
       ],
       trophy: L('furnace_core', '封存炉芯', '🧿', 5, 260000),
+      weaponDrops: ['furnace_rifle'],
     },
   },
   // --- 追加战区首领：难度按 孵化场 → 哨站双首领 → 王陵 递增 ---
@@ -594,7 +609,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: 1.1, cooldown: 6.5, damage: 0, range: 760 },
       ],
       trophy: L('queen_egg', '鸭后金蛋', '🥚', 5, 620000),
-      weaponDrops: ['aa12', 'hk416'],
+      weaponDrops: ['brood_carbine'],
     },
   },
   frostMarshal: {
@@ -640,7 +655,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: 1.05, cooldown: 6, damage: 28, range: 1100 },
       ],
       trophy: L('ace_wings', '王牌飞行徽章', '🎖️', 5, 560000),
-      weaponDrops: ['minigun'],
+      weaponDrops: ['ace_vulcan'],
     },
   },
   radarWarden: {
@@ -655,7 +670,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: 0.95, cooldown: 6, damage: 34, range: 1000 },
       ],
       trophy: L('radar_core', '极地雷达核心', '📡', 5, 540000),
-      weaponDrops: ['barrett'],
+      weaponDrops: ['radar_sniper'],
     },
   },
   // --- 金砂绿洲（沙漠）首领：法老金雕，围绕金字塔的灼热法阵与沙尘召唤 ---
@@ -702,7 +717,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
         { windup: 0.9, cooldown: 5, damage: 30, range: 430 },
       ],
       trophy: L('duck_throne', '鸭王御座', '👑', 5, 1800000),
-      weaponDrops: ['m4legend', 'awmlegend', 'rpg', 'blackstar'],
+      weaponDrops: ['king_scepter'],
     },
   },
 };

@@ -1,6 +1,7 @@
 type Shape='plushPanel'|'plushRound'|'smooth'|'block'|'drum';
 type Part=(shape:Shape,dx:number,dy:number,z:number,w:number,h:number,d:number,c:string,roll?:number)=>void;
 export const parkStorePalette=(name:string)=>{
+  if(name==='糖果茶会厅')return {roof:'#d27f96',rib:'#a95c7d',ridge:'#ffefcd',wall:'#e5d6af'};
   if(name==='冰淇淋店')return {roof:'#e88aa6',rib:'#d26f93',ridge:'#fff0c3',wall:'#f7dabc'};
   if(name==='汉堡店')return {roof:'#d9864d',rib:'#bb6942',ridge:'#ffd486',wall:'#f5deaa'};
   if(name==='乐园售票处')return {roof:'#5d9db2',rib:'#4c829c',ridge:'#ffde91',wall:'#e6eed3'};
@@ -12,7 +13,18 @@ export function parkBadge(p:Part,name:string,base:number,k=1){
   stamp('plushPanel',0,-2,3,70,12,39,color);
   stamp('plushPanel',0,-2,7,66,6,36,'#f4ca88');
   for(let i=-3;i<=3;i++)stamp('smooth',i*9,17,4,4.6,2.3,2.4,'#f8deaa');
-  if(name==='冰淇淋店'){
+  if(name==='糖果茶会厅'){
+    // Stuffed tea cup with a closed ring handle, saucer and frosted cupcake.
+    stamp('plushRound',-12,0,9,57,8,43,'#f5d4ac');
+    stamp('plushRound',-12,0,23,42,30,34,'#85b4a8');
+    stamp('plushRound',-12,0,36,43,7,35,'#fff0cc');
+    stamp('plushRound',-12,0,39,34,3,27,'#ba7958');
+    for(let i=0;i<9;i++){const a=i*Math.PI*2/9;stamp('plushRound',13+10*Math.cos(a),0,25+10*Math.sin(a),8,8,9,'#f5d4ac');}
+    stamp('plushRound',36,0,10,29,11,25,'#d8b180');
+    stamp('plushRound',36,0,22,31,14,27,'#f6e2b6');
+    stamp('plushRound',36,0,32,29,13,25,'#eaa2ad');
+    stamp('plushRound',36,0,42,10,10,10,'#b75272');
+  }else if(name==='冰淇淋店'){
     stamp('smooth',0,0,10,30,28,24,'#c99262');
     for(const [x,z,c] of [[-10,23,'#f7b9c6'],[10,23,'#a8dcc5'],[0,34,'#fff2c0']] as const)
       stamp('plushRound',x,0,z,23,23,23,c);
@@ -84,6 +96,7 @@ export function parkGarden(p:Part,tree:boolean,seed:number){
 /** Padded storefront valance: all detail is above the opening; no posts or collisions. */
 export function parkAwning(p:Part,name:string,width:number,dir:number) {
   const palettes:Record<string,readonly [string,string,string,string]> = {
+    '糖果茶会厅':['#a35b77','#db8ea4','#ffedc7','#82b4a6'],
     '冰淇淋店':['#8b4f71','#e68fad','#ffedc6','#80b2a6'],
     '汉堡店':['#854534','#d58b52','#ffdc9a','#739270'],
     '乐园售票处':['#365c70','#669db4','#ffe2a1','#df9692'],

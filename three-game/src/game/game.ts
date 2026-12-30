@@ -1,4 +1,7 @@
 import { AVIATION_ISLAND_CACHE, isAviationCache } from './aviation-island-layout';
+import { resolveApacheAimTarget, type ApacheTargetCandidate } from './apache-helicopter';
+import { spawnRicochet, spawnBulletImpact, classifySolidRicochetSurface } from './ricochet-vfx';
+import { spawnOrdnanceExplosion, spawnMuzzleFlash } from './ordnance-vfx';
 import { millRewardLocked, resetMillBranch } from './mill-branch';
 import { isReefCache, REEF_LOG } from './reef-branch';
 import { WORKSHOP_BOX } from './playland-workshop';
@@ -24,7 +27,7 @@ import { getRaidDistrict } from './raid-districts';
 import { getWorldInteractionPoints } from './world-interaction-points';
 import { campaignRescue } from './campaign-rescue';
 import { STARTER_POCKET_RADIUS, starterBoxPoint, starterPracticePoints, type RaidStarter } from './raid-starter';
-import { BLACK_SAIL_SINK_SECONDS } from './plush-black-sail-sink';
+import { createPirateShip, shipHullDistance, shipHullPoint, shipImpactHits, stepPirateShip, type PirateShipState } from './pirate-ship-patrol';
 import { bossLootPlan, raidStage, stageLootCount, stageLootWeights, stageWeaponWeight } from './raid-loot';
 import { bossTrophyValue, firstRaidWave, nextRaidWave, raidTimeLimit } from './raid-balance';
 import { FieldSquad, squadEligible, squadRoster, squadUnlocked, type SquadReceipt } from './squad';
@@ -379,6 +382,7 @@ export class Game {
 
   // ---------------------------------------------------------------- setup
   private selectMap(training: boolean, mapId: RaidMapId, rebuild = false) {
+    this.sfx.stopFieldAudio(); // Clear the old map even when redeploying the same map.
     if (!rebuild && training === this.training && mapId === this.mapId) return;
     this.training = training;
     this.mapId = mapId;
@@ -396,30 +400,23 @@ export class Game {
   rescuing = false;
 
   // A separate optional support encounter. Never owns the captain's key or the rescue flag.
-  pirateShip: {x:number;y:number;hp:number;maxHp:number;cool:number;seen:boolean;sunk:number;
-    puff?:{x:number;y:number;left:number;duration:number}} | null = null;
+  pirateShip: PirateShipState | null = null;
   onPirateShipEvent?: (id:'pirateShip.spotted'|'pirateShip.destroyed')=>void;
   private updatePirateShip(dt:number) {
     const s=this.pirateShip,p=this.player;
     if (!s || this.mode!=='raid' || this.training) return;
-    if (s.hp<=0) { s.sunk=Math.min(1,s.sunk+dt/BLACK_SAIL_SINK_SECONDS); return; }
-    if (this.ended || p.dead) return;
-    const puff=s.puff;
-    if(puff) {
-      puff.left-=dt;
-      if(puff.left<=0) {
-        s.puff=undefined; s.cool=3.6;
-        for(let i=0;i<12;i++)this.P(P_SPARK,puff.x,puff.y,Math.cos(i*TAU/12)*95,Math.sin(i*TAU/12)*95,.36,5,i%2?'#84eced':'#ffbe80');
-        if(Math.hypot(p.x-puff.x,p.y-puff.y)<=54 && this.grid.los(s.x,s.y,p.x,p.y,F_SIGHT))
-          this.damagePlayer(12,s.x,s.y,true);
-      }
-      return;
+    const engaged=this.enemies.some(e=>e.type==='blackSail'&&!e.dead&&this.engagedBossIds.has(e.id)&&
+      Math.hypot(e.x-p.x,e.y-p.y)<=780);
+    const sight=(x:number,y:number,px:number,py:number)=>this.grid.los(x,y,px,py,F_SIGHT);
+    const event=stepPirateShip(s,dt,{player:p,captainEngaged:engaged,ended:this.ended||p.dead,lineOfSight:sight});
+    if(event.spotted){this.msg('黑帆号 · 离开橘色落点，可击沉船只','#ffce80');this.onPirateShipEvent?.('pirateShip.spotted');}
+    if(event.launched)this.sfx.play('honk',s.x,s.y,.7);
+    if(event.impact){
+      const puff=event.impact;
+      this.sfx.play('bounce',puff.x,puff.y,.8);
+      for(let i=0;i<12;i++)this.P(P_SPARK,puff.x,puff.y,Math.cos(i*TAU/12)*95,Math.sin(i*TAU/12)*95,.36,5,i%2?'#84eced':'#ffbe80');
+      if(shipImpactHits(puff,p,sight))this.damagePlayer(12,puff.originX,puff.originY,true);
     }
-    const near=Math.hypot(p.x-s.x,p.y-s.y)<=420;
-    if(!near || !this.grid.los(s.x,s.y,p.x,p.y,F_SIGHT))return;
-    if(!s.seen){s.seen=true;this.msg('黑帆号 · 离开橘色落点，可击沉船只','#ffce80');this.onPirateShipEvent?.('pirateShip.spotted');}
-    s.cool-=dt;
-    if(s.cool<=0) s.puff={x:p.x,y:p.y,left:1.45,duration:1.45};
   }
   private damagePirateShip(amount:number) {
     const s=this.pirateShip;
@@ -445,7 +442,7 @@ export class Game {
     this.toyRhythm = new ToyRhythm();
     this.deployment = undefined;
     this.pirateShip=this.mode==='raid'&&!this.training&&this.mapId==='skerries'?
-      {x:2180,y:748,hp:320,maxHp:320,cool:1.25,seen:false,sunk:0}:null;
+      createPirateShip(this.map):null;
     this.bedroom = undefined;
     this.roseGarden = undefined;
     this.worldInteractions = undefined;
@@ -748,6 +745,7 @@ export class Game {
     this.selectMap(training, training ? 'island' : mapId);
     this.mode = 'raid';
     this.resetWorld(character);
+    this.sfx.cast.raid();
     if (!training) this.weaponMasteries = setup.masteries ?? {};
     if (!training && deployment?.characterId === character.id) this.deployment = deployment;
     const customGear = !training && kitId === WAREHOUSE_KIT ? gear : undefined;
@@ -1026,7 +1024,7 @@ export class Game {
     const out: ItemDef[] = [];
     const luck = characterTraitValue(this.player.character, 'luck');
     const stage=raidStage(this.mapId);
-    const boss=bossLootPlan(e.def,stage);
+    const boss=bossLootPlan(e.def,stage,this.difficulty);
     if (boss) {
       const weapon=Math.random()<boss.weaponChance ? boss.weapons[randInt(0,boss.weapons.length-1)] : undefined;
       const specials=e.type==='blackSail' ? 2 : 0;
@@ -1589,7 +1587,7 @@ export class Game {
           vy: forwardY * drift + axisY * side * 142, vz: 80, yaw, tumble: 0, landed: false };
       });
     }
-    if (VEHICLES[v.kind].movement !== 'ground' || v.kind.startsWith('pickup') || v.kind.startsWith('sedan')) return [];
+    if (VEHICLES[v.kind].movement !== 'ground' || isCivilianVehicle(v.kind)) return [];
     const angle = v.heading + 1.28;
     const [mountX, mountY] = isMainBattleTank(v.kind) ? (v.kind === 'tank' ? [7, 0] : [5, 0])
       : v.kind === 'aav' ? [-20, -5] : [-9, 0];
@@ -1632,7 +1630,7 @@ export class Game {
       v.shotCd = Math.max(0, v.shotCd - dt);
       v.bombCd = Math.max(0, v.bombCd - dt);
       if (v.kind === 'transport') v.propeller += dt * (v === this.activeVehicle ? 31 : 8);
-      if (v.kind === 'gunshipHelicopter' && (v.flying || v.altitude > 1)) v.propeller += dt * 16;
+      if (v.kind === 'gunshipHelicopter') v.propeller += dt * (v.flying || v.altitude > 1 ? 26 : v === this.activeVehicle ? 6 : 0);
     }
     for (const [i, drone] of this.rangeDrones.entries()) {
       drone.reset = Math.max(0, drone.reset - dt);
@@ -1728,7 +1726,7 @@ export class Game {
       const response = target > v.throttle ? handling.acceleration : 1;
       v.throttle += (target - v.throttle) * Math.min(1, dt * 5 * response);
       v.altitude = Math.max(0, Math.min(118, v.altitude + (v.flying ? 155 : -190) * dt));
-      const speed = def.movement === 'air' && !v.flying ? 112 : def.speed;
+      const speed = (def.movement === 'air' && !v.flying ? 112 : def.speed) * handling.speed;
       const x = clamp(v.x + Math.cos(v.heading) * speed * v.throttle * dt, def.radius, this.map.w - def.radius);
       const y = clamp(v.y + Math.sin(v.heading) * speed * v.throttle * dt, def.radius, this.map.h - def.radius);
       const mask = v.kind === 'aav' ? F_VEHICLE_BANK : F_MOVE;
@@ -1765,7 +1763,10 @@ export class Game {
     const fire = input.firing();
     const bomb = input.consume('grenade');
     if (helicopter) {
-      if (fire && v.altitude > 28 && v.shotCd === 0) this.fireGunshipRocket(v);
+      if (v.altitude > 24) {
+        if (bomb && v.bombCd === 0) this.fireApacheWeapons(v, true);
+        if (fire && v.shotCd === 0) this.fireApacheWeapons(v, false);
+      }
       return;
     }
     if (isCivilianVehicle(v.kind)) {
@@ -1802,22 +1803,110 @@ export class Game {
     this.sfx.play(shell ? 'shotgun' : 'rifle', v.x, v.y);
   }
 
-  private fireGunshipRocket(v: Vehicle) {
-    const shot = v.rocketBurstShot ?? 0;
-    const side = (this.stats.shots % 2 ? 1 : -1) * 34;
-    const dx = Math.cos(v.aim), dy = Math.sin(v.aim);
-    const x = v.x + dx * 22 - dy * side, y = v.y + dy * 22 + dx * side, z = v.altitude + 23;
-    const direction = v.aim + (shot - 1) * .055;
-    v.rocketBurstShot = (shot + 1) % 3;
-    v.shotCd = v.rocketBurstShot === 0 ? 1.15 : VEHICLES.gunshipHelicopter.rate;
-    this.bullets.push({ x, y, ox: v.x, oy: v.y, audioAttack: {kind:'shot'}, vx: Math.cos(direction) * 790, vy: Math.sin(direction) * 790,
-      z, vz: -220, vehicle: v, dmg: 22, life: 1.05, from: 0, src: null, pierce: 0, crit: false,
-      w: 4.5, shape: 'rocket', color: '#ffad66', explosive: true, blastR: 75, blastDmg: 22 });
-    const flash = this.P(P_MUZZLE, x, y, 0, 0, .14, 12, '#ffbf64');
-    if (flash) flash.z = z;
+  private collectApacheTargets(): ApacheTargetCandidate[] {
+    const out: ApacheTargetCandidate[] = [];
+    for (const e of this.enemies) {
+      if (!e.dead && e.hp > 0) out.push({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, r: e.r });
+    }
+    for (const hv of this.vehicles) {
+      if (hv.hostile && hv.hp > 0 && !hv.wreck) {
+        out.push({ x: hv.x, y: hv.y, vx: 0, vy: 0, r: VEHICLES[hv.kind].radius });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * AH-64 Apache mixed attack:
+   * - Rapid-fire 30mm chin chain gun interleaved with convergent Hydra-70 rockets every 4th shot
+   * - Dedicated rocket salvo (twin pods) on grenade/secondary button
+   * - Convergent aim + target lead + altitude-matched descent rate (vz) so shots reliably hit!
+   */
+  private fireApacheWeapons(v: Vehicle, rocketSalvo: boolean) {
+    const cursorPoint = !this.input.touchMode && this.input.mouseX > -100
+      ? this.screenToWorld(this.input.mouseX, this.input.mouseY)
+      : null;
+    const candidates = this.collectApacheTargets();
+    const dx = Math.cos(v.aim);
+    const dy = Math.sin(v.aim);
+    // Right-wing perpendicular vector in map coords
+    const rx = -dy;
+    const ry = dx;
+
+    const launchRocket = (sideSign: -1 | 1) => {
+      const podOffset = sideSign * 30;
+      const sx = v.x + dx * 22 + rx * podOffset;
+      const sy = v.y + dy * 22 + ry * podOffset;
+      const sz = v.altitude + 17;
+      const rocketSpeed = 1080;
+      const aimSol = resolveApacheAimTarget(v.x, v.y, v.aim, rocketSpeed, cursorPoint, candidates);
+      const toX = aimSol.tx - sx;
+      const toY = aimSol.ty - sy;
+      const dist = Math.max(40, Math.hypot(toX, toY));
+      const dir = Math.atan2(toY, toX) + (Math.random() - 0.5) * 0.014;
+      const tFlight = Math.max(0.08, dist / rocketSpeed);
+      const vz = -Math.max(40, (sz - 12) / tFlight);
+      this.bullets.push({
+        x: sx, y: sy, ox: v.x, oy: v.y, audioAttack: { kind: 'shot' },
+        vx: Math.cos(dir) * rocketSpeed, vy: Math.sin(dir) * rocketSpeed,
+        z: sz, vz, vehicle: v, dmg: 30, life: Math.min(1.15, tFlight + 0.22),
+        from: 0, src: null, pierce: 0, crit: false,
+        w: 4.6, shape: 'rocket', color: '#ffad66', explosive: true, blastR: 92, blastDmg: 34,
+      });
+      const flash = this.P(P_MUZZLE, sx, sy, 0, 0, .14, 13, '#ffbf64');
+      if (flash) flash.z = sz;
+      spawnMuzzleFlash({ x: sx, y: sy, z: sz, angle: dir, heavy: true, scale: 1.15 });
+    };
+
+    if (rocketSalvo) {
+      v.bombCd = 0.78;
+      launchRocket(-1);
+      launchRocket(1);
+      this.stats.shots += 2;
+      this.dialogueCombatAt = this.realT;
+      this.sfx.play('shotgun', v.x, v.y);
+      return;
+    }
+
+    // Primary fire: 30mm chin chain gun + interleaved Hydra-70 rocket every 4th round
+    const count = v.mgBurstCount ?? 0;
+    v.mgBurstCount = (count + 1) % 4;
+    v.shotCd = VEHICLES.gunshipHelicopter.rate;
+
+    const mgSpeed = 1360;
+    const gunX = v.x + dx * 54;
+    const gunY = v.y + dy * 54;
+    const gunZ = v.altitude + 11;
+    const mgAim = resolveApacheAimTarget(v.x, v.y, v.aim, mgSpeed, cursorPoint, candidates);
+    const toX = mgAim.tx - gunX;
+    const toY = mgAim.ty - gunY;
+    const dist = Math.max(35, Math.hypot(toX, toY));
+    const mgDir = Math.atan2(toY, toX) + (Math.random() - 0.5) * 0.022;
+    const tFlight = Math.max(0.06, dist / mgSpeed);
+    const mgVz = -Math.max(30, (gunZ - 16) / tFlight);
+
+    this.bullets.push({
+      x: gunX, y: gunY, ox: v.x, oy: v.y, audioAttack: { kind: 'shot' },
+      vx: Math.cos(mgDir) * mgSpeed, vy: Math.sin(mgDir) * mgSpeed,
+      z: gunZ, vz: mgVz, vehicle: v, dmg: 16, life: Math.min(0.85, tFlight + 0.18),
+      from: 0, src: null, pierce: 0, crit: false,
+      w: 2.8, shape: 'spindle', color: '#ffde75',
+    });
+    const mgFlash = this.P(P_MUZZLE, gunX, gunY, 0, 0, .09, 9, '#ffdf78');
+    if (mgFlash) mgFlash.z = gunZ;
+    spawnMuzzleFlash({ x: gunX, y: gunY, z: gunZ, angle: mgDir, heavy: false, scale: 0.95 });
     this.stats.shots++;
     this.dialogueCombatAt = this.realT;
-    this.sfx.play('shotgun', x, y);
+    this.sfx.play('rifle', gunX, gunY);
+
+    // Every 4th autocannon round interleaves a convergent Hydra-70 rocket from alternating pods!
+    if (count === 3) {
+      const podSide: -1 | 1 = ((v.rocketBurstShot ?? 0) % 2 === 0) ? -1 : 1;
+      v.rocketBurstShot = ((v.rocketBurstShot ?? 0) + 1) % 2;
+      launchRocket(podSide);
+      this.stats.shots++;
+      this.sfx.play('shotgun', v.x, v.y);
+    }
   }
 
   private updateHostileArmor(dt: number) {
@@ -2671,7 +2760,13 @@ export class Game {
     if (crit) this.criticalImpact(hx, hy, Math.atan2(ny, nx));
     this.damageText(e, e.x, e.y - e.r - 14, dmg, crit, armorHit);
     this.feathers(hx, hy, crit ? 5 : 3, FEATHER_COLORS[e.type], nx, ny, 0.8);
-    if (armorHit) this.sparks(hx, hy, 3, '#9cc8ff', Math.atan2(-ny, -nx), 2, 200);
+    if (armorHit) {
+      this.sparks(hx, hy, 3, '#9cc8ff', Math.atan2(-ny, -nx), 2, 200);
+      spawnRicochet({ x: hx, y: hy, z: 18, vx: nx * 760, vy: ny * 760, nx: hx - e.x, ny: hy - e.y, surface: 'armor', intensity: crit ? 1.25 : 1.05, crit });
+      this.sfx.playRicochet(hx, hy, 'armor', 0.95);
+    } else if (!explosive) {
+      spawnBulletImpact({ x: hx, y: hy, z: 17, vx: nx * 760, vy: ny * 760, nx: -nx, ny: -ny, surface: 'flesh', intensity: crit ? 1.2 : 0.85, crit });
+    }
     this.hitmark.t = 0.14;
     this.hitmark.kill = false;
     if (dmg > 0) this.confirmImpact(e, crit ? 'crit' : armorHit || rangeScale < 1 ? 'armor' : 'hit');
@@ -2935,6 +3030,7 @@ export class Game {
     if (p.rollT > 0) {
       if (this.dodgeT <= 0) {
         this.dodgeT=.5;
+        if (this.mode === 'raid' && p.character.id === 'rabbit') this.sfx.cast.cue('rabbit', 'danger');
         this.text(p.x,p.y-28,'闪避','#cfe8ff',14);
         if(useTactileCombat(this.mapId,this.training,this.mode))this.sfx.play('dodgeConfirm',p.x,p.y,.64);
       }
@@ -2978,6 +3074,7 @@ export class Game {
     const tactile=useTactileCombat(this.mapId,this.training,this.mode);
     if(tactile && hpd<dmg*.7) this.sfx.play('hurtVest',p.x,p.y,.83);
     else this.sfx.play('hurt');
+    if (p.hp > 0 && this.mode === 'raid' && p.character.id !== 'rabbit') this.sfx.cast.cue(p.character.id, 'danger');
     if (this.mode === 'raid' && !this.training && !wasLow && p.hp > 0 && p.hp <= p.maxHp * .32)
       this.dialogue.speak(p.character.id, 'lowHealth');
     if (p.hp <= 0) {
@@ -2986,6 +3083,7 @@ export class Game {
       p.dead = true;
       this.bagOpen = false;
       this.input.bagOpen = false;
+      this.sfx.cast.stop('line');
       this.ended = true;
       this.outcome = 'dead';
       this.endT = 0;
@@ -3026,6 +3124,7 @@ export class Game {
       const bossKills = Object.entries(this.stats.killsBy).reduce((total, [type, count]) => total + (ENEMIES[type as EnemyType]?.boss ? count : 0), 0);
       this.extractionResult = { healthRatio: p.hp / p.maxHp, kills: this.stats.kills, bossKills };
       this.sfx.play('extract');
+      if (this.mode === 'raid') this.sfx.cast.cue(p.character.id, 'escape');
       const rescued = this.rescueBuddy?.rescued ? getCharacter(this.rescueBuddy.characterId).name : null;
       this.banner = { text: rescued ? '营救成功' : '撤离成功',
         sub: rescued ? `${rescued}已安全撤离` : `带出物资 ¥${fmtMoney(this.lootValue)}`, color: '#6dff9e', t: 0, dur: 3 };
@@ -3036,6 +3135,7 @@ export class Game {
         if (q) { q.drag = 2; q.vr = rand(-6, 6); }
       }
     } else {
+      this.sfx.cast.stop('line');
       this.sfx.play('death');
       this.banner = { text: '未能撤离', sub: '行动时间耗尽 · 失踪', color: '#9aa3ad', t: 0, dur: 3 };
       p.dead = true;
@@ -3594,6 +3694,9 @@ export class Game {
     const label = note || `${d.name}  +${fmtMoney(d.value)}`;
     this.text(c.x, c.y - 26 - (c.revealed % 3) * 17, taken ? label : `${d.name} · 背包已满`, taken ? RARITY_COLORS[r] : '#888', r >= 4 ? 20 : 15, true);
     this.sfx.play((taken && r <= 2 ? 'pilotPickup' : 'r') + r);
+    if (taken && !this.ended && this.mode === 'raid' && (r >= 3 || d.value >= 1e5)) {
+      this.sfx.cast.cue(p.character.id, 'loot');
+    }
     const n = [0, 3, 7, 12, 24, 42][r];
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, sp = rand(40, 120 + r * 40);
@@ -4808,6 +4911,11 @@ export class Game {
     const flash = this.P(P_SPARK, x, y, 0, 0, .18, 11, '#ffbc76');
     if (flash) flash.z = b.z ?? 18;
     const z = z0 + ((b.z ?? z0) - z0) * before;
+    if (!b.explosive) {
+      const vnx = x - hit.x, vny = y - hit.y;
+      spawnRicochet({ x, y, z, vx: b.vx, vy: b.vy, vz: b.vz, nx: vnx, ny: vny, surface: 'metal', intensity: 1.15, crit: b.crit, color: b.color });
+      this.sfx.playRicochet(x, y, 'metal', 1.05);
+    }
     const damage = b.dmg * (1 + (b.antiArmor ?? 0) * .5);
     if (b.crit && !this.vehicleLocked(hit)) this.criticalImpact(x, y, Math.atan2(b.vy, b.vx));
     // A fan that catches the bodywork is still one hit, including its edge lanes.
@@ -4917,7 +5025,8 @@ export class Game {
       if(ship && ship.hp>0 && b.from===0 && b.dmg>0 && !this.ended){
         let tShip = 2;
         for (let offset = -38; offset <= 38; offset += 38) {
-          const t = segCircle(b.x, b.y, dx, dy, ship.x + offset, ship.y, 33);
+          const point=shipHullPoint(ship,offset);
+          const t = segCircle(b.x, b.y, dx, dy, point.x, point.y, 33);
           tShip = Math.min(tShip, t < 0 ? 2 : t);
         }
         if(tShip<Math.min(tW,tE)){
@@ -5017,6 +5126,11 @@ export class Game {
           continue;
         }
         if (!ws) continue;
+        if (!b.explosive) {
+          const surf = classifySolidRicochetSurface(ws.kind);
+          spawnRicochet({ x: hx, y: hy, z: b.z ?? 16, vx: b.vx, vy: b.vy, vz: b.vz, nx: wnx, ny: wny, surface: surf, crit: b.crit, color: b.color });
+          this.sfx.playRicochet(hx, hy, surf, b.crit ? 1.15 : 0.9);
+        }
         this.impact(hx, hy, wnx, wny, ws);
         if (ws.kind === 'range_target' && b.from === 0 && !b.explosive) this.rangeHits++;
         if (b.explosive) {
@@ -5036,6 +5150,9 @@ export class Game {
       b.life -= dt;
       if (b.life <= 0) {
         if (b.explosive) this.booms.push({ x: b.x, y: b.y, t: 0.02, r: b.blastR ?? 165, dmg: b.blastDmg ?? 115, hostile: b.from === 1, bullet: b.from === 0 ? b : undefined });
+        else if (!b.antiAir && (b.z ?? 16) <= 22) {
+          spawnRicochet({ x: b.x, y: b.y, z: 2.5, vx: b.vx, vy: b.vy, vz: -180, nx: 0, ny: 0, nz: 1, surface: 'ground', intensity: 0.72, color: b.color });
+        }
         bs[i] = bs[bs.length - 1]; bs.pop();
       }
     }
@@ -5247,10 +5364,15 @@ export class Game {
   }
 
   explode(x: number, y: number, radius: number, dmg: number, fromEnemy = false, playerCredit = !fromEnemy, source?: KillSource, origin?: RangeOrigin) {
+    const expKind = source && 'kind' in source ? 'grenade'
+      : source && 'shape' in source && source.shape === 'rocket' ? 'rocket'
+      : source && 'shape' in source && source.shape === 'shell' ? 'shell'
+      : !source && origin ? 'bomb' : 'generic';
+    spawnOrdnanceExplosion({ x, y, radius, kind: expKind });
     const start = origin ?? (source && ('ox' in source ? source : source.origin));
     const ship=this.pirateShip;
     if(ship && ship.hp>0 && !fromEnemy && playerCredit && dmg>0 && radius>0){
-      const d=Math.max(0,Math.hypot(Math.max(0,Math.abs(ship.x-x)-38),ship.y-y)-33);
+      const d=shipHullDistance(ship,x,y);
       if(d<radius && this.grid.los(x,y,ship.x,ship.y,F_SIGHT)) this.damagePirateShip(dmg*(1-.65*d/radius));
     }
     const p = this.player;

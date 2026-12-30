@@ -21,6 +21,9 @@ const GUN_COLORS: Record<string, string> = {
   awmlegend: '#c0392b', minigun: '#6b4a1e', ironbreaker: '#8f1d1d',
   rpg: '#4d5238', aa12: '#2d5a52', hk416: '#2f3d4a', barrett: '#5a5f45',
   dusthowl: '#c99a4e', sphinxshot: '#8a6b3a', teddy: '#e8a7b8', carnage: '#7fc4d8',
+  cookie_smg: '#c97b3e', wheat_revolver: '#d9a23b', blacksail_shotgun: '#1c273b',
+  ironhook_rifle: '#29687c', furnace_rifle: '#2d292a', brood_carbine: '#2e755c',
+  ace_vulcan: '#b82924', radar_sniper: '#dce8ee', king_scepter: '#52287a',
 };
 
 /* ============ 建模工具 ============ */
@@ -903,6 +906,171 @@ BUILDERS.qbz = (w) => {
     B(g,.31,.08,.038,dark,-1.07,.18,side*.228,{});
   }
   return {g,muzzle:muzzleRef(g,2.60,.065)};
+};
+
+// ===== 各首领专属定制涂装武器 3D 模型（带专属漆面、纹饰与标志性附件） =====
+BUILDERS.cookie_smg = (w) => {
+  const model = buildMP5({ ...w, color: '#c97b3e' });
+  const g = model.g;
+  const cream = '#fff0d6', choc = '#4a2b1c', gold = '#f5c547';
+  const felt = { rough: .82, metal: .05 };
+  B(g, 1.38, .09, .26, cream, .12, .27, 0, { ey: .6, ...felt });
+  for (let i = 0; i < 4; i++) {
+    B(g, .09, .09, .36, cream, .46 + i * .2, .12, 0, { ex: .7, ...felt });
+  }
+  for (const side of [-1, 1]) {
+    for (const [cx, cy] of [[-.32, .11], [-.05, .04], [.22, .13], [.52, .05]]) {
+      CY(g, .048, .048, .03, choc, cx, cy, side * .17, { axis: 'z', seg: 8, ...felt });
+    }
+  }
+  CY(g, .11, .11, .11, gold, -1.32, -.24, 0, { axis: 'z', seg: 12, rough: .32, metal: .82 });
+  B(g, .05, .1, .05, choc, -1.32, -.13, 0, {});
+  return model;
+};
+
+BUILDERS.wheat_revolver = (w) => {
+  const model = BUILDERS.magnum({ ...w, color: '#d9a23b' });
+  const g = model.g;
+  const wheat = '#f7e29a', brass = '#c98e2b', burlap = '#9e7446';
+  B(g, 1.24, .075, .20, wheat, .98, .50, 0, { rough: .42, metal: .55 });
+  for (let i = 0; i < 5; i++) {
+    for (const side of [-1, 1]) {
+      B(g, .12, .045, .03, wheat, .52 + i * .22, .35, side * .165, { rz: .45, rough: .38, metal: .6 });
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    B(g, .36, .06, .37, burlap, -.84 - i * .06, -.36 - i * .16, 0, { rz: -.18, rough: .9, metal: .02 });
+  }
+  CY(g, .11, .11, .09, brass, 1.62, .33, 0, { seg: 12, rough: .35, metal: .78 });
+  return model;
+};
+
+BUILDERS.blacksail_shotgun = (w) => {
+  const model = buildShotgun({ ...w, color: '#1c273b' });
+  const g = model.g;
+  const navy = '#1c273b', brass = '#c6933d', crimson = '#a62a35', gold = '#f0c45a';
+  const brassMat = mat(brass, .34, .82);
+  B(g, 1.12, .33, .25, navy, -.14, .05, 0, { rough: .58, metal: .42 });
+  CO(g, .155, .34, brass, 2.58, .14, 0, { rz: Math.PI / 2, seg: 12, mat: brassMat });
+  for (const bx of [.68, 1.38, 2.10]) {
+    CY(g, .095, .095, .08, brass, bx, .14, 0, { seg: 10, mat: brassMat });
+  }
+  B(g, .26, .24, .30, crimson, .95, -.03, 0, { rough: .88, metal: .04 });
+  for (const side of [-1, 1]) {
+    B(g, .22, .05, .03, gold, -.14, .06, side * .14, { mat: brassMat });
+    B(g, .05, .20, .03, gold, -.14, .06, side * .14, { mat: brassMat });
+  }
+  return { ...model, muzzle: muzzleRef(g, 2.78, .14) };
+};
+
+BUILDERS.ironhook_rifle = (w) => {
+  const model = buildM4({ ...w, color: '#29687c' }, false);
+  const g = model.g;
+  const teal = '#29687c', buoyOrange = '#e86a2c', white = '#e6eff2', steel = '#5f6c75';
+  B(g, 1.34, .36, .26, teal, 0, .05, 0, { rough: .52, metal: .38 });
+  for (let i = 0; i < 4; i++) {
+    B(g, .13, .38, .36, i % 2 === 0 ? buoyOrange : white, .68 + i * .24, .05, 0, { rz: -.22, ex: .7 });
+  }
+  B(g, .48, .08, .08, steel, 1.96, -.08, 0, { ex: .95, rough: .4, metal: .75 });
+  B(g, .12, .24, .08, steel, 2.16, -.18, 0, { rz: .45, ex: .95, rough: .4, metal: .75 });
+  B(g, .16, .08, .08, buoyOrange, 2.08, -.28, 0, { rz: -.3, ex: .95 });
+  return model;
+};
+
+BUILDERS.furnace_rifle = (w) => {
+  const model = buildAK({ ...w, color: '#2d292a' });
+  const g = model.g;
+  const iron = '#2d292a', copper = '#b56734', emberMat = mat('#ff6a24', .25, .1, { emissive: 0xff4500, emissiveIntensity: 1.1 });
+  B(g, 1.38, .33, .25, iron, 0, .05, 0, { rough: .65, metal: .55 });
+  B(g, .86, .34, .33, copper, .96, .04, 0, { ex: .6, rough: .4, metal: .72 });
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      B(g, .12, .08, .035, '#ff6a24', .66 + i * .19, .08, side * .175, { mat: emberMat, ex: .6 });
+    }
+    B(g, .62, .055, .03, '#ff6a24', -.06, .12, side * .135, { mat: emberMat });
+  }
+  for (const bx of [1.58, 1.96, 2.34]) {
+    CY(g, .072, .072, .07, '#ff6a24', bx, .10, 0, { seg: 10, mat: emberMat, ex: .9 });
+  }
+  return model;
+};
+
+BUILDERS.brood_carbine = (w) => {
+  const model = buildHK416({ ...w, color: '#2e755c' });
+  const g = model.g;
+  const jade = '#2e755c', petal = '#e68aa2', gold = '#f2c864', pearl = '#fff6e4';
+  const goldMat = mat(gold, .3, .85);
+  B(g, 1.34, .36, .26, jade, 0, .05, 0, { rough: .46, metal: .32 });
+  B(g, 1.10, .34, .34, petal, 1.06, .05, 0, { ex: .7, rough: .58, metal: .15 });
+  for (let i = 0; i < 4; i++) {
+    B(g, .09, .37, .36, gold, .66 + i * .26, .05, 0, { ex: .7, mat: goldMat });
+  }
+  B(g, 1.24, .055, .17, gold, .06, .365, 0, { ey: .7, mat: goldMat });
+  for (const side of [-1, 1]) {
+    CY(g, .085, .085, .03, pearl, .08, -.42, side * .11, { axis: 'z', seg: 10, rough: .25, metal: .2 });
+  }
+  return model;
+};
+
+BUILDERS.ace_vulcan = (w) => {
+  const model = buildMinigun({ ...w, color: '#b82924' });
+  const g = model.g;
+  const crimson = '#b82924', charcoal = '#26282e', gold = '#f5b638', white = '#fff4dc';
+  const glowMat = mat('#ff8c24', .25, .15, { emissive: 0xff5a12, emissiveIntensity: .9 });
+  B(g, 1.50, .64, .56, crimson, -.25, .08, 0, { rough: .42, metal: .48 });
+  B(g, .56, .16, .58, charcoal, -.25, .34, 0, { rough: .55, metal: .4 });
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      CO(g, .055, .13, white, -.10 + i * .16, -.08, side * .295, { rz: Math.PI, seg: 6 });
+    }
+    B(g, .86, .07, .03, gold, -.34, .18, side * .29, { rough: .3, metal: .82 });
+    B(g, .32, .11, .035, '#ff8c24', -.78, .04, side * .29, { mat: glowMat });
+  }
+  if (model.spin) {
+    CY(model.spin, .285, .285, .14, gold, .85, 0, 0, { seg: 14, rough: .3, metal: .85 });
+    CY(model.spin, .28, .28, .12, crimson, 1.48, 0, 0, { seg: 14, rough: .42, metal: .5 });
+  }
+  return model;
+};
+
+BUILDERS.radar_sniper = (w) => {
+  const model = buildBarrett({ ...w, color: '#dce8ee' });
+  const g = model.g;
+  const snow = '#dce8ee', slate = '#384b59', cyanMat = mat('#38e6f5', .18, .2, { emissive: 0x00c8e8, emissiveIntensity: 1.05 });
+  B(g, 1.58, .42, .24, snow, -.85, -.02, 0, { ex: -.7, rough: .5, metal: .25 });
+  B(g, .98, .32, .27, slate, .28, .08, 0, { ey: .2, rough: .48, metal: .52 });
+  for (const side of [-1, 1]) {
+    B(g, .72, .055, .03, '#38e6f5', .26, .16, side * .15, { mat: cyanMat });
+    B(g, .34, .12, .03, snow, -.92, .06, side * .135, { rz: -.18 });
+  }
+  CY(g, .11, .11, .06, '#38e6f5', .66, .48, 0, { seg: 12, mat: cyanMat });
+  for (const bx of [1.18, 1.72, 2.26]) {
+    CY(g, .105, .105, .07, '#38e6f5', bx, .12, 0, { seg: 10, mat: cyanMat, ex: .85 });
+  }
+  return model;
+};
+
+BUILDERS.king_scepter = (w) => {
+  const model = buildM4({ ...w, color: '#52287a' }, true);
+  const g = model.g;
+  const royal = '#52287a', gold = '#f2c14e', velvet = '#a62639', gemMat = mat('#ff5470', .2, .1, { emissive: 0x9c1434, emissiveIntensity: .85 });
+  const goldMat = mat(gold, .26, .88);
+  B(g, 1.34, .36, .26, royal, 0, .05, 0, { rough: .42, metal: .45 });
+  B(g, .62, .38, .22, velvet, -1.32, .02, 0, { ex: -1, rough: .88, metal: .04 });
+  B(g, 1.38, .32, .32, royal, 1.15, .05, 0, { ex: .7, rough: .4, metal: .45 });
+  for (let i = 0; i < 4; i++) {
+    B(g, .09, .35, .35, gold, .66 + i * .30, .05, 0, { ex: .7, mat: goldMat });
+  }
+  const crown = new THREE.Group();
+  crown.position.set(-.18, .39, 0);
+  g.add(crown);
+  B(crown, .34, .09, .18, gold, 0, 0, 0, { mat: goldMat });
+  for (const dx of [-.12, 0, .12]) {
+    CO(crown, .055, .14, gold, dx, .11, 0, { rz: 0, seg: 6, mat: goldMat });
+  }
+  CY(crown, .04, .04, .20, '#ff5470', 0, .01, 0, { axis: 'z', seg: 8, mat: gemMat });
+  CY(g, .11, .11, .28, gold, 2.38, .08, 0, { seg: 10, ex: 1.2, mat: goldMat });
+  return model;
 };
 
 export const GUN_MOD_PARTS: Partial<Record<TuneType, string>> = {

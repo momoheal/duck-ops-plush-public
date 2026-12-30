@@ -1,3 +1,7 @@
+import { stampNewCivicVehicle } from './new-civic-vehicles';
+import { ApacheAttitude, drawApacheHelicopter } from './apache-helicopter';
+import { createRicochetVfxPool, updateRicochetVfx, clearRicochetVfx, disposeRicochetVfx, type RicochetVfxPool } from './ricochet-vfx';
+import { createOrdnanceVfxPool, syncOrdnanceFrame, updateOrdnanceVfx, clearOrdnanceVfx, disposeOrdnanceVfx, type OrdnanceVfxPool } from './ordnance-vfx';
 import { DirtyRangePlanner } from './dirty-upload-ranges';
 import { captureStaticRanges, replayStaticRanges, type StaticRanges } from './static-render-ranges';
 import { drawSkerriesBeachProp, skerriesBeachBounds } from './skerries-beaches';
@@ -56,6 +60,9 @@ import { ParrotStartle, stampStartledParrot } from './black-sail-parrot';
 import { stampBossUpholstery } from './boss-upholstery';
 import { bossKeepsakeSettle, BossChoreography, teddyParadePose, type BossPose } from './boss-choreography';
 import { samplePlushBoss, type BossJoint } from './plush-boss-rig';
+import { BossRigManager, hasArticulatedBoss } from './boss-rig/registry';
+import { ensureBossModelsRegistered } from './boss-rig/all-models';
+import { BossVfxSystem } from './boss-vfx';
 import { poseGoose } from './goose-reach';
 import { FlameMesh } from './plush-flame-mesh';
 import { plushFieldFx } from './plush-field-fx';
@@ -72,7 +79,7 @@ import { showPlushRoomFixtures } from './plush-room-interiors';
 import { meadowProp, meadowRoof } from './meadow-stitches';
 import { showHaunt } from './playland-haunt';
 import { stitchBedroomRoach } from './bedroom-enemies-art';
-import { applyCookieCatTabby, stitchCookieCat } from './cookie-cat-rig';
+import { applyCookieCatTabby, extractCookieCatSockets, stitchCookieCat } from './cookie-cat-rig';
 import { stampBossFaceTrim } from './boss-face-trim';
 import { foundryValveTravel } from './foundry-valve-visual';
 import { pharaohEclipseSquint } from './pharaoh-eclipse-face';
@@ -91,7 +98,7 @@ import { StaticTreeRangeCache } from './static-tree-ranges';
 import { stampTrialRoof, stampTrialWay } from './palace-trail';
 import { stampCastThreads, stampHitThreads, stampReleaseFiber, stampSkillStitch, stampWarningSeam } from './boss-primary-fx';
 import type { BossBurst, FireZone, Game } from './game';
-import { sampleHeroCelebration } from './hero-celebration';
+import { sampleHeroCelebration, sampleHeroExtractCountdown } from './hero-celebration';
 import { EXTRACT_CELEBRATION_TIME, FEATHER_COLORS, P_CASING, P_DUST, P_FIRE, P_MUZZLE, P_RING, P_SMOKE, P_SPARK, TAU } from './game';
 import type { Decor, Floor, RaidMapId, SceneryProp, Solid } from './map';
 import { belongsToPyramidChamber, pyramidChamberAt, propBox, FIELD_INSET, exteriorDoors, fieldRows } from './map';
@@ -524,6 +531,7 @@ interface BirdMotion {
   /** D：击杀倒地进度 0–1，身体以脚为支点朝 rollDx/rollDy 方向倒下。 */
   fall?: number;
   celebration?: { time: number; height: number };
+  extracting?: { time: number; progress: number };
 }
 /** D：击杀后的表现层残影（敌人已从逻辑里移除，这里只画它被击退、倒地、淡出）。 */
 type DeathGhost = { e: Enemy; x: number; y: number; dx: number; dy: number; t: number; walk: number };
@@ -579,6 +587,7 @@ const VEHICLE_MODEL: Record<VehicleKind, SceneryProp['kind']> = {
   transport: 'transport_plane', howitzer: 'range_howitzer', antiair: 'range_antiair',
   pickupF150: 'drive_f150', pickupSilverado: 'drive_silverado',
   sedanCrownVic: 'drive_crown_vic', sedanCharger: 'drive_charger',
+  buttonlineBus: 'drive_buttonline', thimblePostVan: 'drive_thimble_post', brambleBeetle: 'drive_bramble_beetle',
 };
 
 // Main garment, trim and body proportions. The head keeps its feather color.
@@ -676,59 +685,6 @@ function barricadeBoard() {
   return texture;
 }
 
-// View-only animation: the plush toy compresses, banks and settles as its on-screen
-// position changes. No simulation state, travel direction or controls are modified.
-class PlushHoverPose {
-  private readonly preference = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  private previous?: Vehicle;
-  private px = 0;
-  private py = 0;
-  private age = 0;
-  private leanX = 0;
-  private leanY = 0;
-  private springX = 0;
-  private springY = 0;
-  private readonly angles = new THREE.Euler();
-  readonly tilt = new THREE.Quaternion();
-  readonly point = new THREE.Vector3();
-  readonly offset = new THREE.Vector3();
-
-  update(v: Vehicle | null, dt: number) {
-    if (!v || v.kind !== 'gunshipHelicopter' || v.wreck || v.altitude <= 1 || this.preference?.matches) {
-      this.previous = undefined;
-      return;
-    }
-    if (this.previous !== v || Math.hypot(v.x - this.px, v.y - this.py) > 100) {
-      this.previous = v;
-      this.px = v.x; this.py = v.y;
-      this.leanX = this.leanY = this.springX = this.springY = this.age = 0;
-    }
-    if (dt > 0) {
-      const dx = v.x - this.px, dy = v.y - this.py;
-      this.px = v.x; this.py = v.y;
-      this.age += dt;
-      const distance = Math.hypot(dx, dy);
-      const gain = distance > .001 ? Math.tanh(distance / (dt * 240)) / distance : 0;
-      // Exact damped-spring integration: the same easing at phone and desktop frame rates.
-      const omega = 12, decay = Math.exp(-omega * dt);
-      const ex = this.leanX - dx * gain, ey = this.leanY - dy * gain;
-      const bx = this.springX + omega * ex, by = this.springY + omega * ey;
-      this.leanX = dx * gain + (ex + bx * dt) * decay;
-      this.leanY = dy * gain + (ey + by * dt) * decay;
-      this.springX = (this.springX - bx * omega * dt) * decay;
-      this.springY = (this.springY - by * omega * dt) * decay;
-    }
-    const u = Math.max(0, Math.min(1, (v.altitude - 2) / 46));
-    const fade = u * u * (3 - 2 * u);
-    const t = this.age, sway = Math.sin(t * 1.8), breathing = Math.sin(t * 2.85);
-    this.angles.set((this.leanY * .15 + .018 * sway) * fade, 0,
-      (-this.leanX * .15 + .019 * Math.sin(t * 2.3)) * fade);
-    this.tilt.setFromEuler(this.angles);
-    this.offset.set(-3 * this.leanX, 3.7 * breathing + .8 * Math.sin(t * 4.7), -3 * this.leanY).multiplyScalar(fade);
-    return this;
-  }
-}
-
 // Authored scenery geometry is static; camera/player tests remain per frame.
 function staticPropFootprint(prop: SceneryProp) {
   const beach = skerriesBeachBounds(prop);
@@ -775,7 +731,7 @@ export class WorldRenderer3D {
   private decorCount = 0;
   private decorBlooms = false;
   private crops: Decor[] = [];
-  private readonly plushHover = new PlushHoverPose();
+  private readonly plushHover = new ApacheAttitude(typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined);
   private readonly roomLighting = new RoomLighting();
   private gl: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -907,10 +863,18 @@ export class WorldRenderer3D {
   private shadowMesh?: THREE.InstancedMesh;
   private shadowAlpha?: THREE.InstancedBufferAttribute;
   private shadowUsed = 0;
+  private readonly bossRigs = new BossRigManager();
+  private readonly bossVfx: BossVfxSystem;
+  private readonly ricochetVfx: RicochetVfxPool;
+  private readonly ordnanceVfx: OrdnanceVfxPool;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias:!handheld, alpha:false, powerPreference:'default' });
-    this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1,handheld?this.resolution:1.75));
+  constructor(canvas: HTMLCanvasElement, light = false) {
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: !light && !handheld, alpha: false, powerPreference: 'default' });
+    this.gl.setPixelRatio(light ? 1 : Math.min(window.devicePixelRatio || 1, handheld ? this.resolution : 1.75));
+    ensureBossModelsRegistered();
+    this.bossVfx = new BossVfxSystem(this.scene);
+    this.ricochetVfx = createRicochetVfxPool(this.scene, { lowBudget: light || handheld });
+    this.ordnanceVfx = createOrdnanceVfxPool(this.scene, { lowBudget: light || handheld });
     if(handheld){
       this.shapes.canopyFur.setDrawRange(0,96*6);
       this.shapes.duckFur.setDrawRange(0,48*6);
@@ -1391,14 +1355,17 @@ export class WorldRenderer3D {
     }
   }
 
-  private stampGlow(shape: Shape,x: number,y: number,z: number,w: number,h: number,d: number,color: string,angle=0,alpha=1) {
+  private stampGlow(
+    shape: Shape, x: number, y: number, z: number, w: number, h: number, d: number,
+    color: string, angle = 0, alpha = 1, pitch = 0, roll = 0, parentRotation?: THREE.Quaternion,
+  ) {
     // Animated alpha must reuse the same small set of materials across frames.
     const opacity = Math.min(1, Math.round(alpha * 12) / 12);
     if (opacity <= 0) return;
     const batch = this.batchFor(this.glowBatches,this.glowOpacities,()=>{
       const m=this.glowMaterial.clone(); m.opacity=opacity; return m;
     },shape,opacity,0,false);
-    batch.mesh.setMatrixAt(batch.used, this.sceneryTransform.set(x,z,y,w,h,d,-angle));
+    batch.mesh.setMatrixAt(batch.used, this.sceneryTransform.set(x,z,y,w,h,d,-angle,pitch,roll,parentRotation));
     let linear=this.colors.get(color);
     if(!linear) {
       const css=color.replace(/^rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)$/,'rgb($1,$2,$3)');
@@ -1721,7 +1688,7 @@ export class WorldRenderer3D {
     this.actorAlpha = 1;
   }
 
-  private lowPolyProp(prop: SceneryProp, vehicle?: Vehicle, openPyramidPortal = false, hover?: PlushHoverPose, bedroomCutaway = false, garlandAge = -1, saddleBellAge = -1, wishButtonAge = -1, reefLit = false, millBranchPhase = 0) {
+  private lowPolyProp(prop: SceneryProp, vehicle?: Vehicle, openPyramidPortal = false, hover?: ApacheAttitude, bedroomCutaway = false, garlandAge = -1, saddleBellAge = -1, wishButtonAge = -1, reefLit = false, millBranchPhase = 0) {
     const {x,y,scale,rot,kind}=prop;
     const altitude = vehicle?.altitude ?? 0;
     const cos = Math.cos(rot), sin = Math.sin(rot);
@@ -2421,6 +2388,7 @@ export class WorldRenderer3D {
       }
       return;
     }
+    if (stampNewCivicVehicle(kind, prop.paint, !!vehicle?.wreck, part, contactShadow)) return;
     const truck = prop.americanRig ? americanTruck(kind) : undefined;
     if (truck) {
       part('round', 2, 5, .35, truck.footprint[0] * 2, .5, truck.footprint[1] * 2, '#30392c', 0, .25);
@@ -3319,41 +3287,23 @@ export class WorldRenderer3D {
     }
     if(kind==='barrels') { for(let i=0;i<3;i++)this.stamp('drum',x+(i-1)*15*scale,y+(i%2)*7*scale,11,15*scale,23*scale,15*scale,i===1?'#52615c':'#934e3a',rot); return; }
     if (kind === 'gunship_helicopter') {
-      if (altitude < 8) contactShadow(94, 130);
-      const body = prop.paint ?? '#697767';
-      const trim = '#8d9a86', dark = '#424b43';
-      part('smooth', 0, -10, 25, 39, 26, 86, body);
-      part('smooth', 0, -33, 38, 31, 24, 48, '#4d6670');
-      part('block', 0, -31, 48, 29, 5, 6, trim);
-      part('smooth', 0, 42, 29, 19, 15, 68, body, .1);
-      part('block', 0, 65, 44, 10, 32, 21, trim, -.23);
-      part('block', 1, 57, 32, 41, 5, 20, trim);
-      part('block', 0, -33, 13, 9, 11, 25, dark);
-      part('block', 0, -50, 14, 5, 5, 25, dark);
-      part('block', 0, -4, 28, 101, 7, 20, body);
-      for (const side of [-1, 1]) {
-        part('smooth', side * 20, 4, 33, 18, 17, 37, body);
-        part('block', side * 34, -5, 25, 12, 14, 13, trim);
-        part('smooth', side * 34, -7, 18, 18, 17, 28, dark);
-        for (const dx of [-4, 4]) for (const dz of [-3, 3]) {
-          part('round', side * 34 + dx, -20, 18 + dz, 4, 4, 4, '#8e8e73');
-        }
-        part('block', side * 15, -10, 8, 7, 10, 45, dark);
-        for (const dy of [-24, 7]) part('round', side * 17, dy, 6, 11, 11, 12, '#343b35');
-      }
-      part('drum', 0, 0, 47, 9, 16, 9, dark);
-      part('round', 0, 0, 56, 15, 9, 15, trim);
       const spin = vehicle ? vehicle.propeller : .42;
       const turning = !!vehicle && (vehicle.flying || altitude > 1);
-      for (const angle of [spin, spin + Math.PI / 2]) {
-        assembly = rot + angle;
-        part('plushBlock', 0, 0, 57, 161, 3, 7, dark, 0, turning ? .72 : 1);
-        assembly = rot;
-      }
-      part('round', 7, 66, 42, 8, 8, 8, trim);
-      for (const a of [spin, spin + Math.PI / 2]) {
-        part('block', 9, 66, 42, 3, 4, 32, dark, a);
-      }
+      const glowPart = (dx: number, dy: number, z: number, w: number, h: number, d: number, color: string, alpha = 0.85) => {
+        const localX = dx - pivotX, localY = dy - pivotY;
+        if (hover) {
+          const p = hover.point.set(scale * (localX * cosAssembly - localY * sinAssembly),
+            (z - 27) * scale, scale * (localX * sinAssembly + localY * cosAssembly));
+          p.applyQuaternion(hover.tilt).add(hover.offset);
+          this.stampGlow('round', originX + p.x, originY + p.z, altitude + 27 * scale + p.y,
+            w * scale, h * scale, d * scale, color, assembly, this.actorAlpha * alpha, 0, 0, hover.tilt);
+          return;
+        }
+        this.stampGlow('round', originX + scale * (localX * cosAssembly - localY * sinAssembly),
+          originY + scale * (localX * sinAssembly + localY * cosAssembly),
+          z * scale + altitude, w * scale, h * scale, d * scale, color, assembly, this.actorAlpha * alpha);
+      };
+      drawApacheHelicopter(part, glowPart, contactShadow, prop.paint, altitude, spin, turning, !!vehicle?.wreck);
       return;
     }
     if (kind === 'fighter_jet' || kind === 'fighter_jet_parked') {
@@ -4814,10 +4764,10 @@ export class WorldRenderer3D {
         && p.y > y - roofDepth / 2 - roofHeightAtPlayer - p.r;
       const snowFade = winter && p.y < y+roofDepth/2-eaves*.55 && this.behindPlayer(g,x,y,roofWidth+10,roofDepth+12,ridgeHeight+28);
       const opacity = coversPlayer || snowFade ? .25 : 1;
-      if (g.mapId==='playland' && ['冰淇淋店','汉堡店','乐园售票处'].includes(floor.name)) {
+      if (g.mapId==='playland' && ['冰淇淋店','汉堡店','乐园售票处','糖果茶会厅'].includes(floor.name)) {
         parkBadge((shape,dx,dy,z,w,h,d,c,roll=0)=>this.stamp(shape,x+dx,y+dy,z,w,h,d,c,0,opacity,0,roll),floor.name,ridgeHeight-1,1.13);
-        const door=floor.doors?.[0], side=door && door.y<y ? -1 : 1;
-        const facade=side<0?floor.y:floor.y+floor.h, aw=Math.min(floor.w*.52,92);
+        const door=floor.name==='糖果茶会厅'?floor.doors?.find(d=>d.y>y):floor.doors?.[0], side=door && door.y<y ? -1 : 1;
+        const facade=side<0?floor.y:floor.y+floor.h, aw=Math.min(floor.w*.52,floor.name==='糖果茶会厅'?150:92);
         parkAwning((shape,dx,dy,z,w,h,d,c,roll=0)=>
           this.stamp(shape,(door?.x??x)+dx,facade+dy,z,w,h,d,c,0,opacity,0,roll),floor.name,aw,side);
       }
@@ -5608,12 +5558,14 @@ export class WorldRenderer3D {
       part('heroFur', .26, 0, .66, .86, .78, bw * .7, belly);
     }
     const rabbit = hero === 'rabbit', mammal = rabbit || hero === 'hamster';
+    const tailWag = pose?.tailWag ?? 0;
+    const tailLift = pose?.tailLift ?? 0;
     if (mammal) {
       const puff = rabbit ? .62 : .39;
-      part('heroFur', -.93, 0, .82, puff, puff, puff, belly);
+      part('heroFur', -.93, tailWag * .18, .82 + tailLift, puff, puff, puff, belly, tailWag);
     } else {
-      part('heroFur', -.84, 0, 1, .56, .42, .64, body);
-      for (const side of [-1, 1]) part('heroFur', -1, side * .15, 1.13, .42, .35, .29, belly, side * .45);
+      part('heroFur', -.84, tailWag * .16, 1 + tailLift, .56, .42, .64, body, tailWag);
+      for (const side of [-1, 1]) part('heroFur', -1, side * .15 + tailWag * .24, 1.13 + tailLift, .42, .35, .29, belly, side * .45 + tailWag);
     }
     part('heroFur', .14, 0, 1.3, .74, .52, .74, body);
     const hz = aviator?1.95:1.91;
@@ -5682,8 +5634,14 @@ export class WorldRenderer3D {
       const rw=pose?.right, lw=pose?.left, back=pose?.handBack??0, dip=pose?.handDip??0;
       gripPart('heroFur', .44+(rw?.forward??0)*.43-back*.58, .64-(rw?.inwards??0)*.45,
         .98+(rw?.lift??0)*.53-dip*.54,.94,.36,.42,shade,.55+(rw?.yaw??0),(rw?.pitch??0)*.6);
-      gripPart('heroFur', .52+(lw?.forward??0)*.51-back*.58, -.24+(lw?.inwards??0)*.44,
-        1.02+(lw?.lift??0)*.54-dip*.52,.88,.32,.38,shade,-.8+(lw?.yaw??0),(lw?.pitch??0)*.6);
+      if (pose?.gesture === 'extract' && lw) {
+        // Extraction countdown: free left wing waves high & wide to signal evac while right wing holds gear.
+        part('heroFur', -.12+lw.forward, -(bw*.50-lw.inwards), .90+lw.lift,
+          .98,.62,.34,shade,-.1+lw.yaw,lw.pitch);
+      } else {
+        gripPart('heroFur', .52+(lw?.forward??0)*.51-back*.58, -.24+(lw?.inwards??0)*.44,
+          1.02+(lw?.lift??0)*.54-dip*.52,.88,.32,.38,shade,-.8+(lw?.yaw??0),(lw?.pitch??0)*.6);
+      }
       gripPart('heroFur', .86-back, .48, .98-dip, .26,.24,.26,shade);
     } else {
       for(const side of [-1,1]) {
@@ -5834,12 +5792,15 @@ export class WorldRenderer3D {
     const m=motion;
     const aimAngle=m?.aimAngle ?? angle;
     const celebration = m?.celebration;
+    const extracting = !celebration ? m?.extracting : undefined;
     const gesture = hero && celebration ? sampleHeroCelebration(hero, celebration.time, EXTRACT_CELEBRATION_TIME) : undefined;
+    const extractPose = hero && extracting ? sampleHeroExtractCountdown(hero, extracting.time, extracting.progress) : undefined;
     const tf=m?.transform??0;
     if(tf>0) r*=1+.16*Math.sin(Math.PI*(1-tf));
     const p2=boss&&(m?.phase??0)>0;
     const bossPose=boss && !(m?.fall) ? m?.bossPose : undefined;
-    const heroPose=hero&&!boss?(gesture?.pose ?? m?.heroPose):undefined;
+    const heroPose=hero&&!boss?(gesture?.pose ?? extractPose ?? m?.heroPose):undefined;
+    const extractingAnim = !!celebration || !!extracting || heroPose?.gesture === 'extract';
     const speed=m?Math.hypot(m.vx,m.vy):0;
     const moving=Math.min(1,speed/160);
     const rollP=m&&m.rollP>=0?Math.min(1,m.rollP):-1;
@@ -5882,13 +5843,24 @@ export class WorldRenderer3D {
           this.bodyAxis.set(Math.sin(aimAngle),0,-Math.cos(aimAngle));
           q.premultiply(this.bodyQ2.setFromAxisAngle(this.bodyAxis,-.17*kickN));
         }
+        // Genuine 3D body pitch & roll tilt for extraction countdown / celebration (no squash-stretch).
+        const bp = heroPose?.bodyPitch ?? 0, br = heroPose?.bodyRoll ?? 0;
+        if (Math.abs(bp) > .001) {
+          this.bodyAxis.set(-sa, 0, ca);
+          q.premultiply(this.bodyQ2.setFromAxisAngle(this.bodyAxis, bp));
+        }
+        if (Math.abs(br) > .001) {
+          this.bodyAxis.set(ca, 0, sa);
+          q.premultiply(this.bodyQ2.setFromAxisAngle(this.bodyAxis, br));
+        }
       }
     }
-    const turned=m!==undefined&&(rolling||speed>1||kickN>0||(m.fall??0)>0);
-    // 挤压拉伸：步伐起伏、待机呼吸、受击压缩、翻滚收身。
+    const hasHeroTilt = Math.abs(heroPose?.bodyPitch ?? 0) > .001 || Math.abs(heroPose?.bodyRoll ?? 0) > .001;
+    const turned=m!==undefined&&(rolling||speed>1||kickN>0||(m.fall??0)>0||hasHeroTilt);
+    // 挤压拉伸：撤离倒计时与庆祝动画禁用上下缩放，改用真实肢体与骨骼旋转。
     const seed=m?(this.actorSeed.get(m.key)??this.actorSeed.set(m.key,Math.random()*6.28).get(m.key)!):0;
-    const stretch=m&&!rolling?moving*.075*Math.sin(walk*2)+(1-moving)*.028*Math.sin(this.animT*3.1+seed)-hit*.1-(m.crouch??0)*.18:0;
-    const sv=rolling?.8:1+stretch, sh=rolling?.86:1-stretch*.5;
+    const stretch=m&&!rolling&&!extractingAnim?moving*.075*Math.sin(walk*2)+(1-moving)*.028*Math.sin(this.animT*3.1+seed)-hit*.1-(m.crouch??0)*.18:0;
+    const sv=rolling?.8:extractingAnim?1:1+stretch, sh=rolling?.86:extractingAnim?1:1-stretch*.5;
     // 后坐让身体沿瞄准反方向后退；受击带短促抖动。
     const back=kickN*.16*r;
     const jx=-Math.cos(aimAngle)*back+Math.sin(this.animT*97+seed)*hit*.12*r;
@@ -5899,14 +5871,63 @@ export class WorldRenderer3D {
       if(tf>0)c=this.tintToward(c,'#ffffff',.7*tf);     // 变身闪白
       return hit>0?this.tintToward(c,'#ffffff',.78*hit):c;
     };
+    const foundryValve=bossType==='foundryBoss'&&m?.bossActor&&!m.bossActor.dead
+      ? foundryValveTravel(m.bossActor.link,this.bedroomReducedMotion?.matches??false) : 0;
+    if (boss && bossType && m?.bossActor && hasArticulatedBoss(bossType)) {
+      const actor = m.bossActor;
+      const quiet = !!this.bedroomReducedMotion?.matches;
+      const alive = !actor.dead && actor.stunT <= 0 && actor.special !== 'stun';
+      const eclipseSquint = bossType === 'pharaohFalcon' && alive
+        ? pharaohEclipseSquint(actor.skillPhase, actor.link, quiet) : 0;
+      const ironShieldScale = bossType === 'ironGuard' && !actor.dead && actor.armor <= 0 ? 0.64 : 1;
+      const nurseryCradleVal = bossType === 'broodQueen' && alive
+        ? nurseryCradle(actor.link, quiet) : 0;
+      const windupDur = actor.def.encounter?.phases[actor.skillPhase]?.windup ?? 0.75;
+      this.stamp('round', x + 2, y + 3, .2, r * 2.1, .9, r * 1.55, '#1b1d17', 0, .5 * this.actorAlpha);
+      this.bossRigs.render({
+        enemy: actor,
+        x: x + jx,
+        y: y + jy,
+        z: height,
+        yaw,
+        scale: r,
+        walk,
+        alpha: this.actorAlpha,
+        time: this.animT,
+        dt: this.frameDt,
+        windupDuration: windupDur,
+        quiet,
+        armed: armed && !rolling,
+        weaponId,
+        deathProgress: m.fall ?? 0,
+        deathDx: m.rollDx,
+        deathDy: m.rollDy,
+        custom: {
+          eclipseSquint,
+          foundryValve,
+          ironShieldScale,
+          nurseryCradle: nurseryCradleVal,
+          parrotStartle: m.blackSailParrot ?? 0,
+          frostBrace: bossPose?.frostCellBrace ?? 0,
+        },
+        sink: {
+          stamp: (shape, sx, sy, sz, sw, sh, sd, col, ang, alp, pt, rl, pr, ro) =>
+            this.stamp(shape, sx, sy, sz, sw, sh, sd, col, ang, alp, pt, rl, pr, ro),
+          stampGlow: (shape, sx, sy, sz, sw, sh, sd, col, ang, alp, pt, rl, pr) =>
+            this.stampGlow(shape, sx, sy, sz, sw, sh, sd, col, ang, alp, pt, rl, pr),
+          stampGun: (wid, gx, gy, gz, gyaw, gscale, geval, gmuzzle) =>
+            this.stampGun(wid, gx, gy, gz, gyaw, gscale, mods, geval, gmuzzle),
+          tint,
+        },
+      });
+      return;
+    }
     const v=this.bodyV;
     const outfit = boss && bossType ? BOSS_OUTFITS[bossType] : undefined;
     const rig=m?.bossActor&&bossPose&&outfit?
       samplePlushBoss(m.bossActor,bossPose,yaw,walk,this.animT,outfit.width,r,jx,jy):undefined;
     const goose=rig&&m?.bossActor&&bossType==='goose'&&armed&&!rolling&&weaponId==='chicago'?
       poseGoose(rig,m.bossActor,yaw,aimAngle,walk,this.animT):undefined;
-    const foundryValve=bossType==='foundryBoss'&&m?.bossActor&&!m.bossActor.dead
-      ? foundryValveTravel(m.bossActor.link,this.bedroomReducedMotion?.matches??false) : 0;
     const foundryVisor=.137*foundryValve;
     let bind:BossJoint|undefined, partRotation:THREE.Quaternion|undefined;
     const place=(dx:number,dy:number,z:number) => {
@@ -5930,7 +5951,7 @@ export class WorldRenderer3D {
       } else if(heroPose) {
         const body=Math.max(0,z-.32);
         dx+=heroPose.lean*body;
-        z-=heroPose.squash*body;
+        if (!extractingAnim) z-=heroPose.squash*body;
       }
       v.set(r*(dx*ca-dy*sa)*sh,Math.max(.2,(z+bob/r)*r)*sv-pivotZ,r*(dx*sa+dy*ca)*sh);
       if(turned)v.applyQuaternion(q);
@@ -5967,10 +5988,11 @@ export class WorldRenderer3D {
         part('smooth',.46+side*foot,side*.40+toe*.13,.12,.14,.12,.09,'#43332a',toe*.25);
       }
     } else if(!rig?.bear) {
+      const fL = heroPose?.footL, fR = heroPose?.footR;
       bind=rig?.sides[0].foot;
-      part('round',.1+foot,-.42,.12+liftL,.72,.24,.35,'#da893c');
+      part('round',.1+(fL?fL.fwd:foot),-.42-(fL?.splay??0),.12+(fL?fL.lift:liftL),.72,.24,.35,'#da893c');
       bind=rig?.sides[1].foot;
-      part('round',.1-foot,.42,.12+liftR,.72,.24,.35,'#da893c');
+      part('round',.1+(fR?fR.fwd:-foot),.42+(fR?.splay??0),.12+(fR?fR.lift:liftR),.72,.24,.35,'#da893c');
     }
     bind=rig?.chest;
     const heroModel = !!hero && !boss;
@@ -5981,9 +6003,9 @@ export class WorldRenderer3D {
         part(shape,dx*c-dy*s,dx*s+dy*c,z,w,h,d,color,extra+delta,lift);
       const aimGlow: typeof glow = (dx,dy,z,w,h,d,color,alpha) =>
         glow(dx*c-dy*s,dx*s+dy*c,z,w,h,d,color,alpha);
-      const headYaw=delta+(heroPose?.headYaw??0), hc=Math.cos(headYaw), hs=Math.sin(headYaw), dip=heroPose?.headDip??0;
+      const headYaw=delta+(heroPose?.headYaw??0), hc=Math.cos(headYaw), hs=Math.sin(headYaw), dip=heroPose?.headDip??0, hRoll=heroPose?.headRoll??0;
       const headPart: typeof part=(shape,dx,dy,z,w,h,d,col,extra=0,lift=0)=>
-        part(shape,dx*hc-dy*hs,dx*hs+dy*hc,z-dip,w,h,d,col,extra+headYaw,lift);
+        part(shape,dx*hc-dy*hs,dx*hs+dy*hc,z-dip,w,h,d,col,extra+headYaw,lift+hRoll);
       const headGlow: typeof glow=(dx,dy,z,w,h,d,col,alpha)=>
         glow(dx*hc-dy*hs,dx*hs+dy*hc,z-dip,w,h,d,col,alpha);
       this.heroDuck(part, glow, hero!, body, gear, armed && !rolling, walk, moving,
@@ -6810,6 +6832,9 @@ export class WorldRenderer3D {
     // (or its final frozen frame) into the new player's first frame.
     if (this.feedbackPlayer !== g.player || this.map !== g.map) {
       this.feedbackPlayer = g.player;
+      this.bossVfx.reset();
+      clearRicochetVfx(this.ricochetVfx);
+      clearOrdnanceVfx(this.ordnanceVfx);
       this.decals.length = this.impacts.length = this.shards.length = 0;
       this.ghosts.length = this.lastEnemies.length = this.recentLines.length = 0;
       this.shake = this.hurtGlow = this.lastHurtT = 0;
@@ -6856,6 +6881,7 @@ export class WorldRenderer3D {
     // Glow instances are rebuilt each frame, just like opaque scenery and actors.
     // Keeping the last frame's count leaves old lights behind when a boss moves.
     for (const batch of this.glowBatches.values()) batch.used = 0;
+    this.bossRigs.beginFrame();
     this.mapId = g.mapId;
     this.beginDecals();
     const visible=(x:number,y:number,margin=100)=>Math.abs(x-center.x)<hw+margin && Math.abs(y-center.y)<hh/tilt+margin;
@@ -6911,7 +6937,8 @@ export class WorldRenderer3D {
     // Plush Black Sail: all parts reuse the existing pooled felt geometry.
     const ship=g.pirateShip;
     if(ship && ship.sunk<1) {
-      const {x,y,sunk}=ship;
+      const {x,y,sunk,heading}=ship;
+      const shipCos=Math.cos(heading),shipSin=Math.sin(heading);
       if(visible(x,y,290)) {
         const frames = {
           stern: blackSailMotion('stern',sunk,this.animT), bow: blackSailMotion('bow',sunk,this.animT),
@@ -6919,21 +6946,22 @@ export class WorldRenderer3D {
         };
         for (const id of ['stern','bow','rig','wake'] as const) {
           const q=frames[id];
-          this.blackSailRot[id].setFromEuler(this.fragmentEuler.set(0,-q.yaw,q.roll));
+          this.blackSailRot[id].setFromEuler(this.fragmentEuler.set(0,-(heading+q.yaw),q.roll));
         }
         stampBlackSail((kind,dx,dy,z,w,h,d,color,yaw=0,pitch=0,roll=0,section?:BlackSailSection) => {
           const part=section??(dx<0?'stern':'bow'), frame=frames[part];
           if(frame.alpha<=.06)return;
           const rotation=this.blackSailRot[part], hinge=part==='rig'?31:14;
           const v=this.fragmentOffset.set(dx,z-hinge,dy).applyQuaternion(rotation);
-          this.stamp(kind,x+frame.x+v.x,y+frame.y+v.z,z===0&&part==='wake'?0:frame.z+v.y+hinge,
+          this.stamp(kind,x+frame.x*shipCos-frame.y*shipSin+v.x,y+frame.x*shipSin+frame.y*shipCos+v.z,z===0&&part==='wake'?0:frame.z+v.y+hinge,
             w,h,d,color,yaw,frame.alpha,pitch,roll,rotation);
         }, this.animT, this.viewZoom);
         if(ship.hp<=0) this.blackSailBreakupFoam(x,y,sunk);
         else if(ship.seen || ship.hp<ship.maxHp) {
           const f=ship.hp/ship.maxHp, bob=frames.bow.z;
-          this.stamp('plushPanel',x,y-7,193+bob,66,5,5,'#34263d',0,1);
-          this.stamp('plushPanel',x-30*(1-f),y-5,193+bob,60*f,3,3,'#ff876b',0,1);
+          this.stamp('plushPanel',x,y-7,193+bob,112,9,7,'#ffdfb0',0,1);
+          this.stamp('plushPanel',x,y-5,193+bob,106,7,5,'#34263d',0,1);
+          if(f>0)this.stamp('plushPanel',x-51*(1-f),y-3,193+bob,102*f,5,4,'#ff876b',0,1);
         }
       }
       const puff=ship.puff;
@@ -6944,7 +6972,7 @@ export class WorldRenderer3D {
           const a=i*TAU/18;
           this.stamp('round',puff.x+54*Math.cos(a),puff.y+54*Math.sin(a),4,10,5,10,i/18<t?'#fff3c2':'#ff8145');
         }
-        const px=(x+45)*(1-t)+puff.x*t,py=(y+18)*(1-t)+puff.y*t,z=46*(1-t)+112*Math.sin(t*Math.PI)+6;
+        const px=puff.originX*(1-t)+puff.x*t,py=puff.originY*(1-t)+puff.y*t,z=46*(1-t)+112*Math.sin(t*Math.PI)+6;
         this.stamp('round',px,py,z,24,24,24,'#ff8145');
         this.stamp('round',px,py,z+9,16,10,17,'#fff3c2');
       }
@@ -7053,8 +7081,6 @@ export class WorldRenderer3D {
         }
         continue;
       }
-      if (visible(bomb.x, bomb.y - bomb.z, 155))
-        this.drawProjectile({ ...bomb, w: 4, shape: 'bomb' }, g.cam.zoom);
       if (visible(bomb.x, bomb.y, 155))
         this.stamp('ring', bomb.x, bomb.y, 2, 34, 3, 34, PROJECTILE_CORE);
     }
@@ -7122,9 +7148,12 @@ export class WorldRenderer3D {
       this.staticTrees.draw(this.batches,treeDraw,t,g.mapId,g.map.w,!!g.map.seascape,clear,hidden,this.actorAlpha,handheld,this.viewZoom,this.staticCacheMetrics.enabled);
     }
     for(const e of g.extracts) {
-      if (ART_PASS >= 12 && !g.training && g.mode !== 'demo' && visible(e.x,e.y,Math.max(100,e.r+16)))
+      if (ART_PASS >= 12 && !g.training && g.mode !== 'demo' && visible(e.x,e.y,Math.max(100,e.r+16))) {
+        const onHelipad = g.map.pads.some(pad => pad.type === 'helipad'
+          && e.x >= pad.x - 20 && e.x <= pad.x + pad.w + 20 && e.y >= pad.y - 20 && e.y <= pad.y + pad.h + 20);
         stampExtractionR12((...args)=>this.stamp(...args),g.mapId,e.x,e.y,e.r,g.exZone===e,
-          g.exZone===e ? g.exProg/EXTRACT_TIME : 0,g.mapId==='bedroom'||g.mapId==='mausoleum');
+          g.exZone===e ? g.exProg/EXTRACT_TIME : 0,g.mapId==='bedroom'||g.mapId==='mausoleum',onHelipad);
+      }
       if ((g.mapId === 'bedroom' || g.mapId === 'mausoleum') && !g.training) {
         if (visible(e.x, e.y, 190)) stampBedroomTunnel(
           (...args) => this.stamp(...args), (...args) => this.stampGlow(...args),
@@ -7371,13 +7400,18 @@ export class WorldRenderer3D {
       // 毛绒风格不描边
       const angle = celebration ? Math.PI / 2 : p.aim;
       const armed = !!held && !g.ended;
+      const playerSpeed = Math.hypot(p.vx, p.vy);
+      const playerExtracting = !celebration && !!g.exZone && g.exProg > 0 && !g.ended && !g.activeVehicle
+        && playerSpeed < 45 && p.rollT <= 0 && p.kick <= .14 && p.healT <= 0 && (!held || held.reloadT <= 0)
+        ? { time: g.exProg, progress: Math.min(1, g.exProg / 6) }
+        : undefined;
       if (!g.activeVehicle) this.softShadow(p.x, p.y, p.r * 2.7, p.r * 2.3, .4);
       this.bird(p.x,p.y,p.r,angle,colors[0],colors[1],armed,celebration ? 0 : p.walk,false,false,false,false,undefined,p.character.id,held?.def.id,held?.mods,{
         key:p, vx:celebration ? 0 : p.vx, vy:celebration ? 0 : p.vy, kick:celebration ? 0 : p.kick, hit:celebration ? 0 : p.flash/.08,
-        rollP:!celebration && p.rollT>0?1-p.rollT/.3:-1, rollDx:p.rollDx, rollDy:p.rollDy, celebration,
+        rollP:!celebration && p.rollT>0?1-p.rollT/.3:-1, rollDx:p.rollDx, rollDy:p.rollDy, celebration, extracting: playerExtracting,
         heroPose:this.heroMotion.sample(p,{id:p.character.id,dt:this.frameDt,time:this.animT,walk:p.walk,
-          speed:Math.hypot(p.vx,p.vy),slot:p.cur,
-          protected:!!celebration||!!g.activeVehicle||p.rollT>0||p.flash>0||p.kick>.14,
+          speed:playerSpeed,slot:p.cur,
+          protected:!!celebration||!!playerExtracting||!!g.activeVehicle||p.rollT>0||p.flash>0||p.kick>.14,
           search:g.search?.t,healing:p.healT>0?1-p.healT/Math.max(.001,p.healDur):undefined,
           reloading:held&&held.reloadT>0?1-held.reloadT/Math.max(.001,held.reloadDuration??held.def.reload):undefined}),
       });
@@ -7469,6 +7503,7 @@ export class WorldRenderer3D {
         const x=held?hold.x:e.x,y=held?hold.y:e.y,scale=e.r/34;
         stitchCookieCat(e,g.t,(shape,lx,ly,z,w,h,d,col,rotation)=>
           this.stamp(shape,x+scale*lx,y+scale*ly,z*scale,w*scale,h*scale,d*scale,col,0,this.actorAlpha,0,0,rotation),bossPose?.thread);
+        this.bossRigs.recordExternalSockets(e, extractCookieCatSockets(e, x, y, 0, e.r * ACTOR_VISUAL_SCALE_BOSS));
       } else if(e.type==='plushRoach') {
         const x=held?hold.x:e.x,y=held?hold.y:e.y,angle=e.aim,cos=Math.cos(angle),sin=Math.sin(angle),scale=e.r/12;
         stitchBedroomRoach((shape,lx,ly,z,w,h,d,col,roll=0)=>
@@ -7541,22 +7576,20 @@ export class WorldRenderer3D {
       }
     }
     this.drawGhosts();
+    this.bossVfx?.update(g, this.bossRigs.frameSockets, this.animT, this.frameDt, visible, !!this.bedroomReducedMotion?.matches, g.maxParticles <= 450);
+    const lowFx = !!this.bedroomReducedMotion?.matches || g.maxParticles <= 450;
+    this.ricochetVfx.setLowBudget(lowFx);
+    this.ordnanceVfx.setLowBudget(lowFx);
+    updateRicochetVfx(this.frameDt, this.ricochetVfx);
+    syncOrdnanceFrame(g.bullets, g.grenades, g.rangeBombs, g.cam.zoom, visible, this.frameDt, this.ordnanceVfx);
+    updateOrdnanceVfx(this.frameDt, this.ordnanceVfx);
     for (const burst of g.bossBursts) {
       if (!visible(burst.x, burst.y, burst.range + 180)) continue;
       if (burst.kind === 'frost') this.frostBurst(burst);
       else this.coinBurst(burst);
     }
     for (const b of g.bullets) {
-      if (visible(b.x, b.y - (b.z ?? 17), 80)) this.drawProjectile(b, g.cam.zoom, b.from === 0 && !b.ally && !this.bedroomReducedMotion?.matches);
-    }
-    for (const n of g.grenades) {
-      if (n.kind === 'fire') {
-        const dx = Math.cos(n.spin) * 6, dy = Math.sin(n.spin) * 6;
-        this.stamp('round', n.x, n.y, n.z + 6, 15, 9, 8, '#746238', n.spin);
-        this.stamp('block', n.x + dx, n.y + dy, n.z + 6, 6, 4, 4, '#9b8056', n.spin);
-        this.stampGlow('flame', n.x + dx * 1.55, n.y + dy * 1.55, n.z + 10,
-          5, 8 + Math.sin(this.animT * 25) * 2, 4, '#ffb855', n.spin, .8);
-      } else this.stamp('round', n.x, n.y, n.z + 4, 10, 12, 10, n.egg ? '#fff4d2' : '#565b42');
+      if (b.scarab && visible(b.x, b.y - (b.z ?? 17), 80)) this.drawProjectile(b, g.cam.zoom, b.from === 0 && !b.ally && !this.bedroomReducedMotion?.matches);
     }
     for (const f of g.fires) if (visible(f.x, f.y, f.r + 75)) this.burningGround(f, g.maxParticles <= 450);
     this.flames.finish();
@@ -7766,7 +7799,8 @@ export class WorldRenderer3D {
       if (this.actorAlpha <= .02) continue;
       this.bird(ghost.x + ghost.dx * push, ghost.y + ghost.dy * push, e.r, e.aim, colors[0], colors[1], !!e.weapon, ghost.walk, boss, e.type === 'chicken', false, false, e.type, undefined, e.weapon?.id, undefined, {
         key: e, vx: 0, vy: 0, kick: 0, hit: Math.max(0, 1 - ghost.t / .16), rollP: -1, rollDx: ghost.dx, rollDy: ghost.dy,
-        fall: Math.min(1, ghost.t / .3), phase: e.phase,
+        bossActor: boss ? e : undefined,
+        fall: Math.min(1, ghost.t / (boss ? .42 : .3)), phase: e.phase,
       });
       this.actorAlpha = 1;
     }
@@ -7777,6 +7811,38 @@ export class WorldRenderer3D {
     this.sightFog.dispose();
     this.roomLighting.dispose();
     this.flames.dispose();
+    this.bossVfx?.dispose();
+    disposeRicochetVfx(this.ricochetVfx);
+    disposeOrdnanceVfx(this.ordnanceVfx);
+    // These meshes own their geometries, shader materials and textures;
+    // InstancedMesh.dispose() does not release those separate resources.
+    if (this.shadowMesh) {
+      const { geometry, material } = this.shadowMesh;
+      const shader = material as THREE.ShaderMaterial;
+      this.scene.remove(this.shadowMesh);
+      this.shadowMesh.dispose();
+      geometry.dispose();
+      shader.uniforms.map.value.dispose();
+      shader.dispose();
+      this.shadowMesh = undefined;
+      this.shadowAlpha = undefined;
+    }
+    for (const { mesh } of this.decalMeshes.values()) {
+      const shader = mesh.material as THREE.ShaderMaterial;
+      this.scene.remove(mesh);
+      mesh.dispose();
+      mesh.geometry.dispose();
+      shader.uniforms.map.value.dispose();
+      shader.dispose();
+    }
+    this.decalMeshes.clear();
+    const hurtQuad = this.hurtScene.children[0] as THREE.Mesh | undefined;
+    if (hurtQuad) {
+      this.hurtScene.remove(hurtQuad);
+      hurtQuad.geometry.dispose();
+    }
+    this.hurtMat.dispose();
+    this.actorOutlineMaterial.dispose();
     for(const b of this.batches.values()){b.mesh.dispose();b.outline?.dispose();}
     for(const b of this.gunBatches.values()){b.mesh.dispose();b.outline.dispose();}
     for(const b of this.glowBatches.values())b.mesh.dispose();

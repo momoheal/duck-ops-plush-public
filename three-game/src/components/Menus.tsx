@@ -5,7 +5,7 @@ import { rescuedIds } from '../game/rescue';
 import Talents from './Talents';
 import { ENEMIES, type EnemyType } from '../game/data';
 import Portrait from './Portrait';
-import { operatorArt } from './operator-art';
+import { PlushAvatar } from './plush-avatars';
 import { version } from '../../package.json';
 import { supplyIcon } from '../game/supply-icons';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -811,7 +811,7 @@ export function GameOverScreen({ data, scores, onRetry, onMenu, canRetryKit, cam
               {rescued.map(id => {
                 const hero = getCharacter(id);
                 return <div className="rescue-member" key={id} title={english ? operatorEN(hero).specialty : hero.specialty.description}>
-                  <img src={operatorArt[id]} alt="" className="pl-rescue-avatar" draggable={false} />
+                  <PlushAvatar operator={id} alt="" className="pl-rescue-avatar" draggable={false} />
                   <div><strong>{hero.name}</strong> <span>{english ? 'Joined' : '已入队'}</span>
                     <small>{hero.specialty.categories.join(' · ')}</small>
                   </div>

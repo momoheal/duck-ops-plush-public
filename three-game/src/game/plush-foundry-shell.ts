@@ -191,6 +191,15 @@ export function foundryShell(stamp:Stamp,floor:Floor,w:number,d:number,t:number,
       box(x,0,base+11,w*.42,19,d*.72,steel);
       for(let i=-2;i<=2;i++)box(x,i*d*.125,base+22,w*.35,6,10,teal);
     }
+  }else if(floor.name==='南侧运转仓'||floor.name==='南侧包装库'){
+    // Rail-side stores use a low quilted roof, rather than the tall monitor
+    // used elsewhere in the plant. Keep the actual walls and door fascia.
+    // Top z=84.5 (the generic shed reached about 125.5) and north inset=8.
+    box(0,0,base+6,w-12,10,d-16,copper);
+    const cell=(w-20)/3;
+    for(let j=0;j<3;j++)box((j-1)*cell,0,base+12,cell-3,7,d-24,rustPanels[j]);
+    rim(0,0,base+11,w-12,d-16,brass);
+    for(const v of [-.19,.19])box(0,v*(d-16),base+15,w-20,3,4,'#dca06e');
   }else{
     const dock=54;
     shed(0,-dock*.5+3,base+2,w-25,d-dock-18,48,copper);
